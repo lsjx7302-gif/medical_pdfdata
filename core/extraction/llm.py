@@ -1,21 +1,27 @@
-import os
-
 import requests
 
+from core.settings import get_env, require_env
 
-BASE_URL = os.getenv("SILICONFLOW_BASE_URL", "https://api.siliconflow.cn/v1").rstrip("/")
-API_KEY = os.getenv("SILICONFLOW_API_KEY", "")
-MODEL = os.getenv("SILICONFLOW_MODEL", "Qwen/Qwen3.6-35B-A3B")
-TIMEOUT = int(os.getenv("SILICONFLOW_TIMEOUT_SECONDS", "180"))
+
+BASE_URL = get_env("SILICONFLOW_BASE_URL", "https://api.siliconflow.cn/v1").rstrip("/")
+MODEL = get_env("SILICONFLOW_MODEL", "Qwen/Qwen3.6-35B-A3B")
+TIMEOUT = int(get_env("SILICONFLOW_TIMEOUT_SECONDS", "180"))
 
 
 def ask_siliconflow(prompt):
     """Call SiliconFlow's OpenAI-compatible chat completions endpoint."""
 
+    # Resolved per call rather than at import time: the key has no safe default,
+    # and importing this module must not fail on machines that never call the LLM.
+    api_key = require_env(
+        "SILICONFLOW_API_KEY",
+        "申请地址：https://cloud.siliconflow.cn/account/ak",
+    )
+
     url = f"{BASE_URL}/chat/completions"
 
     headers = {
-        "Authorization": f"Bearer {API_KEY}",
+        "Authorization": f"Bearer {api_key}",
         "Content-Type": "application/json",
     }
 

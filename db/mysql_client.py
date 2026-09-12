@@ -3,6 +3,7 @@ import re
 from datetime import datetime
 
 import pymysql
+from core.settings import get_env
 from core.extraction.blood_pressure import is_reference_blood_pressure
 from core.reporting.bp_rows import result_to_bp_rows
 from core.reporting.diagnosis_rows import result_to_diagnosis_rows
@@ -19,10 +20,10 @@ class MySQLClient:
 
     def __init__(self):
         self.conn = pymysql.connect(
-            host="localhost",
-            port=3306,
-            user="root",
-            password="root",
+            host=get_env("MEDICAL_DB_HOST", "localhost"),
+            port=int(get_env("MEDICAL_DB_PORT", "3306")),
+            user=get_env("MEDICAL_DB_USER", "root"),
+            password=get_env("MEDICAL_DB_PASSWORD", "root"),
             charset="utf8mb4"
         )
         self.cursor = self.conn.cursor()

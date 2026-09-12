@@ -1,9 +1,10 @@
 import json
-import os
 import re
 import urllib.error
 import urllib.parse
 import urllib.request
+
+from core.settings import get_env
 
 
 class ICDAPIClient:
@@ -28,15 +29,15 @@ class ICDAPIClient:
         timeout=4,
         enabled=None,
     ):
-        self.base_url = (base_url or os.getenv("ICD_API_BASE_URL") or "http://localhost:8000").rstrip("/")
+        self.base_url = (base_url or get_env("ICD_API_BASE_URL", "http://localhost:8000")).rstrip("/")
         if self.base_url.endswith("/icd"):
             self.base_url = self.base_url[:-4]
-        self.release_id = release_id or os.getenv("ICD_API_RELEASE_ID") or "2026-01"
-        self.linearization = os.getenv("ICD_API_LINEARIZATION") or linearization
-        self.language = os.getenv("ICD_API_LANGUAGE") or language
-        self.timeout = float(os.getenv("ICD_API_TIMEOUT_SECONDS") or timeout)
-        env_enabled = os.getenv("ICD_API_ENABLED")
+        self.release_id = release_id or get_env("ICD_API_RELEASE_ID", "2026-01")
+        self.linearization = get_env("ICD_API_LINEARIZATION", linearization)
+        self.language = get_env("ICD_API_LANGUAGE", language)
+        self.timeout = float(get_env("ICD_API_TIMEOUT_SECONDS", timeout))
         if enabled is None:
+            env_enabled = get_env("ICD_API_ENABLED", "true")
             enabled = str(env_enabled).lower() not in {"0", "false", "no", "off"}
         self.enabled = enabled
         self._cache = {}

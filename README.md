@@ -13,15 +13,47 @@
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 
-# 2. 启动 MySQL 和 ICD-11 编码服务
+# 2. 配置密钥（复制模板后填入）
+copy .env.example .env
+#    编辑 .env，填写 SILICONFLOW_API_KEY
+
+# 3. 启动 MySQL 和 ICD-11 编码服务
 docker compose up -d
 
-# 3. 跑批量处理（默认读 data/raw/pdf，结果写 output）
+# 4. 跑批量处理（默认读 data/raw/pdf，结果写 output）
 $env:PYTHONPATH='.'
 .\.venv\Scripts\python.exe -u main.py data/raw/pdf --output-dir output
 ```
 
 `requirements.txt` 里记录了三个**非 pip 依赖**的安装方式：Tesseract OCR 本体（含中文语言包 `chi_sim`）、MySQL、ICD-11 服务。
+
+## 配置
+
+所有可调参数走环境变量，本地开发时写在项目根目录的 **`.env`** 里即可（已在 `.gitignore` 中，不会被提交）。
+
+```powershell
+copy .env.example .env
+```
+
+**必填**：
+
+| 变量 | 说明 |
+|---|---|
+| `SILICONFLOW_API_KEY` | 大模型接口密钥。规则抽不到目标字段时才会用到。[申请地址](https://cloud.siliconflow.cn/account/ak) |
+
+**选填**（都有默认值，见 `.env.example`）：
+
+| 变量 | 默认值 |
+|---|---|
+| `SILICONFLOW_BASE_URL` | `https://api.siliconflow.cn/v1` |
+| `SILICONFLOW_MODEL` | `Qwen/Qwen3.6-35B-A3B` |
+| `MEDICAL_DB_HOST` / `_PORT` / `_USER` / `_PASSWORD` | `localhost` / `3306` / `root` / `root` |
+| `ICD_API_BASE_URL` | `http://localhost:8000` |
+| `ICD_API_ENABLED` | `true`（设为 `false` 可跳过 ICD-11 查询） |
+| `TESSERACT_CMD` | 自动按候选路径查找 |
+| `MEDICAL_EXTRACT_MODE` | `fast` |
+
+> **不要把密钥写进源码。** 读取逻辑集中在 `core/settings.py`，优先级是：真实环境变量 > `.env` 文件 > 代码里的默认值。
 
 ## 常用命令
 
