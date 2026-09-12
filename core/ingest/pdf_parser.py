@@ -10,6 +10,7 @@ import pytesseract
 from PIL import Image, ImageEnhance, ImageOps
 
 from core.perf import timer
+from core.rules import IDENTITY_KEYWORDS, MEDICAL_KEYWORDS
 
 
 def _resolve_tesseract_cmd():
@@ -28,18 +29,6 @@ def _resolve_tesseract_cmd():
 
 pytesseract.pytesseract.tesseract_cmd = _resolve_tesseract_cmd()
 
-
-MEDICAL_KEYWORDS = [
-    "姓名", "性别", "年龄", "主诉", "入院情况", "血压", "诊断",
-    "入院记录", "入院诊断", "出院诊断", "mmHg",
-    "濮撳悕", "鎬у埆", "骞撮緞", "涓昏瘔", "鍏ラ櫌鎯呭喌",
-    "琛€鍘", "璇婃柇", "鍏ラ櫌璁板綍", "鍏ラ櫌璇婃柇",
-    "鍑洪櫌璇婃柇",
-]
-IDENTITY_KEYWORDS = [
-    "姓名", "患者姓名", "住院号", "病案号", "病历号",
-    "濮撳悕", "浣忛櫌鍙", "鐥呮鍙", "鐥呭巻鍙",
-]
 
 PDF_TEXT_CACHE_VERSION = "pdf-text-v3"
 CACHE_DIR = Path("data/interim/cache/pdf_text")

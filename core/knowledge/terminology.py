@@ -6,6 +6,14 @@ from difflib import SequenceMatcher
 from pathlib import Path
 
 from core.knowledge.icd_api import ICDAPIClient
+from core.rules import (
+    ATTRIBUTE_GROUPS,
+    NON_TERM_PHRASES,
+    PROTECTED_QUALIFIERS,
+    TERM_TYPE_RULES,
+    UNMAPPED_MARKERS,
+    V1_COVERAGE_TARGETS,
+)
 
 
 # The terminology library is source data the code depends on, not pipeline
@@ -17,38 +25,6 @@ DEFAULT_V1_CATALOG_PATH = (
 DEFAULT_V1_UNIT_PATH = (
     Path(__file__).resolve().parent.parent.parent / "assets" / "terminology" / "catalog_v1_units.json"
 )
-
-PROTECTED_QUALIFIERS = (
-    "左", "右", "急性", "慢性", "原发性", "继发性", "有", "无",
-    "血清", "血浆", "全血", "空腹", "餐后", "定性", "定量",
-    "疑似", "确诊", "排除", "术前", "术后", "上升", "下降"
-)
-
-ATTRIBUTE_GROUPS = {
-    "laterality": ("左侧", "右侧", "左", "右"),
-    "course": ("急性", "慢性"),
-    "etiology": ("原发性", "继发性"),
-    "assertion": ("疑似", "确诊", "排除", "有", "无"),
-    "specimen": ("血清", "血浆", "全血"),
-    "fasting_state": ("空腹", "餐后"),
-    "measurement_method": ("定性", "定量"),
-    "procedure_timing": ("术前", "术后"),
-    "trend": ("上升", "下降"),
-}
-
-NON_TERM_PHRASES = (
-    "治疗经过", "诊疗经过", "医嘱", "建议", "转科目的", "转科计划",
-    "目前情况", "病程记录", "知情同意", "医生签名", "医师签名",
-    "给予", "进一步治疗", "出院指导", "注意事项"
-)
-
-V1_COVERAGE_TARGETS = {
-    "disease": (50, 100),
-    "laboratory": (100, 300),
-    "symptom": (50, 100),
-    "vital_sign": (4, None),
-    "unit": (20, 50),
-}
 
 
 def preprocess_medical_term(value):
@@ -136,13 +112,7 @@ def decompose_medical_term(value):
 
 def infer_term_type(term, context=""):
     text = f"{term} {context}"
-    rules = [
-        ("laboratory", ("检验", "检查", "化验", "血清", "血浆", "尿", "浓度", "计数", "阳性", "阴性")),
-        ("symptom", ("主诉", "症状", "疼痛", "乏力", "头晕", "咳嗽", "发热", "恶心")),
-        ("disease", ("诊断", "疾病", "病史", "考虑", "高血压", "糖尿病", "冠心病")),
-        ("procedure", ("手术", "术式", "治疗", "切除", "介入")),
-        ("medication", ("用药", "药物", "片", "胶囊", "注射液")),
-    ]
+    rules = TERM_TYPE_RULES
     scores = {kind: sum(1 for word in words if word in text) for kind, words in rules}
     best = max(scores, key=scores.get)
     return best if scores[best] else "unknown"
@@ -668,21 +638,7 @@ def is_plausible_unmapped_term(value, term_type="disease"):
         return False
     if re.fullmatch(r"[A-Z][A-Z0-9+\-/]{1,11}", term):
         return True
-    markers = {
-        "disease": (
-            "病", "炎", "症", "癌", "瘤", "感染", "梗死", "衰竭", "不全",
-            "异常", "缺乏", "损伤", "中毒", "综合征", "高血压", "糖尿病",
-            "肥胖", "贫血", "哮喘", "癫痫", "房颤", "早搏"
-        ),
-        "symptom": (
-            "痛", "热", "咳", "喘", "晕", "乏力", "恶心", "呕吐", "水肿",
-            "麻木", "困难", "不适", "出血", "心悸"
-        ),
-        "laboratory": (
-            "计数", "蛋白", "酶", "糖", "肌酐", "尿素", "胆固醇", "甘油三酯",
-            "细胞", "抗体", "抗原", "因子", "离子", "浓度", "活性"
-        )
-    }
+    markers = UNMAPPED_MARKERS
     return any(marker in term for marker in markers.get(term_type, ()))
 
 

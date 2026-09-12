@@ -4,6 +4,7 @@ import re
 from datetime import datetime, timedelta
 
 from core.extraction.text import clean_value
+from core.rules import PROGRESS_NOTE_HEADINGS
 
 
 def extract_datetime(text):
@@ -79,7 +80,7 @@ def _sentence_around(text, position, end_position=None, max_left=180, max_right=
 
 def _is_history_section(section, context):
     text = f"{section} {context}"
-    return any(label in text for label in ("现病史", "病史", "鐜扮梾鍙", "鐥呭彶"))
+    return any(label in text for label in ("现病史", "病史"))
 
 
 def _is_long_history_bp(sentence):
@@ -321,11 +322,3 @@ def inferred_year_from_relative_years(relative_text, record_time):
         return ""
     return f"{anchor.year - int(match.group(1)):04d}"
 
-
-PROGRESS_NOTE_HEADINGS = (
-    "主任医师查房记录",
-    "主治医师查房记录",
-    "首次病程记录",
-    "病程记录",
-    "查房记录",
-)

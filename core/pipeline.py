@@ -16,19 +16,12 @@ from core.extraction.fusion import merge_results
 from core.ingest.pdf_parser import pdf_to_text
 from core.perf import timer
 from core.knowledge.terminology import TerminologyService
+from core.rules import CHUNK_MEDICAL_KEYWORDS, SEMANTIC_KEYWORDS
 
 
 FAST_CHUNK_SIZE = 1800
 FAST_CHUNK_OVERLAP = 150
 FAST_LLM_MAX_CHUNKS = 6
-
-SEMANTIC_KEYWORDS = (
-    "诊断", "入院诊断", "出院诊断", "初步诊断", "修正诊断",
-    "考虑", "疑似", "可能", "不除外", "待排", "否认", "病史",
-    "会诊", "会诊意见", "病情及诊疗情况", "印象",
-    "璇婃柇", "鍏ラ櫌璇婃柇", "鍑洪櫌璇婃柇", "鑰冭檻",
-    "鐤戜技", "鍚﹁", "鐥呭彶", "浼氳瘖",
-)
 
 
 def is_valid_text(text):
@@ -36,13 +29,7 @@ def is_valid_text(text):
     if not text or len(text) < 5:
         return False
 
-    medical_keywords = [
-        "血压", "心率", "主诉", "诊断", "患者", "姓名", "性别", "年龄",
-        "检查", "mmHg", "收缩压", "舒张压", "入院情况", "入院诊断", "出院诊断",
-        "琛€鍘", "蹇冪巼", "涓昏瘔", "璇婃柇", "鎮ｈ€", "濮撳悕",
-        "鎬у埆", "骞撮緞", "妫€鏌", "鏀剁缉鍘", "鑸掑紶鍘",
-    ]
-    if any(keyword in text for keyword in medical_keywords):
+    if any(keyword in text for keyword in CHUNK_MEDICAL_KEYWORDS):
         return True
 
     chinese = len([c for c in text if "\u4e00" <= c <= "\u9fff"])

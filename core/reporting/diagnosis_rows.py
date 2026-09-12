@@ -5,25 +5,13 @@ from core.extraction.time_binding import extract_datetime
 from pathlib import Path
 from core.reporting.corrections import _resolve_duplicate_result
 from core.reporting.labels import _display_identifiers, _normalize_department
+from core.rules import DIAGNOSIS_TERMS
 
 
 def _doctor_diagnoses(content):
     """Extract explicit disease names from noisy OCR diagnosis text."""
     text = re.sub(r"\s+", "", str(content or ""))
-    candidates = [
-        "\u9ad8\u8840\u538b", "\u80a5\u80d6\u75c7", "\u80a5\u80d6", "\u8102\u80aa\u809d", "\u809d\u529f\u80fd\u5f02\u5e38",
-        "\u9ad8\u8102\u8840\u75c7", "\u8840\u8102\u5f02\u5e38", "\u9ad8\u80f0\u5c9b\u7d20\u8840\u75c7", "\u7ef4\u751f\u7d20D\u7f3a\u4e4f",
-        "\u9ed1\u68d8\u76ae\u75c5", "\u5de6\u5fc3\u5ba4\u80a5\u539a", "\u7cd6\u5c3f\u75c5", "\u8102\u4ee3\u8c22\u5f02\u5e38",
-        "\u9ad8\u80c6\u56fa\u9187\u8840\u75c7", "\u9ad8\u7518\u6cb9\u4e09\u916f\u8840\u75c7", "\u9ad8\u7518\u6cb9\u4e09\u916a\u8840\u75c7", "\u8102\u80aa\u4ee3\u8c22\u5f02\u5e38",
-        "\u77ed\u9635\u5ba4\u6027\u5fc3\u52a8\u8fc7\u901f", "\u513f\u7ae5\u9752\u5c11\u5e74\u4ee3\u8c22\u7efc\u5408\u5f81",
-        "\u80f0\u5c9b\u7d20\u62b5\u6297", "\u7cd6\u8010\u91cf\u53d7\u635f",
-        "\u6025\u6027\u5fc3\u529b\u8870\u7aed", "\u6162\u6027\u80be\u810f\u75c5", "\u591a\u56ca\u80be",
-        "\u80be\u6027\u9ad8\u8840\u538b", "\u80be\u6027\u8d2b\u8840", "\u80be\u52a8\u8109\u72ed\u7a84",
-        "\u80ba\u708e", "\u80f8\u8154\u79ef\u6db2", "\u5fc3\u529b\u8870\u7aed", "\u5fc3\u808c\u635f\u5bb3",
-        "\u9f3b\u7aa6\u708e", "\u4e0a\u547c\u5438\u9053\u611f\u67d3", "\u652f\u539f\u4f53\u611f\u67d3", "\u6025\u6027\u611f\u67d3\u76f8\u5173\u6027\u8111\u75c5",
-        "\u4f4e\u9499\u8840\u75c7", "\u5047\u6027\u7532\u72b6\u65c1\u817a\u529f\u80fd\u51cf\u9000\u75c7", "\u8d2b\u8840", "\u5305\u76ae\u56ca\u80bf", "\u5305\u76ae\u8e47\u80bf", "\u5305\u76ae\u55e3\u80bf", "\u5305\u76ae\u80bf\u7269",
-        "双眼屈光不正", "屈光不正"
-    ]
+    candidates = DIAGNOSIS_TERMS
     found = [name for name in candidates if name in text]
     if "\u80a5\u80d6\u75c7" in found and "\u80a5\u80d6" in found:
         found.remove("\u80a5\u80d6")

@@ -12,6 +12,7 @@ from core.extraction.text import (
 from core.extraction.time_binding import (
     extract_datetime,
 )
+from core.rules import EVENT_HEADINGS
 
 
 FACT_VERSION = "v5.0"
@@ -66,12 +67,7 @@ def _event_header_time(text, start, end):
 
 
 def extract_medical_events(text, source_document_id=""):
-    headings = (
-        "入院记录", "入院情况", "入院诊断", "出院记录", "出院诊断",
-        "首次病程记录", "主任医师查房记录", "主治医师查房记录",
-        "病程记录", "查房记录", "申请会诊", "邀请会诊科别",
-        "会诊意见", "应诊时间", "完成时间", "手术记录",
-    )
+    headings = EVENT_HEADINGS
     heading_pattern = re.compile("|".join(re.escape(item) for item in headings))
     anchors = []
     for match in heading_pattern.finditer(text):

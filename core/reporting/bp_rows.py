@@ -452,8 +452,8 @@ def result_to_bp_rows(result):
             bp_display = row["\u8840\u538b\u503c"]
             row["\u8840\u538b\u503c"] = f"{site}\uff1a{bp_display}"
             row = _apply_bp_correction(row, rules_file_name, corrections)
-        if row.get("\u6d4b\u91cf\u7c7b\u578b") in ("患者实测值", "鎮ｈ€呭疄娴嬪€?") and re.search(
-            r"(?:24小时|24灏忔椂|全天|鍏ㄥぉ)?[^;；。]{0,40}(?:平均值|平均|钩鍧囧€?)",
+        if row.get("\u6d4b\u91cf\u7c7b\u578b") == "患者实测值" and re.search(
+            r"(?:24小时|全天)?[^;；。]{0,40}(?:平均值|平均)",
             row.get("\u539f\u6587\u7247\u6bb5", ""),
         ):
             row["\u6d4b\u91cf\u7c7b\u578b"] = "全天血压平均值"
