@@ -1,0 +1,369 @@
+import hashlib
+import re
+from difflib import SequenceMatcher
+from pathlib import Path
+
+from core.extraction.blood_pressure import (
+    valid_bp,
+)
+from core.extraction.text import (
+    clean_value,
+)
+from core.extraction.time_binding import (
+    extract_datetime,
+)
+
+
+FACT_VERSION = "v5.0"
+
+
+def stable_id(prefix, *parts):
+    text = "|".join(str(part or "") for part in parts)
+    digest = hashlib.sha1(text.encode("utf-8")).hexdigest()[:14].upper()
+    return f"{prefix}-{digest}"
+
+
+def time_precision(value):
+    value = str(value or "")
+    if re.search(r"\d{1,2}:\d{2}", value):
+        return "minute"
+    if re.fullmatch(r"20\d{2}", value):
+        return "year"
+    if re.search(r"20\d{2}-\d{2}-\d{2}", value):
+        return "day"
+    return "unknown"
+
+
+def _event_type_from_heading(heading):
+    if re.search(r"会诊.*申请|申请.*会诊|邀请会诊|申请会诊", heading):
+        return "consultation_request"
+    if re.search(r"会诊意见|应诊|完成时间|会诊记录", heading):
+        return "consultation_completion"
+    if re.search(r"出院", heading):
+        return "discharge_record"
+    if re.search(r"入院", heading):
+        return "admission_record"
+    if re.search(r"病程|查房", heading):
+        return "progress_note"
+    if re.search(r"手术", heading):
+        return "operation_record"
+    return "medical_record"
+
+
+def _nearest_department(text, position):
+    before = text[max(0, position - 1200):position + 200]
+    matches = list(re.finditer(
+        r"(?:科室|住院科别|申请科室|邀请会诊科别|会诊医生所在科别|诊疗科室)"
+        r"\s*[:：]?\s*([\u4e00-\u9fff]{1,18}科)",
+        before,
+    ))
+    return clean_value(matches[-1].group(1)) if matches else ""
+
+
+def _event_header_time(text, start, end):
+    window = text[max(0, start - 120):min(len(text), end + 120)]
+    return extract_datetime(window)
+
+
+def extract_medical_events(text, source_document_id=""):
+    headings = (
+        "入院记录", "入院情况", "入院诊断", "出院记录", "出院诊断",
+        "首次病程记录", "主任医师查房记录", "主治医师查房记录",
+        "病程记录", "查房记录", "申请会诊", "邀请会诊科别",
+        "会诊意见", "应诊时间", "完成时间", "手术记录",
+    )
+    heading_pattern = re.compile("|".join(re.escape(item) for item in headings))
+    anchors = []
+    for match in heading_pattern.finditer(text):
+        event_time = _event_header_time(text, match.start(), match.end())
+        event_start = match.start()
+        if event_time:
+            prefix = text[max(0, match.start() - 120):match.start()]
+            time_match = list(re.finditer(r"20\d{2}.{0,18}?\d{1,2}[:：]\d{1,2}|20\d{2}.{0,12}?\d{1,2}[日号]", prefix))
+            if time_match:
+                event_start = max(0, match.start() - len(prefix) + time_match[-1].start())
+        anchors.append((event_start, match.start(), match.group(0), event_time))
+
+    # Consultation labels often carry the clinically meaningful event time even
+    # when the surrounding title is noisy.
+    for label, event_type in (
+        ("申请时间", "consultation_request"),
+        ("应诊时间", "consultation_response"),
+        ("完成时间", "consultation_completion"),
+    ):
+        for match in re.finditer(label + r"\s*[:：]?\s*(.{0,50})", text):
+            event_time = extract_datetime(match.group(0))
+            if event_time:
+                anchors.append((match.start(), match.start(), label, event_time))
+
+    anchors = sorted(dict.fromkeys(anchors), key=lambda item: item[0])
+    events = []
+    for index, (event_start, heading_start, heading, event_time) in enumerate(anchors):
+        next_start = anchors[index + 1][0] if index + 1 < len(anchors) else min(len(text), event_start + 1800)
+        raw_text = clean_value(text[event_start:next_start])[:4000]
+        explicit_type = {
+            "申请时间": "consultation_request",
+            "应诊时间": "consultation_response",
+            "完成时间": "consultation_completion",
+        }.get(heading)
+        event_type = explicit_type or _event_type_from_heading(heading)
+        event_id = stable_id("E", source_document_id, event_type, event_time, event_start, heading)
+        events.append({
+            "event_id": event_id,
+            "event_type": event_type,
+            "event_title": heading,
+            "event_start_time": event_time,
+            "event_end_time": "",
+            "time_precision": time_precision(event_time),
+            "department": _nearest_department(text, heading_start),
+            "doctor": "",
+            "page_start": None,
+            "page_end": None,
+            "source_document_id": source_document_id,
+            "source_start": event_start,
+            "source_end": next_start,
+            "raw_text": raw_text,
+            "confidence": 0.90 if event_time else 0.65,
+        })
+
+    if not events and text:
+        event_id = stable_id("E", source_document_id, "document", len(text))
+        events.append({
+            "event_id": event_id,
+            "event_type": "document",
+            "event_title": "document",
+            "event_start_time": "",
+            "event_end_time": "",
+            "time_precision": "unknown",
+            "department": "",
+            "doctor": "",
+            "page_start": None,
+            "page_end": None,
+            "source_document_id": source_document_id,
+            "source_start": 0,
+            "source_end": len(text),
+            "raw_text": clean_value(text[:4000]),
+            "confidence": 0.50,
+        })
+    return events
+
+
+def _event_for_position(events, position, event_type="", event_time=""):
+    if position is not None:
+        for event in events:
+            start = event.get("source_start")
+            end = event.get("source_end")
+            if isinstance(start, int) and isinstance(end, int) and start <= position <= end:
+                return event.get("event_id", "")
+    if event_time:
+        for event in events:
+            if event.get("event_start_time") == event_time:
+                return event.get("event_id", "")
+    if event_type:
+        for event in events:
+            if event.get("event_type") == event_type:
+                return event.get("event_id", "")
+    return events[0].get("event_id", "") if events else ""
+
+
+def _is_duplicate(candidate, existing, text_field):
+    same_key = candidate["_dedupe_key"] == existing["_dedupe_key"]
+    if not same_key:
+        return False
+    left = str(candidate.get(text_field, "") or "")
+    right = str(existing.get(text_field, "") or "")
+    if not left or not right:
+        return True
+    return SequenceMatcher(None, left, right).ratio() >= 0.85
+
+
+def _mark_duplicates(items, text_field):
+    canonical = []
+    duplicate_groups = {}
+    for item in items:
+        duplicate_of = next((old for old in canonical if _is_duplicate(item, old, text_field)), None)
+        if duplicate_of:
+            group_id = duplicate_groups.get(duplicate_of["id"])
+            if not group_id:
+                group_id = stable_id("G", duplicate_of["_dedupe_key"], duplicate_of["id"])
+                duplicate_groups[duplicate_of["id"]] = group_id
+                duplicate_of["duplicate_group_id"] = group_id
+            item["duplicate_group_id"] = group_id
+            item["is_duplicate"] = True
+        else:
+            item["duplicate_group_id"] = ""
+            item["is_duplicate"] = False
+            canonical.append(item)
+    for item in items:
+        item.pop("_dedupe_key", None)
+        item.pop("id", None)
+    return items
+
+
+def build_blood_pressure_facts(raw, events, source_document_id=""):
+    facts = []
+    for index, record in enumerate(raw.get("blood_pressure_records", []) or [], start=1):
+        if not isinstance(record, dict):
+            continue
+        bp = record.get("blood_pressure", {}) or {}
+        systolic_value = str(bp.get("systolic", "") or "")
+        diastolic_value = str(bp.get("diastolic", "") or "")
+        if not valid_bp(bp):
+            continue
+        measurement_time = record.get("date_time") or record.get("date") or ""
+        event_type = record.get("event_type") or ""
+        event_id = _event_for_position(
+            events,
+            record.get("source_start"),
+            event_type=event_type,
+            event_time=measurement_time,
+        )
+        source_text = record.get("source_text") or record.get("context", "")
+        bp_id = stable_id(
+            "BP", source_document_id, index, bp.get("systolic"), bp.get("diastolic"),
+            measurement_time, record.get("source_start"), source_text[:80],
+        )
+        fact = {
+            "bp_id": bp_id,
+            "event_id": event_id,
+            "systolic": systolic_value,
+            "diastolic": diastolic_value,
+            "unit": "mmHg",
+            "measurement_time": measurement_time,
+            "record_time": record.get("record_time", ""),
+            "time_precision": record.get("time_precision") or time_precision(measurement_time),
+            "time_source": record.get("time_source", ""),
+            "time_confidence": record.get("location_confidence") or record.get("confidence") or 0,
+            "event_type": event_type,
+            "department": record.get("department", ""),
+            "source_document_id": source_document_id,
+            "page_number": record.get("page_number"),
+            "source_text": source_text,
+            "confidence": record.get("confidence", 0),
+            "measurement_type": record.get("measurement_type", ""),
+            "review_status": record.get("review_status", ""),
+            "source_start": record.get("source_start"),
+            "source_end": record.get("source_end"),
+            "_dedupe_key": (
+                str(bp.get("systolic", "")),
+                str(bp.get("diastolic", "")),
+                measurement_time,
+                event_type,
+            ),
+            "id": bp_id,
+        }
+        facts.append(fact)
+    return _mark_duplicates(facts, "source_text")
+
+
+def normalize_diagnosis_name(value):
+    text = clean_value(value)
+    text = re.sub(r"^(?:考虑|目前考虑|疑似|可能为|可能|不除外|诊断为|诊断|印象)\s*[:：]?", "", text)
+    text = re.sub(r"(?:\?|？|待排|可能)$", "", text)
+    text = re.split(r"[。；;\n]", text)[0]
+    return clean_value(text)[:255]
+
+
+def diagnosis_status(item):
+    certainty = str(item.get("certainty", "") or item.get("diagnosis_status", "")).strip()
+    if certainty in {"confirmed", "suspected", "history", "negated", "ruled_out"}:
+        return certainty
+    text = re.sub(r"\s+", "", str(item.get("content", "") or item.get("evidence", "")))
+    if re.search(r"否认|无|未见|未发现|除外", text):
+        return "negated"
+    if re.search(r"排除|已排除|后排除", text):
+        return "ruled_out"
+    if re.search(r"病史|既往|既往诊断|既往有", text):
+        return "history"
+    if re.search(r"考虑|疑似|可能|不除外|待排|\?|？", text):
+        return "suspected"
+    return "confirmed"
+
+
+def diagnosis_type(item, status):
+    role = str(item.get("diagnosis_role", "") or "").strip()
+    if role == "consultation_diagnosis":
+        return "consultation_diagnosis"
+    if item.get("event_type") == "consultation_request" and status == "suspected":
+        return "pre_consultation_diagnosis"
+    source_type = str(item.get("type", "") or item.get("source_section", ""))
+    if "入院" in source_type:
+        return "admission_diagnosis"
+    if "出院" in source_type:
+        return "discharge_diagnosis"
+    if "会诊" in source_type:
+        return "consultation_diagnosis"
+    if status == "history":
+        return "history_diagnosis"
+    return "progress_note_diagnosis"
+
+
+def build_diagnosis_facts(raw, events, source_document_id=""):
+    facts = []
+    for index, item in enumerate(raw.get("diagnoses", []) or [], start=1):
+        if not isinstance(item, dict):
+            continue
+        raw_name = clean_value(item.get("content", "") or item.get("raw_diagnosis", ""))
+        normalized_name = normalize_diagnosis_name(item.get("normalized_name") or raw_name)
+        if not raw_name or not normalized_name:
+            continue
+        status = diagnosis_status(item)
+        dtype = diagnosis_type(item, status)
+        diagnosis_time = item.get("date_time") or item.get("date") or ""
+        event_type = item.get("event_type") or ""
+        event_id = _event_for_position(events, None, event_type=event_type, event_time=diagnosis_time)
+        evidence = item.get("evidence") or raw_name
+        diagnosis_id = stable_id(
+            "DX", source_document_id, index, normalized_name, status, dtype,
+            diagnosis_time, evidence[:80],
+        )
+        fact = {
+            "diagnosis_id": diagnosis_id,
+            "event_id": event_id,
+            "raw_diagnosis": raw_name[:500],
+            "normalized_diagnosis": normalized_name,
+            "diagnosis_code": item.get("diagnosis_code", ""),
+            "diagnosis_status": status,
+            "diagnosis_type": dtype,
+            "diagnosis_time": diagnosis_time,
+            "time_precision": time_precision(diagnosis_time),
+            "department": item.get("department", ""),
+            "event_type": event_type,
+            "evidence_text": evidence[:1000],
+            "page_number": item.get("page_number"),
+            "time_source": item.get("time_source", ""),
+            "confidence": item.get("confidence", 0.90 if status == "confirmed" else 0.80),
+            "_dedupe_key": (normalized_name, status, dtype, diagnosis_time, event_type),
+            "id": diagnosis_id,
+        }
+        facts.append(fact)
+    return _mark_duplicates(facts, "evidence_text")
+
+
+def build_standardized_facts(text, raw, pdf_path=""):
+    file_name = Path(pdf_path).name if pdf_path else ""
+    source_document_id = stable_id("SRC", file_name, len(text), hashlib.sha1(text.encode("utf-8")).hexdigest()[:12])
+    source_documents = [{
+        "source_document_id": source_document_id,
+        "file_name": file_name,
+        "pdf_path": str(pdf_path or ""),
+        "document_type": "pdf",
+        "raw_text_hash": hashlib.sha256(text.encode("utf-8")).hexdigest(),
+    }]
+    events = extract_medical_events(text, source_document_id=source_document_id)
+    return {
+        "fact_processing_version": FACT_VERSION,
+        "source_documents": source_documents,
+        "medical_events": events,
+        "blood_pressures": build_blood_pressure_facts(raw, events, source_document_id=source_document_id),
+        "diagnosis_facts": build_diagnosis_facts(raw, events, source_document_id=source_document_id),
+    }
+
+
+def attach_fact_identifiers(raw, patient_id, visit_id):
+    for collection_name in ("source_documents", "medical_events", "blood_pressures", "diagnosis_facts"):
+        for item in raw.get(collection_name, []) or []:
+            if isinstance(item, dict):
+                item["patient_id"] = patient_id
+                item["visit_id"] = visit_id
+    return raw

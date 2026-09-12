@@ -1,0 +1,31 @@
+# ---- Python ----
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# ---- IDE / 编辑器 ----
+.idea/
+.vscode/
+*.iml
+.claude/
+
+# ---- 运行产物 ----
+# 输出结果：可随时由 PDF 重新生成，不入库
+output/
+# OCR 文本缓存：可重建
+data/interim/cache/
+# 测试/脚本的临时目录
+tmp/*
+
+# ---- 数据 ----
+# 原始病历 PDF 含隐私且体量大，不入库；请在别处单独备份。
+# 若确实需要版本管理，删掉下面这行。
+data/raw/pdf/
+
+# ---- 敏感配置 ----
+# 模型 API Key 请优先用环境变量 SILICONFLOW_API_KEY，
+# 不要提交到版本库。
+.env
+*.local.json

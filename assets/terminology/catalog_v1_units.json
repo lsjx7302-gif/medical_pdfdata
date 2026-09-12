@@ -1,0 +1,28 @@
+{
+  "catalog_version": "2026.07-units.1",
+  "concepts": [
+    {"local_concept_id":"LC-UNT-000001","term_type":"unit","preferred_name":"mmHg","definition":"毫米汞柱压力单位。","aliases":["mm Hg","mmhg","毫米汞柱","毫米水银柱","mm/Hg"],"external_mappings":[],"context_keywords":["血压"],"negative_keywords":[]},
+    {"local_concept_id":"LC-UNT-000002","term_type":"unit","preferred_name":"次/分","definition":"每分钟发生次数。","aliases":["次／分","次每分","bpm","beats/min","次每分钟"],"external_mappings":[],"context_keywords":["心率","呼吸"],"negative_keywords":[]},
+    {"local_concept_id":"LC-UNT-000003","term_type":"unit","preferred_name":"℃","definition":"摄氏温度单位。","aliases":["°C","摄氏度","摄氏温度","度(体温)","Celsius"],"external_mappings":[],"context_keywords":["体温"],"negative_keywords":[]},
+    {"local_concept_id":"LC-UNT-000004","term_type":"unit","preferred_name":"%","definition":"百分比单位。","aliases":["％","百分比","百分数","percent","pct"],"external_mappings":[],"context_keywords":[],"negative_keywords":[]},
+    {"local_concept_id":"LC-UNT-000005","term_type":"unit","preferred_name":"mmol/L","definition":"毫摩尔每升。","aliases":["mmol／L","mmol·l-1","mmol L-1","毫摩尔/升","毫摩尔每升"],"external_mappings":[],"context_keywords":[],"negative_keywords":[]},
+    {"local_concept_id":"LC-UNT-000006","term_type":"unit","preferred_name":"mg/dL","definition":"毫克每分升。","aliases":["mg／dL","mg·dL-1","mg dL-1","毫克/分升","毫克每分升"],"external_mappings":[],"context_keywords":[],"negative_keywords":[]},
+    {"local_concept_id":"LC-UNT-000007","term_type":"unit","preferred_name":"g/L","definition":"克每升。","aliases":["g／L","g·L-1","g L-1","克/升","克每升"],"external_mappings":[],"context_keywords":[],"negative_keywords":[]},
+    {"local_concept_id":"LC-UNT-000008","term_type":"unit","preferred_name":"mg/L","definition":"毫克每升。","aliases":["mg／L","mg·L-1","mg L-1","毫克/升","毫克每升"],"external_mappings":[],"context_keywords":[],"negative_keywords":[]},
+    {"local_concept_id":"LC-UNT-000009","term_type":"unit","preferred_name":"μmol/L","definition":"微摩尔每升。","aliases":["umol/L","µmol/L","μmol／L","微摩尔/升","微摩尔每升"],"external_mappings":[],"context_keywords":[],"negative_keywords":[]},
+    {"local_concept_id":"LC-UNT-000010","term_type":"unit","preferred_name":"nmol/L","definition":"纳摩尔每升。","aliases":["nmol／L","nmol·l-1","nmol L-1","纳摩尔/升","纳摩尔每升"],"external_mappings":[],"context_keywords":[],"negative_keywords":[]},
+    {"local_concept_id":"LC-UNT-000011","term_type":"unit","preferred_name":"pmol/L","definition":"皮摩尔每升。","aliases":["pmol／L","pmol·l-1","pmol L-1","皮摩尔/升","皮摩尔每升"],"external_mappings":[],"context_keywords":[],"negative_keywords":[]},
+    {"local_concept_id":"LC-UNT-000012","term_type":"unit","preferred_name":"U/L","definition":"酶活性单位每升。","aliases":["U／L","U·l-1","U L-1","单位/升","单位每升"],"external_mappings":[],"context_keywords":[],"negative_keywords":[]},
+    {"local_concept_id":"LC-UNT-000013","term_type":"unit","preferred_name":"IU/L","definition":"国际单位每升。","aliases":["IU／L","IU·l-1","IU L-1","国际单位/升","国际单位每升"],"external_mappings":[],"context_keywords":[],"negative_keywords":[]},
+    {"local_concept_id":"LC-UNT-000014","term_type":"unit","preferred_name":"10^9/L","definition":"十的九次方每升计数单位。","aliases":["10⁹/L","×10^9/L","10*9/L","10^9／L","十亿/升"],"external_mappings":[],"context_keywords":["血细胞"],"negative_keywords":[]},
+    {"local_concept_id":"LC-UNT-000015","term_type":"unit","preferred_name":"10^12/L","definition":"十的十二次方每升计数单位。","aliases":["10¹²/L","×10^12/L","10*12/L","10^12／L","万亿/升"],"external_mappings":[],"context_keywords":["红细胞"],"negative_keywords":[]},
+    {"local_concept_id":"LC-UNT-000016","term_type":"unit","preferred_name":"fL","definition":"飞升体积单位。","aliases":["fl","FL","飞升","f L","fL(飞升)"],"external_mappings":[],"context_keywords":["血细胞体积"],"negative_keywords":[]},
+    {"local_concept_id":"LC-UNT-000017","term_type":"unit","preferred_name":"pg","definition":"皮克质量单位。","aliases":["PG","皮克","p g","pg/细胞","皮克/细胞"],"external_mappings":[],"context_keywords":[],"negative_keywords":[]},
+    {"local_concept_id":"LC-UNT-000018","term_type":"unit","preferred_name":"秒","definition":"时间单位秒。","aliases":["s","sec","second","秒钟","S(秒)"],"external_mappings":[],"context_keywords":[],"negative_keywords":[]},
+    {"local_concept_id":"LC-UNT-000019","term_type":"unit","preferred_name":"分钟","definition":"时间单位分钟。","aliases":["min","minute","分","分钟数","mins"],"external_mappings":[],"context_keywords":[],"negative_keywords":[]},
+    {"local_concept_id":"LC-UNT-000020","term_type":"unit","preferred_name":"小时","definition":"时间单位小时。","aliases":["h","hr","hour","小时数","hrs"],"external_mappings":[],"context_keywords":[],"negative_keywords":[]},
+    {"local_concept_id":"LC-UNT-000021","term_type":"unit","preferred_name":"kg","definition":"千克质量单位。","aliases":["KG","千克","公斤","k g","kilogram"],"external_mappings":[],"context_keywords":["体重"],"negative_keywords":[]},
+    {"local_concept_id":"LC-UNT-000022","term_type":"unit","preferred_name":"cm","definition":"厘米长度单位。","aliases":["CM","厘米","公分","c m","centimeter"],"external_mappings":[],"context_keywords":["身高"],"negative_keywords":[]},
+    {"local_concept_id":"LC-UNT-000023","term_type":"unit","preferred_name":"mL","definition":"毫升体积单位。","aliases":["ml","ML","毫升","m L","milliliter"],"external_mappings":[],"context_keywords":["液体"],"negative_keywords":[]}
+  ]
+}

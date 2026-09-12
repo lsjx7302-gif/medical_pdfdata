@@ -1,0 +1,765 @@
+import unittest
+import json
+import tempfile
+from pathlib import Path
+
+from db.mysql_client import (
+    MySQLClient,
+    normalize_mysql_datetime,
+    pick_related_diagnosis,
+)
+from core.reporting.bp_rows import result_to_bp_rows
+from core.reporting.csv_io import write_csv
+from core.reporting.diagnosis_rows import result_to_diagnosis_rows
+from core.extraction.blood_pressure import (
+    extract_blood_pressure_records,
+    is_reference_blood_pressure,
+)
+from core.extraction.diagnosis import (
+    extract_diagnoses_by_rules,
+)
+from core.extraction.time_binding import (
+    extract_datetime,
+)
+
+
+class RecordingCursor:
+    def __init__(self):
+        self.calls = []
+        self.lastrowid = 1
+        self.fetchone_result = None
+
+    def execute(self, sql, params=None):
+        self.calls.append((sql, params))
+
+    def fetchone(self):
+        return self.fetchone_result
+
+    def fetchall(self):
+        return []
+
+
+class MySQLDatetimeTests(unittest.TestCase):
+    def test_full_text_progress_header_controls_bp_time(self):
+        text = (
+            "病程记录 姓名：张三 2026-05-02 11:08 主治医师查房记录。"
+            "综合心电监护示：血压123-147/49-65mmHg，血氧饱和度95%以上。"
+        )
+        records = extract_blood_pressure_records(text)
+        self.assertEqual(records[0]["date_time"], "2026-05-02 11:08:00")
+        self.assertGreaterEqual(records[0]["source_start"], 0)
+
+    def test_rounding_note_is_classified_as_progress_record(self):
+        text = (
+            "辅助检查：未见异常。2026-05-12 09:17 主治医师查房记录。"
+            "多次测量血压波动于145/85mmHg左右，最高可达155/90mmHg。"
+        )
+        records = extract_blood_pressure_records(text)
+        self.assertEqual(len(records), 2)
+        self.assertTrue(all(r["date_time"] == "2026-05-12 09:17:00" for r in records))
+        self.assertTrue(all(r["section"] == "病程记录" for r in records))
+        self.assertTrue(all(r["stage"] == "病程中" for r in records))
+        self.assertTrue(all(r["time_source"] == "主治医师查房记录" for r in records))
+
+    def test_progress_note_bp_uses_progress_header_not_embedded_admission_time(self):
+        text = (
+            "2026-04-29 11:58 首次病程记录。"
+            "患儿因血压升高入院。入院时间：2026年05月03日11时34分。"
+            "入院情况：查体BP148/73mmHg，四肢血压：左上141/88mmHg。"
+        )
+        records = extract_blood_pressure_records(text)
+        by_value = {
+            f"{r['blood_pressure']['systolic']}/{r['blood_pressure']['diastolic']}": r
+            for r in records
+        }
+        self.assertEqual(by_value["148/73"]["date_time"], "2026-04-29 11:58:00")
+        self.assertEqual(by_value["148/73"]["time_source"], "首次病程记录")
+        self.assertEqual(by_value["148/73"]["section"], "病程记录")
+        self.assertEqual(by_value["141/88"]["date_time"], "2026-04-29 11:58:00")
+
+    def test_ocr_datetime_without_space_before_clock_is_supported(self):
+        self.assertEqual(
+            extract_datetime("2026-05-0208:21 主治医师查房记录"),
+            "2026-05-02 08:21:00",
+        )
+        records = extract_blood_pressure_records(
+            "2026-05-0208:21 主治医师查房记录。"
+            "病程记录：综合心电监护示血压116/62mmHg。"
+        )
+        self.assertEqual(records[0]["date_time"], "2026-05-02 08:21:00")
+
+    def test_progress_note_wins_duplicate_bp_time(self):
+        raw = {
+            "name": "测试患者",
+            "blood_pressure_records": [
+                {
+                    "stage": "来源待确认", "section": "现病史",
+                    "date_time": "2026-05-11 09:35:00", "time_source": "最近时间",
+                    "measurement_type": "患者实测值", "review_status": "来源待确认",
+                    "confidence": 0.75, "blood_pressure": {"systolic": "145", "diastolic": "85"},
+                    "context": "现病史血压145/85mmHg",
+                },
+                {
+                    "stage": "病程中", "section": "病程记录",
+                    "date_time": "2026-05-12 09:17:00", "time_source": "主治医师查房记录",
+                    "measurement_type": "患者实测值", "review_status": "已确认",
+                    "confidence": 0.95, "blood_pressure": {"systolic": "145", "diastolic": "85"},
+                    "context": "主治医师查房记录血压145/85mmHg",
+                },
+            ],
+        }
+        rows = result_to_bp_rows({"file_name": "patient.pdf", "raw": raw})
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["具体日期时间"], "2026-05-12 09:17:00")
+        self.assertEqual(rows[0]["时间来源"], "主治医师查房记录")
+
+    def test_progress_note_wins_even_when_admission_copy_has_newer_time(self):
+        raw = {
+            "name": "测试患者",
+            "blood_pressure_records": [
+                {
+                    "stage": "入院时", "section": "入院情况",
+                    "date_time": "2026-05-03 11:34:00", "time_source": "入院时间",
+                    "measurement_type": "患者实测值", "review_status": "来源待确认",
+                    "confidence": 0.70, "blood_pressure": {"systolic": "148", "diastolic": "73"},
+                    "context": "入院情况BP148/73mmHg",
+                },
+                {
+                    "stage": "病程中", "section": "病程记录",
+                    "date_time": "2026-04-29 11:58:00", "time_source": "首次病程记录",
+                    "measurement_type": "患者实测值", "review_status": "已确认",
+                    "confidence": 0.95, "blood_pressure": {"systolic": "148", "diastolic": "73"},
+                    "context": "首次病程记录BP148/73mmHg",
+                },
+                {
+                    "stage": "病程中", "section": "病程记录",
+                    "date_time": "2026-05-03 11:34:00", "time_source": "主治医师查房记录",
+                    "measurement_type": "患者实测值", "review_status": "来源待确认",
+                    "confidence": 0.70, "blood_pressure": {"systolic": "148", "diastolic": "73"},
+                    "context": "主治医师查房记录中复制既往病史：入院时间2026年05月03日11时34分，入院情况BP148/73mmHg",
+                },
+            ],
+        }
+        rows = result_to_bp_rows({"file_name": "patient.pdf", "raw": raw})
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["具体日期时间"], "2026-04-29 11:58:00")
+        self.assertEqual(rows[0]["时间来源"], "首次病程记录")
+
+    def test_narrative_monitoring_range_does_not_borrow_chapter_time(self):
+        raw = {
+            "name": "测试患者",
+            "blood_pressure_records": [{
+                "stage": "治疗中",
+                "section": "辅助检查",
+                "date_time": "2026-05-21 11:20:00",
+                "time_source": "章节标签/血压前最近时间",
+                "measurement_type": "血压范围",
+                "review_status": "待复核",
+                "confidence": 0.70,
+                "blood_pressure": {"systolic": "125-151", "diastolic": "60-80"},
+                "context": "入院后监测血压波动于125-151/60-80mmHg。请我科会诊后补充诊断。",
+            }],
+        }
+        rows = result_to_bp_rows({"file_name": "patient.pdf", "raw": raw})
+        self.assertEqual(rows[0]["血压值"], "125-151/60-80mmHg")
+        self.assertEqual(rows[0]["具体日期时间"], "")
+        self.assertEqual(rows[0]["时间来源"], "relative_time_expression")
+        self.assertEqual(rows[0]["时间精度"], "period")
+        self.assertEqual(rows[0]["相对时间"], "入院后")
+        self.assertEqual(rows[0]["事件类型"], "hospitalization")
+
+    def test_extractor_keeps_narrative_monitoring_range_time_unknown(self):
+        records = extract_blood_pressure_records(
+            "2026-05-21 11:20 诊疗经过："
+            "入院后监测血压波动于125-151/60-80mmHg。请我科会诊后补充诊断。"
+        )
+        target = next(
+            item for item in records
+            if item["blood_pressure"]["systolic"] == "125-151"
+        )
+        self.assertEqual(target["date_time"], "")
+        self.assertEqual(target["time_source"], "relative_time_expression")
+        self.assertEqual(target["time_precision"], "period")
+        self.assertEqual(target["relative_time"], "入院后")
+
+    def test_full_text_admission_section_ignores_discharge_time(self):
+        text = (
+            "入院时间：2026年05月01日17时19分\n"
+            "出院时间：2026年05月05日10时00分\n"
+            "入院情况：查体BP141/80mmHg。"
+        )
+        records = extract_blood_pressure_records(text)
+        self.assertEqual(records[0]["stage"], "入院时")
+        self.assertEqual(records[0]["date_time"], "2026-05-01 17:19:00")
+        self.assertEqual(records[0]["section"], "入院情况")
+
+    def test_previous_note_advice_does_not_remove_next_note_measurement(self):
+        text = (
+            "继续监测血压变化。\n"
+            "2026-05-02 11:08\n患儿情况稳定，综合心电监护示："
+            "血压123-147/49-65mmHg，血氧饱和度95%以上。"
+        )
+        records = extract_blood_pressure_records(text)
+        pairs = [
+            (r["blood_pressure"]["systolic"], r["blood_pressure"]["diastolic"])
+            for r in records
+        ]
+        self.assertIn(("123-147", "49-65"), pairs)
+
+    def test_new_clock_after_old_progress_heading_starts_new_note(self):
+        text = (
+            "2026-05-01 10:40 主任医师查房记录。上一条病程内容。"
+            "继续监测血压变化。\n2026-05-02 11:08\n"
+            "综合心电监护示血压123-147/49-65mmHg。"
+        )
+        records = extract_blood_pressure_records(text)
+        row = next(
+            r for r in records
+            if r["blood_pressure"]["systolic"] == "123-147"
+        )
+        self.assertEqual(row["date_time"], "2026-05-02 11:08:00")
+        self.assertEqual(row["section"], "病程记录")
+
+    def test_separate_dynamic_values_are_rebuilt_from_full_text(self):
+        text = (
+            "2024-05-09 病程记录。24小时动态血压监测："
+            "收缩压平均125mmHg，波动于103-168mmHg；"
+            "舒张压平均78mmHg，波动于57-113mmHg。"
+        )
+        records = extract_blood_pressure_records(text)
+        pairs = {
+            (r["blood_pressure"]["systolic"], r["blood_pressure"]["diastolic"])
+            for r in records
+        }
+        self.assertIn(("125", "78"), pairs)
+        self.assertIn(("103-168", "57-113"), pairs)
+
+    def test_recovers_line_break_ocr_loss_in_severe_max_bp(self):
+        raw = {
+            "blood_pressure_records": [],
+            "diagnoses": [{
+                "type": "诊断",
+                "content": "重度高血压。2023-6-6第4次入院，血压最高170/ 10mmHg",
+            }],
+        }
+        rows = result_to_bp_rows({"file_name": "patient.pdf", "raw": raw})
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["血压值"], "170/110mmHg")
+        self.assertEqual(rows[0]["具体日期时间"], "2023-06-06")
+        self.assertEqual(rows[0]["第几次入院"], 4)
+
+    def test_separate_dynamic_systolic_diastolic_values_are_combined(self):
+        data = json.loads(
+            Path("output/json/test1.json").read_text(encoding="utf-8")
+        )
+        rows = result_to_bp_rows({"file_name": "test1.pdf", "raw": data["raw"]})
+        values = {row["血压值"] for row in rows}
+        self.assertIn("125/78mmHg", values)
+        self.assertIn("103-168/57-113mmHg", values)
+        self.assertNotIn("140/90mmHg", values)
+        dynamic_rows = [
+            row for row in rows
+            if row["血压值"] in ("125/78mmHg", "103-168/57-113mmHg")
+        ]
+        self.assertTrue(all(row["具体日期时间"] == "2024-05-09" for row in dynamic_rows))
+        self.assertTrue(all(row["第几次入院"] == 6 for row in dynamic_rows))
+
+    def test_malformed_range_is_corrected_and_treatment_stage_added(self):
+        data = json.loads(
+            Path("output/json/test1.json").read_text(encoding="utf-8")
+        )
+        rows = result_to_bp_rows({"file_name": "test1.pdf", "raw": data["raw"]})
+        row = next(row for row in rows if row["血压值"] == "143-162/84-112mmHg")
+        self.assertEqual(row["具体日期时间"], "2023-06-29")
+        self.assertEqual(row["第几次入院"], 5)
+        self.assertEqual(row["治疗阶段"], "治疗后")
+
+    def test_test1_historical_admission_bp_uses_historical_dates(self):
+        data = json.loads(
+            Path("output/json/test1.json").read_text(encoding="utf-8")
+        )
+        rows = result_to_bp_rows({"file_name": "test1.pdf", "raw": data["raw"]})
+        by_value = {row["血压值"]: row for row in rows}
+
+        self.assertEqual(by_value["170/110mmHg"]["具体日期时间"], "2023-06-06")
+        self.assertEqual(by_value["170/110mmHg"]["时间来源"], "入院段落日期")
+        self.assertEqual(by_value["170/110mmHg"]["时间精度"], "day")
+        self.assertEqual(by_value["170/110mmHg"]["第几次入院"], 4)
+
+        self.assertEqual(by_value["160/120mmHg"]["具体日期时间"], "2023-06-29")
+        self.assertEqual(by_value["160/120mmHg"]["时间来源"], "入院段落日期")
+        self.assertEqual(by_value["160/120mmHg"]["时间精度"], "day")
+        self.assertEqual(by_value["160/120mmHg"]["第几次入院"], 5)
+
+        self.assertEqual(by_value["160-113/118-72mmHg"]["具体日期时间"], "")
+        self.assertEqual(by_value["160-113/118-72mmHg"]["时间精度"], "period")
+        self.assertEqual(by_value["160-113/118-72mmHg"]["时间开始"], "2024-05-09")
+        self.assertEqual(by_value["160-113/118-72mmHg"]["第几次入院"], 6)
+
+    def test_extractor_prefers_historical_admission_date_over_current_admission_time(self):
+        text = (
+            "入院时间：2026-05-20 10:29:00。"
+            "患儿主因腹痛2天于2023-6-6第4次入院，测血压160/120mmHg。"
+        )
+        records = extract_blood_pressure_records(text)
+        self.assertEqual(records[0]["date_time"], "2023-06-06")
+        self.assertEqual(records[0]["time_source"], "入院段落日期")
+
+    def test_test3_and_test4_keep_their_own_patient_results(self):
+        test3_path = Path("output/json/test3.json")
+        test4_path = Path("output/json/test4.json")
+        if not test3_path.exists() or not test4_path.exists():
+            self.skipTest("sample JSON test3/test4 is not available in this workspace")
+        test3 = json.loads(
+            test3_path.read_text(encoding="utf-8")
+        )
+        test4 = json.loads(
+            test4_path.read_text(encoding="utf-8")
+        )
+        rows3 = result_to_bp_rows({"file_name": "test3.pdf", "raw": test3["raw"]})
+        rows4 = result_to_bp_rows({"file_name": "test4.pdf", "raw": test4["raw"]})
+        self.assertEqual(test3["raw"]["masked_name"], "王*")
+        self.assertEqual(test4["raw"]["masked_name"], "卢*")
+        self.assertNotEqual(
+            {row["血压值"] for row in rows3},
+            {row["血压值"] for row in rows4},
+        )
+
+    def test_test4_progress_note_times_take_priority(self):
+        data = json.loads(
+            Path("output/json/test4.json").read_text(encoding="utf-8")
+        )
+        rows = result_to_bp_rows({"file_name": "test4.pdf", "raw": data["raw"]})
+        by_value = {row["血压值"]: row for row in rows}
+        self.assertEqual(by_value["140-160/60-80mmHg"]["具体日期时间"], "2026-04-30 11:15:00")
+        self.assertEqual(by_value["123-147/49-65mmHg"]["具体日期时间"], "2026-05-02 11:08:00")
+        self.assertEqual(by_value["130-146/65-68mmHg"]["具体日期时间"], "2026-05-03 10:10:00")
+        self.assertIn(
+            by_value["132/64mmHg"]["测量类型"],
+            ("全天血压平均值", "全天血压平均值、日间血压平均值"),
+        )
+
+    def test_test5_bp_uses_page_progress_header_time(self):
+        data = json.loads(
+            Path("output/json/test5.json").read_text(encoding="utf-8")
+        )
+        rows = result_to_bp_rows({"file_name": "test5.pdf", "raw": data["raw"]})
+        row = next(row for row in rows if row["血压值"] == "116/62mmHg")
+        self.assertEqual(row["具体日期时间"], "2026-05-02 08:21:00")
+        self.assertEqual(row["时间来源"], "主治医师查房记录")
+
+    def test_test6_admission_bp_does_not_use_discharge_time(self):
+        data = json.loads(
+            Path("output/json/test6.json").read_text(encoding="utf-8")
+        )
+        rows = result_to_bp_rows({"file_name": "test6.pdf", "raw": data["raw"]})
+        row = next(row for row in rows if row["血压值"] == "141/80mmHg")
+        self.assertEqual(row["具体日期时间"], "2026-05-01 17:19:00")
+        self.assertEqual(row["治疗阶段"], "治疗前")
+        self.assertEqual(row["第几次入院"], 1)
+
+    def test_four_limb_bp_keeps_site_and_duplicate_general_value(self):
+        data = json.loads(
+            Path("output/json/test4.json").read_text(encoding="utf-8")
+        )
+        rows = result_to_bp_rows({"file_name": "test4.pdf", "raw": data["raw"]})
+        values = {row["血压值"]: row["测量类型"] for row in rows}
+        self.assertEqual(values["左上：141/88mmHg"], "四肢血压（左上）")
+        self.assertEqual(values["左下：160/70mmHg"], "四肢血压（左下）")
+        self.assertEqual(values["右上：148/73mmHg"], "四肢血压（右上）")
+        self.assertEqual(values["右下：165/85mmHg"], "四肢血压（右下）")
+
+    def test_missing_test5_progress_bp_is_added(self):
+        data = json.loads(
+            Path("output/json/test5.json").read_text(encoding="utf-8")
+        )
+        rows = result_to_bp_rows({"file_name": "test5.pdf", "raw": data["raw"]})
+        row = next(row for row in rows if row["血压值"] == "123-147/49-65mmHg")
+        self.assertEqual(row["具体日期时间"], "2026-05-02 11:08:00")
+        self.assertEqual(row["测量类型"], "血压范围")
+        self.assertEqual(row["治疗阶段"], "治疗中")
+
+    def test_admission_bp_uses_admission_time_before_nearby_date(self):
+        raw = {
+            "blood_pressure_records": [{
+                "stage": "入院时",
+                "date_time": "2026-04-25",
+                "blood_pressure": {"systolic": "111", "diastolic": "74"},
+                "context": "入院情况：BP111/74mmHg",
+            }],
+            "diagnoses": [{
+                "type": "入院诊断",
+                "date_time": "2026-04-24 08:54:00",
+                "content": "头痛待查",
+            }],
+        }
+        rows = result_to_bp_rows({"file_name": "patient.pdf", "raw": raw})
+        self.assertEqual(rows[0]["具体日期时间"], "2026-04-25")
+
+    def test_post_transfer_bp_uses_nearest_transfer_time(self):
+        raw = {
+            "blood_pressure_records": [{
+                "stage": "入院后",
+                "blood_pressure": {"systolic": "118", "diastolic": "70"},
+                "context": "转入心内科。目前情况：BP118/70mmHg",
+            }],
+            "diagnoses": [
+                {
+                    "type": "诊断",
+                    "date_time": "2026-05-12 10:39:00",
+                    "content": "入院时间2026年05月12日10时39分，转入时间2026年05月13日09时20分",
+                },
+                {
+                    "type": "诊断",
+                    "content": "转入心内科，目前情况BP118/70mmHg",
+                },
+            ],
+        }
+        rows = result_to_bp_rows({"file_name": "patient.pdf", "raw": raw})
+        self.assertEqual(rows[0]["具体日期时间"], "")
+
+    def test_admission_section_overrides_misclassified_discharge_time(self):
+        raw = {
+            "blood_pressure_records": [{
+                "stage": "出院时",
+                "section": "入院情况",
+                "date_time": "2026-06-03 11:30:00",
+                "blood_pressure": {"systolic": "127", "diastolic": "90"},
+                "context": "入院情况：BP127/90mmHg",
+            }],
+            "diagnoses": [{
+                "type": "入院诊断",
+                "date_time": "2026-05-20 10:29:00",
+                "content": "慢性心力衰竭急性发作",
+            }],
+        }
+        rows = result_to_bp_rows({"file_name": "patient.pdf", "raw": raw})
+        self.assertEqual(rows[0]["具体日期时间"], "2026-06-03 11:30:00")
+
+    def test_bp_does_not_borrow_unrelated_consultation_time(self):
+        raw = {
+            "blood_pressure_records": [{
+                "blood_pressure": {"systolic": "115", "diastolic": "64"},
+                "date_time": "",
+                "context": "24小时动态血压均值115/64mmHg",
+            }],
+            "diagnoses": [
+                {
+                    "content": "营养科会诊申请",
+                    "date_time": "2026-04-28 10:46:38",
+                },
+                {
+                    "content": "动态血压均值115/64mmHg",
+                    "date_time": "2026-04-28",
+                },
+            ],
+        }
+        rows = result_to_bp_rows({"file_name": "unrelated.pdf", "raw": raw})
+        self.assertEqual(rows[0]["具体日期时间"], "")
+
+    def test_all_sample_bp_rows_have_a_resolved_time(self):
+        for path in Path("output/json").glob("test*.json"):
+            data = json.loads(path.read_text(encoding="utf-8"))
+            rows = result_to_bp_rows({
+                "file_name": f"{path.stem}.pdf",
+                "raw": data["raw"],
+            })
+            for row in rows:
+                with self.subTest(file=path.name, bp=row["血压值"]):
+                    if row.get("时间精度") in ("period", "unknown") or row["时间来源"] == "未识别":
+                        self.assertEqual(row["具体日期时间"], "")
+                    else:
+                        self.assertTrue(row["具体日期时间"])
+
+    def test_advice_and_target_blood_pressure_are_filtered(self):
+        rejected = [
+            "建议继续监测血压，如反复高于122/76mmHg进一步检查",
+            "会诊意见：监测血压，反复高于122/76mmHg左右建议转科",
+            "建议将血压控制在130/80mmHg以下",
+            "理想血压120/80mmHg",
+            "每日早中晚3次监测血压、心率并记录120/75mmHg",
+            "目标血压124/78mmHg",
+            "若血压超过130/80mmHg及时复诊",
+        ]
+        for text in rejected:
+            with self.subTest(text=text):
+                self.assertTrue(is_reference_blood_pressure(text))
+        self.assertFalse(is_reference_blood_pressure("查体BP 136/76mmHg"))
+
+    def test_reviewed_bp_time_and_admission_bindings(self):
+        data = json.loads(
+            Path("output/json/test.json").read_text(encoding="utf-8")
+        )
+        rows = result_to_bp_rows({"file_name": "test.pdf", "raw": data["raw"]})
+        bindings = {
+            row["血压值"]: (row["具体日期时间"], row["第几次入院"])
+            for row in rows
+        }
+        self.assertEqual(bindings["163/80mmHg"], ("2026-05-10", 3))
+        self.assertEqual(bindings["125-151/60-80mmHg"], ("", 2))
+        self.assertEqual(bindings["136/76mmHg"], ("2026-05-25 11:00:00", 3))
+        self.assertNotIn("120/75mmHg", bindings)
+
+    def test_bp_corrections_are_not_limited_to_one_patient_name(self):
+        from core.reporting.corrections import _apply_bp_correction
+
+        row = {"血压值": "120/80mmHg", "具体日期时间": "", "第几次入院": ""}
+        corrections = {
+            "another_patient.pdf": {
+                "120/80mmHg": {"具体日期时间": "2026-01-02", "第几次入院": 2}
+            }
+        }
+        corrected = _apply_bp_correction(
+            row, "another_patient.json", corrections
+        )
+        self.assertEqual(corrected["具体日期时间"], "2026-01-02")
+        self.assertEqual(corrected["第几次入院"], 2)
+
+    def test_bp_is_not_linked_to_unrelated_first_diagnosis(self):
+        self.assertEqual(
+            pick_related_diagnosis([{"disease_name": "肺炎"}]),
+            ""
+        )
+        self.assertEqual(
+            pick_related_diagnosis([
+                {"disease_name": "肺炎"},
+                {"disease_name": "原发性高血压"},
+            ]),
+            "原发性高血压"
+        )
+
+    def test_empty_datetime_becomes_sql_null(self):
+        for value in ("", " ", None, "未提及", "not-a-date"):
+            with self.subTest(value=value):
+                self.assertIsNone(normalize_mysql_datetime(value))
+
+    def test_supported_dates_are_canonical(self):
+        self.assertEqual(
+            normalize_mysql_datetime("2026-07-20"),
+            "2026-07-20 00:00:00"
+        )
+        self.assertEqual(
+            normalize_mysql_datetime("2026-07-20 09:30"),
+            "2026-07-20 09:30:00"
+        )
+
+    def test_indicator_insert_never_passes_empty_datetime(self):
+        client = MySQLClient.__new__(MySQLClient)
+        client.cursor = RecordingCursor()
+        client.insert_indicator(
+            patient_id="test",
+            blood_pressure_value="120/80 mmHg",
+            detection_time="",
+            abnormal_level="正常",
+            related_diagnosis="",
+            trend_timestamp=" ",
+            measurement_type="实测",
+            time_source="",
+            section_name="入院",
+            source_text="血压120/80 mmHg",
+            confidence=0.9,
+            review_status="已通过"
+        )
+        params = client.cursor.calls[-1][1]
+        self.assertIsNone(params[2])
+        self.assertIsNone(params[-1])
+
+    def test_mysql_structured_tables_use_prepared_report_rows(self):
+        client = MySQLClient.__new__(MySQLClient)
+        client.cursor = RecordingCursor()
+        client.conn = type("DummyConn", (), {"commit": lambda self: None})()
+        structured_json = {
+            "file_name": "case.pdf",
+            "raw": {
+                "gender": "男",
+                "age": "10岁",
+                "masked_name": "张*",
+                "masked_identifier": "12****78",
+                "blood_pressure_records": [{
+                    "blood_pressure": {"systolic": "999", "diastolic": "1"},
+                    "date_time": "1999-01-01",
+                }],
+                "diagnoses": [],
+                "normalized_terms": [],
+            },
+            "report_rows": {
+                "diagnosis": [{
+                    "诊断科室": "心内科",
+                    "诊断内容": "高血压",
+                    "具体日期时间": "2026-05-01 09:30:00",
+                    "诊断类型": "suspected",
+                    "确定性": "suspected",
+                    "时间来源": "申请时间",
+                    "来源段落": "病情及诊疗情况",
+                    "事件类型": "consultation_request",
+                    "诊断依据": "患儿目前考虑高血压",
+                }],
+                "blood_pressure": [{
+                    "具体日期时间": "2026-05-01 09:30:00",
+                    "测量类型": "患者实测值",
+                    "治疗阶段": "治疗前",
+                    "时间来源": "主治医师查房记录",
+                    "时间精度": "minute",
+                    "原始时间表达": "",
+                    "时间开始": "",
+                    "时间结束": "",
+                    "事件类型": "",
+                    "事件时间": "",
+                    "相对时间": "",
+                    "血压值": "120/80mmHg",
+                    "收缩压": "120",
+                    "舒张压": "80",
+                    "来源原文": "BP120/80mmHg",
+                    "置信度": 0.95,
+                    "复核状态": "已确认",
+                }],
+            },
+        }
+        client._replace_structured_from_reports(
+            "P-TEST", structured_json["raw"], structured_json
+        )
+        indicator_calls = [
+            params for sql, params in client.cursor.calls
+            if "INSERT INTO clinical_indicator" in sql
+        ]
+        diagnosis_calls = [
+            params for sql, params in client.cursor.calls
+            if "INSERT INTO diagnosis_info" in sql
+        ]
+        self.assertEqual(diagnosis_calls[0][4], "suspected")
+        self.assertEqual(diagnosis_calls[0][5], "suspected")
+        self.assertEqual(diagnosis_calls[0][6], "申请时间")
+        self.assertEqual(len(indicator_calls), 1)
+        self.assertEqual(indicator_calls[0][1], "120/80mmHg")
+        self.assertEqual(indicator_calls[0][2], "2026-05-01 09:30:00")
+        self.assertEqual(indicator_calls[0][7], "主治医师查房记录")
+        self.assertEqual(indicator_calls[0][8], "minute")
+
+    def test_icd11_diagnosis_mapping_is_written_to_mysql(self):
+        client = MySQLClient.__new__(MySQLClient)
+        client.cursor = RecordingCursor()
+        mapping = {
+            "source_field": "diagnoses",
+            "raw_term": "冠心病",
+            "normalized_term": "冠心病",
+            "term_type": "disease",
+            "selected_concept": {"local_concept_id": "LC-DIS-000003"},
+            "confidence": 0.91,
+            "decision": "needs_review",
+            "terminology_version": "2026.07.1",
+            "icd11_lookup": {
+                "release_id": "2026-01",
+                "linearization": "mms",
+            },
+            "icd11_selected": {
+                "code": "BA5Z",
+                "title": "未特指的慢性缺血性心脏病",
+                "linearization_uri": "http://id.who.int/icd/release/11/2026-01/mms/1221742343/unspecified",
+                "foundation_uri": "http://id.who.int/icd/entity/1221742343",
+                "score": 1.0,
+            },
+            "icd11_candidates": [],
+        }
+        client.insert_terminology_mappings("P-TEST", [mapping])
+        terminology_params = [
+            params for sql, params in client.cursor.calls
+            if "INSERT INTO terminology_mapping" in sql
+        ][0]
+        diagnosis_code_params = [
+            params for sql, params in client.cursor.calls
+            if "INSERT INTO diagnosis_code_mapping" in sql
+        ][0]
+        self.assertEqual(terminology_params[10], "BA5Z")
+        self.assertEqual(terminology_params[11], "未特指的慢性缺血性心脏病")
+        self.assertEqual(diagnosis_code_params[5], "BA5Z")
+        self.assertEqual(diagnosis_code_params[9], "2026-01")
+
+    def test_noisy_diagnosis_ocr_is_reduced_to_disease_names(self):
+        raw = {
+            "masked_name": "尚*",
+            "masked_identifier": "8****6",
+            "diagnoses": [{
+                "department": "心内科",
+                "date_time": "2026-05-04",
+                "content": "6. 胰岛素抵抗胺肢肝 7. 糖耐量受损 *上红7(丨蛋″『_…乙^熹】薯名=!萝翼′f、束′虽`《')7f】 主孛台医师夕」畜壬名:菩翼′6翼_…i〉《谱『譬】 签名日期",
+            }],
+        }
+        rows = result_to_diagnosis_rows({"file_name": "test9.pdf", "raw": raw})
+        self.assertEqual(rows[0]["诊断内容"], "胰岛素抵抗、糖耐量受损")
+        self.assertNotIn("签名", rows[0]["诊断内容"])
+        self.assertNotIn("7f", rows[0]["诊断内容"])
+
+    def test_consultation_exam_text_without_disease_is_not_diagnosis(self):
+        raw = {
+            "diagnoses": [{
+                "department": "眼科",
+                "type": "会诊意见",
+                "content": "敬阅病史。眼部检查：视力右眼1.0，眼压右眼16mmHg，双眼外眼未见异常。",
+            }],
+        }
+        self.assertEqual(result_to_diagnosis_rows({"file_name": "case.pdf", "raw": raw}), [])
+
+    def test_consultation_diagnoses_use_event_time_anchors(self):
+        text = (
+            "申请科室：心内科\n"
+            "邀请会诊科别：眼科\n"
+            "申请时间：2026-05-21 13:01:11\n"
+            "病情及诊疗情况：患儿肝功能异常6天，目前考虑高血压。\n"
+            "申请会诊的理由和目的：行高血压眼底筛查。\n"
+            "应诊时间：2026-05-21 16:21:52\n"
+            "会诊意见：眼部检查：右眼15mmHg、左眼16mmHg，视盘边界清，未见明显出血及渗出。"
+            "印象：双眼屈光不正。\n"
+            "完成时间：2026-05-21 16:23:36\n"
+        )
+        raw = {"diagnoses": extract_diagnoses_by_rules(text)}
+        rows = result_to_diagnosis_rows({"file_name": "consult.pdf", "raw": raw})
+        by_name = {row["诊断内容"]: row for row in rows}
+
+        self.assertIn("高血压", by_name)
+        self.assertEqual(by_name["高血压"]["诊断类型"], "suspected")
+        self.assertEqual(by_name["高血压"]["确定性"], "suspected")
+        self.assertEqual(by_name["高血压"]["具体日期时间"], "2026-05-21 13:01:11")
+        self.assertEqual(by_name["高血压"]["时间来源"], "申请时间")
+
+        self.assertIn("双眼屈光不正", by_name)
+        self.assertEqual(by_name["双眼屈光不正"]["诊断类型"], "consultation_diagnosis")
+        self.assertEqual(by_name["双眼屈光不正"]["确定性"], "confirmed")
+        self.assertEqual(by_name["双眼屈光不正"]["具体日期时间"], "2026-05-21 16:23:36")
+        self.assertEqual(by_name["双眼屈光不正"]["时间来源"], "完成时间")
+
+        self.assertNotIn("肝功能异常", by_name)
+        self.assertFalse(any("眼压" in row["诊断内容"] for row in rows))
+
+    def test_csv_display_values_are_chinese(self):
+        # Write to a scratch dir so the suite leaves no artefacts in the repo.
+        with tempfile.TemporaryDirectory() as scratch:
+            path = Path(scratch) / "csv_display_values.csv"
+            write_csv(path, [{
+                "时间来源": "relative_time_expression",
+                "时间精度": "period",
+                "事件类型": "consultation_completion",
+                "诊断类型": "consultation_diagnosis",
+                "确定性": "suspected",
+            }], ["时间来源", "时间精度", "事件类型", "诊断类型", "确定性"])
+            content = path.read_text(encoding="utf-8-sig")
+        self.assertIn("相对时间表达", content)
+        self.assertIn("时间段", content)
+        self.assertIn("会诊完成事件", content)
+        self.assertIn("会诊诊断", content)
+        self.assertIn("疑似", content)
+        self.assertNotIn("relative_time_expression", content)
+
+    def test_csv_drops_fully_empty_columns(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            path = Path(scratch) / "csv_drops_empty_columns.csv"
+            write_csv(path, [
+                {"保留字段": "有内容", "空字段": ""},
+                {"保留字段": "还有内容", "空字段": " "},
+            ], ["保留字段", "空字段"])
+            header = path.read_text(encoding="utf-8-sig").splitlines()[0]
+        self.assertIn("保留字段", header)
+        self.assertNotIn("空字段", header)
+
+
+if __name__ == "__main__":
+    unittest.main()

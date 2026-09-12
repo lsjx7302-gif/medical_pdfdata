@@ -1,0 +1,60 @@
+{
+  "test1.pdf": [
+    {
+      "stage": "动态血压",
+      "date": "2024-05-09",
+      "date_time": "2024-05-09",
+      "time_source": "同段明确第6次入院日期",
+      "section": "24小时动态血压监测",
+      "measurement_type": "全天血压平均值",
+      "review_status": "人工确认",
+      "confidence": 0.95,
+      "source_text": "收缩压平均125mmHg；舒张压平均78mmHg",
+      "admission_index": 6,
+      "blood_pressure": {
+        "systolic": "125",
+        "diastolic": "78",
+        "raw": "125/78mmHg"
+      },
+      "context": "24小时动态血压监测：收缩压平均125mmHg，波动于103-168mmHg；舒张压平均78mmHg，波动于57-113mmHg。"
+    },
+    {
+      "stage": "动态血压",
+      "date": "2024-05-09",
+      "date_time": "2024-05-09",
+      "time_source": "同段明确第6次入院日期",
+      "section": "24小时动态血压监测",
+      "measurement_type": "血压范围",
+      "review_status": "人工确认",
+      "confidence": 0.95,
+      "source_text": "收缩压103-168mmHg；舒张压57-113mmHg",
+      "admission_index": 6,
+      "blood_pressure": {
+        "systolic": "103-168",
+        "diastolic": "57-113",
+        "raw": "103-168/57-113mmHg"
+      },
+      "context": "24小时动态血压监测：收缩压平均125mmHg，波动于103-168mmHg；舒张压平均78mmHg，波动于57-113mmHg。"
+    }
+  ],
+  "test5.pdf": [
+    {
+      "stage": "病程中",
+      "date": "2026-05-02",
+      "date_time": "2026-05-02 11:08:00",
+      "time_source": "病程记录",
+      "section": "病程记录",
+      "measurement_type": "血压范围",
+      "review_status": "人工确认",
+      "confidence": 0.95,
+      "source_text": "血压123-147/49-65mmHg",
+      "admission_index": null,
+      "blood_pressure": {
+        "systolic": "123-147",
+        "diastolic": "49-65",
+        "raw": "123-147/49-65mmHg"
+      },
+      "context": "2026-05-02 11:08 病程记录：综合心电监护示心率波动于60-96次/分，呼吸波动于22-26次/分，血压123-147/49-65mmHg，血氧饱和度维持于95%以上。"
+    }
+  ]
+}

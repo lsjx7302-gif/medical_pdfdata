@@ -1,0 +1,117 @@
+{
+  "catalog_version": "2026.07-priority.1",
+  "concepts": [
+    {
+      "local_concept_id": "LC-DIS-000001", "term_type": "disease",
+      "preferred_name": "原发性高血压", "definition": "无明确继发原因的持续性体循环动脉血压升高。",
+      "aliases": [
+        {"term": "高血压病", "description_type": "synonym"},
+        {"term": "高血压", "description_type": "common_name"},
+        {"term": "HTN", "description_type": "abbreviation", "language": "en", "source": "hospital_abbreviation"},
+        {"term": "EH", "description_type": "abbreviation", "language": "en", "source": "hospital_abbreviation"},
+        {"term": "血压高", "description_type": "colloquial"},
+        {"term": "高 血 压", "description_type": "ocr_variant", "source": "hospital_ocr"}
+      ],
+      "external_mappings": [{"system": "ICD-10-CM", "code": "I10", "version": "2026", "equivalence": "equivalent", "preferred": true}],
+      "context_keywords": ["血压", "收缩压", "舒张压", "降压"], "negative_keywords": ["妊娠", "继发性"]
+    },
+    {
+      "local_concept_id": "LC-DIS-000002", "term_type": "disease",
+      "preferred_name": "2型糖尿病", "definition": "以胰岛素抵抗和相对胰岛素分泌不足为特征的糖尿病。",
+      "aliases": [
+        {"term": "糖尿病", "description_type": "common_name"}, {"term": "二型糖尿病", "description_type": "synonym"},
+        {"term": "II型糖尿病", "description_type": "format_variant"}, {"term": "Ⅱ型糖尿病", "description_type": "format_variant"},
+        {"term": "T2DM", "description_type": "abbreviation", "language": "en", "source": "hospital_abbreviation"},
+        {"term": "DM2", "description_type": "abbreviation", "language": "en"}
+      ],
+      "external_mappings": [{"system": "ICD-10-CM", "code": "E11.9", "version": "2026", "equivalence": "broader", "preferred": true}],
+      "context_keywords": ["血糖", "糖化血红蛋白", "胰岛素", "二甲双胍"], "negative_keywords": ["1型", "妊娠"]
+    },
+    {
+      "local_concept_id": "LC-DIS-000003", "term_type": "disease",
+      "preferred_name": "冠状动脉粥样硬化性心脏病", "definition": "冠状动脉粥样硬化造成心肌缺血的疾病。",
+      "aliases": [
+        {"term": "冠心病", "description_type": "common_name"}, {"term": "冠状动脉粥样硬化性心脏病", "description_type": "synonym"},
+        {"term": "CAD", "description_type": "abbreviation", "language": "en", "source": "hospital_abbreviation"},
+        {"term": "冠脉粥样硬化性心脏病", "description_type": "synonym"},
+        {"term": "冠 心 病", "description_type": "ocr_variant", "source": "hospital_ocr"}
+      ],
+      "external_mappings": [{"system": "ICD-10-CM", "code": "I25.10", "version": "2026", "equivalence": "equivalent", "preferred": true}],
+      "context_keywords": ["冠脉", "心绞痛", "造影", "支架"], "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-DIS-000004", "term_type": "disease", "preferred_name": "肺炎", "definition": "肺实质感染或炎症性疾病概念。",
+      "aliases": ["肺部感染", "肺感染", {"term": "PNA", "description_type": "abbreviation", "language": "en"}, "肺 炎", "肺部炎症"],
+      "external_mappings": [], "context_keywords": ["咳嗽", "咳痰", "发热", "肺部"], "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-DIS-000005", "term_type": "disease", "preferred_name": "脑梗死", "definition": "脑组织因缺血导致坏死的疾病概念。",
+      "aliases": ["脑梗", "脑梗塞", "缺血性脑卒中", {"term": "CI", "description_type": "abbreviation", "language": "en"}, "脑 梗 死"],
+      "external_mappings": [], "context_keywords": ["卒中", "偏瘫", "脑缺血", "MRI"], "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-DIS-000006", "term_type": "disease", "preferred_name": "慢性肾脏病", "definition": "肾结构或功能异常持续存在的慢性疾病概念。",
+      "aliases": ["慢性肾病", "慢性肾功能不全", "CKD", "慢性肾功能损害", "慢 性 肾 病"],
+      "external_mappings": [], "context_keywords": ["肌酐", "肾小球滤过率", "eGFR", "蛋白尿"], "negative_keywords": ["急性"]
+    },
+    {
+      "local_concept_id": "LC-DIS-000007", "term_type": "disease", "preferred_name": "心力衰竭", "definition": "心脏泵血功能不能满足机体需要的临床综合征。",
+      "aliases": ["心衰", "心功能不全", "HF", "CHF", "心 力 衰 竭"],
+      "external_mappings": [], "context_keywords": ["射血分数", "水肿", "呼吸困难", "BNP"], "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-LAB-000003", "term_type": "laboratory", "preferred_name": "白细胞计数", "definition": "样本中白细胞数量的定量测量。",
+      "aliases": ["白细胞", "白血球计数", "WBC", "W B C", "白细胞总数"], "external_mappings": [], "context_keywords": ["10^9/L", "血常规"], "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-LAB-000004", "term_type": "laboratory", "preferred_name": "血红蛋白", "definition": "血液中血红蛋白浓度测量。",
+      "aliases": ["血色素", "HGB", "Hb", "血 红 蛋 白", "血红蛋白浓度"], "external_mappings": [], "context_keywords": ["g/L", "血常规", "贫血"], "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-LAB-000005", "term_type": "laboratory", "preferred_name": "血小板计数", "definition": "样本中血小板数量的定量测量。",
+      "aliases": ["血小板", "PLT", "血小板总数", "血 小 板", "血小板数量"], "external_mappings": [], "context_keywords": ["10^9/L", "血常规"], "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-LAB-000001", "term_type": "laboratory", "preferred_name": "葡萄糖", "definition": "生物样本中葡萄糖水平的测量概念。",
+      "aliases": ["血糖", "血葡萄糖", "GLU", "Glu", "血 糖", "葡萄糖测定"],
+      "external_mappings": [{"system": "LOINC", "code": "2345-7", "version": "2.80", "equivalence": "related", "preferred": true}],
+      "context_keywords": ["mmol/L", "空腹", "餐后", "血清", "血浆"], "negative_keywords": ["尿"]
+    },
+    {
+      "local_concept_id": "LC-LAB-000006", "term_type": "laboratory", "preferred_name": "肌酐", "definition": "生物样本中肌酐浓度测量。",
+      "aliases": ["血肌酐", "血清肌酐", "CREA", "Cr", "肌 酐", "肌酐测定"], "external_mappings": [], "context_keywords": ["肾功能", "μmol/L", "eGFR"], "negative_keywords": ["尿"]
+    },
+    {
+      "local_concept_id": "LC-LAB-000007", "term_type": "laboratory", "preferred_name": "尿素", "definition": "生物样本中尿素浓度测量。",
+      "aliases": ["血尿素", "尿素氮", "BUN", "UREA", "尿 素", "尿素测定"], "external_mappings": [], "context_keywords": ["肾功能", "mmol/L"], "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-LAB-000008", "term_type": "laboratory", "preferred_name": "总胆固醇", "definition": "样本中胆固醇总量测量。",
+      "aliases": ["胆固醇", "血清总胆固醇", "TC", "TCHO", "总 胆 固 醇"], "external_mappings": [], "context_keywords": ["血脂", "mmol/L"], "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-LAB-000009", "term_type": "laboratory", "preferred_name": "甘油三酯", "definition": "样本中甘油三酯浓度测量。",
+      "aliases": ["三酰甘油", "TG", "TRIG", "甘 油 三 酯", "血清甘油三酯"], "external_mappings": [], "context_keywords": ["血脂", "mmol/L"], "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-LAB-000010", "term_type": "laboratory", "preferred_name": "低密度脂蛋白胆固醇", "definition": "低密度脂蛋白颗粒所携带胆固醇的测量。",
+      "aliases": ["低密度脂蛋白", "LDL-C", "LDLC", "LDL", "低 密 度 脂 蛋 白"], "external_mappings": [], "context_keywords": ["血脂", "mmol/L"], "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-VIT-000001", "term_type": "vital_sign", "preferred_name": "收缩压", "definition": "心室收缩时动脉血压峰值。",
+      "aliases": ["高压", "SBP", "收缩期血压", "收 缩 压", "Systolic BP"], "external_mappings": [], "context_keywords": ["mmHg", "血压"], "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-VIT-000002", "term_type": "vital_sign", "preferred_name": "舒张压", "definition": "心室舒张时动脉血压最低值。",
+      "aliases": ["低压", "DBP", "舒张期血压", "舒 张 压", "Diastolic BP"], "external_mappings": [], "context_keywords": ["mmHg", "血压"], "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-VIT-000003", "term_type": "vital_sign", "preferred_name": "体温", "definition": "人体温度测量概念。",
+      "aliases": ["温度", "T", "TEMP", "体 温", "Body temperature"], "external_mappings": [], "context_keywords": ["℃", "发热"], "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-VIT-000004", "term_type": "vital_sign", "preferred_name": "心率", "definition": "单位时间内心脏搏动次数。",
+      "aliases": ["脉率", "HR", "PULSE", "心 率", "Heart rate"], "external_mappings": [], "context_keywords": ["次/分", "bpm"], "negative_keywords": []
+    }
+  ]
+}

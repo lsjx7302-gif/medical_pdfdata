@@ -1,0 +1,45 @@
+# 医疗 PDF 病历结构化抽取项目 —— Python 依赖
+#
+# 安装：
+#   python -m venv .venv
+#   .\.venv\Scripts\python.exe -m pip install -r requirements.txt
+#
+# 版本为已验证可正常运行的组合（2026-09-12）。国内建议加镜像：
+#   -i https://pypi.tuna.tsinghua.edu.cn/simple
+
+# ---- 主流水线必需 ----
+PyMuPDF==1.28.2        # PDF 文本解析与页面渲染（代码里 import fitz）
+requests==2.34.2       # 调用 SiliconFlow 模型接口
+PyMySQL==1.2.0         # 连接 MySQL
+cryptography==50.0.1   # MySQL 8.x 的 caching_sha2_password 认证必需，缺了会直接连不上
+Pillow==12.3.0         # OCR 前的图像预处理（灰度、对比度增强、裁剪）
+pytesseract==0.3.13    # Tesseract OCR 的 Python 封装
+
+# ---- 仅文档生成工具需要（tools/ 下的脚本），主流水线不依赖 ----
+python-docx==1.2.0     # tools/generate_detailed_manual.py、tools/build_project_qa_docx.py
+
+# ============================================================
+# 非 pip 依赖，需要单独安装
+# ============================================================
+#
+# 1) Tesseract OCR 本体（pytesseract 只是封装，不含引擎）
+#    下载：https://github.com/UB-Mannheim/tesseract/wiki
+#    本项目默认查找顺序（见 core/pdf_parser.py）：
+#      - 环境变量 TESSERACT_CMD
+#      - D:\all_project\medical\Tesseract-OCR\tesseract.exe
+#      - D:\Tesseract-OCR\tesseract.exe
+#      - C:\Program Files\Tesseract-OCR\tesseract.exe
+#    安装包默认只带 eng，中文病历必须另外下载 chi_sim.traineddata
+#    放进 <安装目录>\tessdata\：
+#      https://github.com/tesseract-ocr/tessdata/raw/main/chi_sim.traineddata
+#    验证：tesseract --list-langs  应能看到 chi_sim 和 eng
+#
+# 2) MySQL —— 推荐用 docker-compose.yml 里的 mysql 服务：
+#      docker compose up -d
+#    host localhost / port 3306 / user root / password root / database medical
+#    首次连接会自动建库建表（db/mysql_client.py）
+#
+# 3) ICD-11 本地服务 —— 可选，但不启动会丢失 ICD-11 编码：
+#      docker compose up -d icd-api      # 供 http://localhost:8000
+#    注意：首次启动可能卡在加载数据，若 80 端口长时间不通，
+#    执行 docker restart medical-icd-api 即可。

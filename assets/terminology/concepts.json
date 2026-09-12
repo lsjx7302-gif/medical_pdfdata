@@ -1,0 +1,111 @@
+{
+  "version": "2026.07.1",
+  "system_versions": {
+    "ICD-11-MMS": "2026-01",
+    "ICD-10-CM": "2026",
+    "LOINC": "2.80",
+    "SNOMED-CT": "2026-03"
+  },
+  "mapping_rules": [
+    {
+      "id": "disease_remove_diagnostic_prefix",
+      "term_type": "disease",
+      "pattern": "^(考虑|诊断为|初步诊断|入院诊断|出院诊断)",
+      "replacement": ""
+    }
+  ],
+  "concepts": [
+    {
+      "local_concept_id": "LC-DIS-000001",
+      "term_type": "disease",
+      "preferred_name": "原发性高血压",
+      "definition": "无明确继发原因，以体循环动脉血压持续升高为主要表现的疾病概念。",
+      "descriptions": [
+        {"description_id": "LC-DIS-000001-D001", "term": "原发性高血压", "description_type": "preferred", "language": "zh-CN", "source": "local_standard", "status": "active"},
+        {"description_id": "LC-DIS-000001-D002", "term": "高血压病", "description_type": "synonym", "language": "zh-CN", "source": "clinical_dictionary", "status": "active"},
+        {"description_id": "LC-DIS-000001-D003", "term": "高血压", "description_type": "common_name", "language": "zh-CN", "source": "clinical_dictionary", "status": "active"},
+        {"description_id": "LC-DIS-000001-D004", "term": "HTN", "description_type": "abbreviation", "language": "en", "source": "clinical_abbreviation", "status": "active"},
+        {"description_id": "LC-DIS-000001-D005", "term": "EH", "description_type": "abbreviation", "language": "en", "source": "clinical_abbreviation", "status": "active"},
+        {"description_id": "LC-DIS-000001-D006", "term": "血压高", "description_type": "colloquial", "language": "zh-CN", "source": "clinical_corpus", "status": "active"},
+        {"description_id": "LC-DIS-000001-D007", "term": "essential hypertension", "description_type": "synonym", "language": "en", "source": "external_dictionary", "status": "active"}
+      ],
+      "external_mappings": [
+        {"system": "ICD-10-CM", "code": "I10", "version": "2026", "equivalence": "equivalent", "preferred": true}
+      ],
+      "context_keywords": ["血压", "收缩压", "舒张压", "降压"],
+      "negative_keywords": ["妊娠", "继发性"]
+    },
+    {
+      "local_concept_id": "LC-DIS-000002",
+      "term_type": "disease",
+      "preferred_name": "2型糖尿病",
+      "definition": "以胰岛素抵抗和相对胰岛素分泌不足为特征的糖尿病概念。",
+      "synonyms": ["II型糖尿病", "二型糖尿病", "T2DM", "type 2 diabetes"],
+      "external_mappings": [
+        {"system": "ICD-10-CM", "code": "E11.9", "version": "2026", "equivalence": "broader", "preferred": true}
+      ],
+      "context_keywords": ["血糖", "糖化血红蛋白", "胰岛素", "二甲双胍"],
+      "negative_keywords": ["1型", "妊娠"]
+    },
+    {
+      "local_concept_id": "LC-DIS-000003",
+      "term_type": "disease",
+      "preferred_name": "冠状动脉粥样硬化性心脏病",
+      "definition": "冠状动脉粥样硬化导致管腔狭窄或阻塞而形成的缺血性心脏病概念。",
+      "synonyms": ["冠心病", "冠状动脉粥样硬化性心脏病", "CAD"],
+      "external_mappings": [
+        {"system": "ICD-10-CM", "code": "I25.10", "version": "2026", "equivalence": "equivalent", "preferred": true}
+      ],
+      "context_keywords": ["冠脉", "心绞痛", "造影", "支架"],
+      "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-SYM-000001",
+      "term_type": "symptom",
+      "preferred_name": "恶心",
+      "definition": "产生呕吐冲动但不一定发生呕吐的主观不适症状。",
+      "synonyms": ["恶心感", "欲吐", "反胃", "作呕", "恶 心"],
+      "external_mappings": [
+        {"system": "SNOMED-CT", "code": "422587007", "version": "2026-03", "equivalence": "equivalent", "preferred": true}
+      ],
+      "context_keywords": ["呕吐", "消化道"],
+      "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-SYM-000002",
+      "term_type": "symptom",
+      "preferred_name": "胸痛",
+      "definition": "发生于胸部区域的疼痛症状概念。",
+      "synonyms": ["胸部疼痛", "胸口痛", "胸疼", "胸部痛", "胸 痛"],
+      "external_mappings": [
+        {"system": "SNOMED-CT", "code": "29857009", "version": "2026-03", "equivalence": "equivalent", "preferred": true}
+      ],
+      "context_keywords": ["心前区", "胸骨后", "放射痛"],
+      "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-LAB-000001",
+      "term_type": "laboratory",
+      "preferred_name": "葡萄糖",
+      "definition": "血液样本中葡萄糖浓度测量项目概念。",
+      "synonyms": ["血糖", "血葡萄糖", "GLU", "glucose"],
+      "external_mappings": [
+        {"system": "LOINC", "code": "2345-7", "version": "2.80", "equivalence": "related", "preferred": true}
+      ],
+      "context_keywords": ["mmol/L", "空腹", "餐后", "血清", "血浆"],
+      "negative_keywords": ["尿"]
+    },
+    {
+      "local_concept_id": "LC-LAB-000002",
+      "term_type": "laboratory",
+      "preferred_name": "糖化血红蛋白",
+      "definition": "反映一段时期平均血糖水平的糖化血红蛋白测量项目概念。",
+      "synonyms": ["糖化血红蛋白A1c", "HbA1c", "A1C", "GHb", "糖 化 血 红 蛋 白"],
+      "external_mappings": [
+        {"system": "LOINC", "code": "4548-4", "version": "2.80", "equivalence": "related", "preferred": true}
+      ],
+      "context_keywords": ["%", "糖尿病"],
+      "negative_keywords": []
+    }
+  ]
+}

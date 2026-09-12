@@ -1,0 +1,734 @@
+"""Blood-pressure parsing, filtering, time classification and record extraction."""
+
+import re
+
+from core.extraction.sections import bp_stage_context, classify_bp_stage, locate_bp_section, nearest_admission_index, nearest_department
+from core.extraction.text import clean_value
+from core.extraction.time_binding import _historical_admission_anchor, event_type_from_relative_time, extract_bp_datetime, extract_datetime, extract_relative_time_text, nearest_labeled_datetime, resolve_history_bp_time
+
+
+def parse_bp(text):
+    """解析 120/80、130-85、收缩压/舒张压 等常见血压写法。"""
+    if not text:
+        return {"systolic": "", "diastolic": "", "raw": ""}
+
+    match = re.search(
+        r"(\d{2,3})(?:\s*-\s*(\d{2,3}))?\s*[/／\\]\s*(\d{2,3})(?:\s*-\s*(\d{2,3}))?\s*(?:mmHg|mmhg)?",
+        text,
+    )
+    if match:
+        systolic = match.group(1)
+        diastolic = match.group(3)
+        if match.group(2):
+            systolic = f"{match.group(1)}-{match.group(2)}"
+        if match.group(4):
+            diastolic = f"{match.group(3)}-{match.group(4)}"
+
+        return {
+            "systolic": systolic,
+            "diastolic": diastolic,
+            "raw": match.group(0)
+        }
+
+    match = re.search(
+        r"收缩压\s*[:：]?\s*(\d{2,3})\s*(?:mmHg|mmhg)?.{0,20}?舒张压\s*[:：]?\s*(\d{2,3})",
+        text,
+        re.S,
+    )
+    if match:
+        return {
+            "systolic": match.group(1),
+            "diastolic": match.group(2),
+            "raw": match.group(0).strip()
+        }
+
+    match = re.search(r"(?:血压|BP|bp)\s*[:：]?\s*(\d{2,3})\s*-\s*(\d{2,3})\s*(?:mmHg|mmhg)?", text)
+    if match:
+        return {
+            "systolic": match.group(1),
+            "diastolic": match.group(2),
+            "raw": match.group(0).strip()
+        }
+
+    return {"systolic": "", "diastolic": "", "raw": ""}
+
+
+def valid_bp(bp):
+    if not isinstance(bp, dict) or not bp.get("systolic") or not bp.get("diastolic"):
+        return False
+
+    def first_number(value):
+        match = re.search(r"\d{2,3}", str(value))
+        return int(match.group(0)) if match else 0
+
+    systolic = first_number(bp["systolic"])
+    diastolic = first_number(bp["diastolic"])
+    return 50 <= systolic <= 260 and 30 <= diastolic <= 180 and systolic > diastolic
+
+
+def is_reference_blood_pressure(text):
+    """Return True for an advised/target BP, rather than an observed reading."""
+    if not text:
+        return False
+    compact = re.sub(r"\s+", "", str(text)).replace("／", "/").replace("\\", "/")
+    patterns = [
+        r"(?:建议|医嘱|出院医嘱|嘱|要求|需|注意事项|健康宣教)[^。；;\n]{0,140}"
+        r"(?:目标血压|血压目标|理想血压|监测血压|反复高于|反复低于|高于|低于|超过|不超过|控制在|控制至|维持在)"
+        r"[^。；;\n]{0,60}\d{2,3}\s*[/\-]\s*\d{2,3}",
+        r"(?:目标血压|血压目标|理想血压|参考血压|血压参考值|正常血压(?:值|范围))"
+        r"[^。；;\n]{0,40}\d{2,3}\s*[/\-]\s*\d{2,3}",
+        r"(?:如|若|如果)[^。；;\n]{0,40}(?:反复)?(?:血压)?(?:高于|低于|超过|达到|不超过)"
+        r"[^。；;\n]{0,20}\d{2,3}\s*[/\-]\s*\d{2,3}",
+        r"(?:建议|嘱|要求|需|继续|定期)(?:[^。；;]{0,30})监测血压",
+        r"每日(?:早中晚|早、?中、?晚|\d+次)?(?:[^。；;]{0,20})监测血压",
+        r"监测血压(?:、心率)?并记录",
+        r"目标血压(?:值|范围)?(?:为|是|控制在|应低于|不超过|[:：])?",
+        r"血压(?:控制)?目标(?:值|范围)?(?:为|是|[:：])?",
+        r"(?:如|若)(?:反复)?(?:测得)?血压(?:高于|低于|超过|达到)",
+        r"(?:如|若)(?:反复)?(?:高于|低于|超过)\d{2,3}\s*[/\-]\s*\d{2,3}",
+        r"监测血压[^。；;]{0,50}(?:反复)?(?:高于|低于|超过|达到|不超过)\d{2,3}\s*[/\-]\s*\d{2,3}",
+        r"反复(?:高于|低于|超过)\d{2,3}\s*[/\-]\s*\d{2,3}",
+        r"(?:建议|嘱|要求|应|需)[^。；;]{0,30}血压[^。；;]{0,12}(?:控制|维持)(?:在|于|至|为|到)?",
+        r"(?:建议|嘱|要求|应|需)[^。；;]{0,30}(?:控制|维持)血压",
+        r"(?:目标|理想)血压|血压(?:控制)?(?:目标|理想值)",
+        r"参考血压|血压参考值|正常血压(?:值|范围)",
+    ]
+    return any(re.search(pattern, compact) for pattern in patterns)
+
+
+def is_narrative_monitoring_range_without_explicit_bp_time(context, section="", time_source=""):
+    """Return True when a summary BP range should keep an unknown time."""
+    if not context:
+        return False
+    if re.search(r"首次病程记录|病程记录|主治医师查房记录|主任医师查房记录|查房记录|入院记录", str(time_source)):
+        return False
+    compact = re.sub(r"\s+", "", f"{section} {time_source} {context}")
+    weak_time_source = (
+        not time_source
+        or bool(re.search(r"章节标签|最近时间|血压前最近时间|来源待确认|未识别|relative_time_expression", str(time_source)))
+    )
+    narrative_section = str(section) in {
+        "诊疗经过", "诊断依据", "辅助检查", "入院诊断", "出院诊断", "现病史"
+    } or bool(re.search(r"诊疗经过|诊断依据|依据患儿|请.{0,8}会诊|补充诊断", compact))
+    narrative_monitoring = bool(re.search(
+        r"(?:入院后|住院期间|院内|治疗期间|依据.{0,12})?"
+        r"(?:监测血压|血压波动)(?:波动)?(?:于|在|为)?\d{2,3}",
+        compact,
+    ))
+    explicit_measurement = bool(re.search(r"综合心电监护示|查体(?:BP|血压)|四肢血压|动态血压", compact))
+    return weak_time_source and narrative_section and narrative_monitoring and not explicit_measurement
+
+
+def bp_time_precision(date_time, context="", section="", time_source=""):
+    if is_narrative_monitoring_range_without_explicit_bp_time(context, section, time_source):
+        return "period"
+    if date_time and re.search(r"\d{1,2}:\d{2}", str(date_time)):
+        if re.search(r"入院时间|入院日期|转入时间|转科时间|出院时间|手术时间", str(time_source)):
+            return "event"
+        return "minute"
+    if date_time:
+        return "day"
+    # A relative-time expression ("入院后第3天") without a resolved date is not
+    # an event time we can report; the value and its event_type still carry the
+    # reference, so the precision must say "unknown" rather than claim a time.
+    return "unknown"
+
+
+def classify_blood_pressure_record(bp, context, stage, date_time, reference_context=None):
+    context = context or ""
+    compact = re.sub(r"\s+", "", context)
+    if is_reference_blood_pressure(reference_context if reference_context is not None else context):
+        return "医院建议/参考值", "待复核", 0.35
+    if "起床后清醒" in compact:
+        return "起床后清醒血压平均值", "待复核", 0.70
+    if "夜间睡眠" in compact or "夜间血压平均值" in context or "夜间平均血压" in context:
+        return "夜间血压平均值", "待复核", 0.70
+    if "白天清醒" in compact or "日间" in compact or "日间血压平均值" in context or "日间平均血压" in context:
+        return "日间血压平均值", "待复核", 0.70
+    if "24小时" in compact or "全天血压平均值" in context or "全天平均血压" in context or "全日血压平均值" in context or "全日平均血压" in context:
+        return "全天血压平均值", "待复核", 0.70
+    if "夜间血压平均值" in context or "夜间平均血压" in context:
+        return "夜间血压平均值", "待复核", 0.70
+    if "日间血压平均值" in context or "日间平均血压" in context:
+        return "日间血压平均值", "待复核", 0.70
+    if "全天血压平均值" in context or "全天平均血压" in context or "全日血压平均值" in context or "全日平均血压" in context:
+        return "全天血压平均值", "待复核", 0.70
+    if "动态血压" in context or "24小时动态" in context:
+        return "动态血压", "待复核", 0.65
+    if "波动" in context or "范围" in context or "-" in str(bp.get("systolic", "")):
+        return "血压范围", "待复核", 0.70
+    if not date_time:
+        return "患者实测值", "时间待确认", 0.55
+    if stage == "来源待确认":
+        return "患者实测值", "来源待确认", 0.75
+    return "患者实测值", "已确认", 0.95
+
+
+def is_dynamic_bp_context(text):
+    compact = re.sub(r"\s+", "", str(text or ""))
+    return bool(re.search(
+        r"动态血压|24小时动态|24小时[:：]|全天|全日|白天清醒|日间|夜间睡眠|起床后清醒|"
+        r"收缩压和舒张压均值|收缩压和舒张压平均值|昼夜节律",
+        compact,
+    ))
+
+
+def dynamic_bp_measurement_type_near(text, position):
+    fragment = str(text or "")[max(0, position - 160):position]
+    last_boundary = max(fragment.rfind(mark) for mark in ("。", "；", ";", "\n"))
+    if last_boundary >= 0:
+        fragment = fragment[last_boundary + 1:]
+    compact = re.sub(r"\s+", "", fragment)
+    if "起床后清醒" in compact:
+        return "起床后清醒血压平均值"
+    if "夜间睡眠" in compact or "夜间" in compact:
+        return "夜间血压平均值"
+    if "白天清醒" in compact or "白天" in compact or "日间" in compact:
+        return "日间血压平均值"
+    if "24小时" in compact or "全天" in compact or "全日" in compact:
+        return "全天血压平均值"
+    return ""
+
+
+def dynamic_bp_record_time_anchor(text, position):
+    """Return the enclosing record time for a dynamic-BP report, if present."""
+    before = str(text or "")[max(0, position - 6000):position]
+    candidates = []
+    for label in ("记录时间", "记录日期", "出院时间", "完成时间", "报告时间", "检查时间"):
+        pattern = rf"{label}\s*[:：]?\s*(.{{0,80}})"
+        matches = list(re.finditer(pattern, before, re.S))
+        for match in matches:
+            value = extract_datetime(match.group(1))
+            if value:
+                candidates.append((match.start(), label, value))
+    if not candidates:
+        return "", ""
+    _, label, value = max(candidates, key=lambda item: item[0])
+    return value, f"{label}_record_anchor"
+
+
+def _dynamic_bp_record_key(record):
+    bp = record.get("blood_pressure") or {}
+    systolic = str(bp.get("systolic", ""))
+    diastolic = str(bp.get("diastolic", ""))
+    is_dynamic = (
+        record.get("section") == "动态血压"
+        or record.get("stage") == "动态血压"
+        or "动态" in str(record.get("measurement_type", ""))
+        or "平均值" in str(record.get("measurement_type", ""))
+    )
+    if is_dynamic:
+        return ("dynamic", systolic, diastolic)
+    return (
+        "regular",
+        systolic,
+        diastolic,
+        record.get("date_time", ""),
+        record.get("stage", ""),
+        record.get("section", ""),
+        record.get("measurement_type", ""),
+        record.get("admission_index", ""),
+    )
+
+
+def _blood_pressure_record_quality(record):
+    text = str(record.get("source_text", ""))
+    measurement_type = str(record.get("measurement_type", ""))
+    review_status = str(record.get("review_status", ""))
+    score = float(record.get("confidence") or 0)
+    if "mmHg" in text or "mmhg" in text:
+        score += 0.15
+    if "平均值" in measurement_type or "动态" in measurement_type:
+        score += 0.10
+    if "OCR修正" in review_status:
+        score -= 0.20
+    return score
+
+
+def dedupe_blood_pressure_records(records):
+    selected = {}
+    order = []
+    for record in records:
+        key = _dynamic_bp_record_key(record)
+        if key not in selected:
+            selected[key] = record
+            order.append(key)
+            continue
+        if _blood_pressure_record_quality(record) > _blood_pressure_record_quality(selected[key]):
+            selected[key] = record
+    result = [selected[key] for key in order]
+    for index, record in enumerate(result, start=1):
+        record["index"] = index
+    return result
+
+
+def _digit_permutation_candidates(value):
+    value = str(value or "")
+    candidates = {value}
+    if len(value) == 3:
+        candidates.add(value[0] + value[2] + value[1])
+        candidates.add(value[1] + value[0] + value[2])
+        candidates.add(value[1:])
+        candidates.add(value[:2])
+        candidates.add(value[0] + value[2])
+    return [item for item in candidates if item.isdigit()]
+
+
+def repair_spaced_dynamic_bp_pair(systolic, diastolic, existing_pairs):
+    systolic_candidates = _digit_permutation_candidates(systolic)
+    diastolic_candidates = _digit_permutation_candidates(diastolic)
+
+    for pair in [(s, d) for s in systolic_candidates for d in diastolic_candidates]:
+        if pair in existing_pairs:
+            return pair
+
+    existing_numeric = [
+        (int(s), int(d))
+        for s, d in existing_pairs
+        if str(s).isdigit() and str(d).isdigit() and valid_bp({"systolic": s, "diastolic": d})
+    ]
+    if existing_numeric:
+        min_sbp = min(s for s, _ in existing_numeric)
+        max_sbp = max(s for s, _ in existing_numeric)
+        min_dbp = min(d for _, d in existing_numeric)
+        max_dbp = max(d for _, d in existing_numeric)
+        plausible = []
+        for s in systolic_candidates:
+            for d in diastolic_candidates:
+                bp = {"systolic": s, "diastolic": d}
+                if not valid_bp(bp):
+                    continue
+                si = int(s)
+                di = int(d)
+                if min_sbp <= si <= max_sbp and min_dbp <= di <= max_dbp:
+                    edge_penalty = int(si in (min_sbp, max_sbp)) + int(di in (min_dbp, max_dbp))
+                    center_distance = abs(si - ((min_sbp + max_sbp) / 2)) + abs(di - ((min_dbp + max_dbp) / 2))
+                    plausible.append((edge_penalty, center_distance, s, d))
+        if plausible:
+            _, _, repaired_systolic, repaired_diastolic = min(plausible)
+            return repaired_systolic, repaired_diastolic
+
+    return str(systolic), str(diastolic)
+
+
+def extract_blood_pressure_records(text):
+    records = []
+    pattern = re.compile(
+        r"(\d{2,3}(?:\s*-\s*\d{2,3})?\s*[/／\\]\s*\d{2,3}(?:\s*-\s*\d{2,3})?\s*(?:mmHg|mmhg)?)"
+    )
+
+    for index, match in enumerate(pattern.finditer(text), start=1):
+        start = max(0, match.start() - 100)
+        end = min(len(text), match.end() + 100)
+        context = clean_value(text[start:end])
+        stage_context = bp_stage_context(text, match.start())
+
+        # 没有血压相关词时，可能是日期、编号或其他数值，跳过。
+        if not any(keyword in context for keyword in ["血压", "BP", "mmHg", "mmhg", "收缩压", "舒张压"]):
+            continue
+
+        nearby = text[max(0, match.start() - 220):match.end() + 80]
+        bp = parse_bp(match.group(0))
+        if (
+            bp.get("systolic") and bp.get("diastolic")
+            and int(bp["systolic"].split("-")[-1]) >= 160
+            and bp["diastolic"].isdigit() and int(bp["diastolic"]) < 30
+            and "血压最高" in nearby and "重度高血压" in text[max(0, match.start() - 1200):match.start()]
+        ):
+            bp["diastolic"] = f"1{bp['diastolic']}"
+            bp["raw"] = f"{bp['systolic']}/{bp['diastolic']}mmHg"
+        if not valid_bp(bp):
+            continue
+
+        admission_index = nearest_admission_index(text, match.start())
+        reference_start = max(0, match.start() - 180)
+        for boundary in ("\n", "。", "；", ";"):
+            boundary_pos = text.rfind(boundary, reference_start, match.start())
+            if boundary_pos >= 0:
+                reference_start = max(reference_start, boundary_pos + 1)
+        reference_end = min(len(text), match.end() + 140)
+        after_boundary_candidates = [
+            pos for pos in (
+                text.find("\n", match.end(), reference_end),
+                text.find("。", match.end(), reference_end),
+                text.find("；", match.end(), reference_end),
+                text.find(";", match.end(), reference_end),
+            )
+            if pos >= 0
+        ]
+        if after_boundary_candidates:
+            reference_end = min(after_boundary_candidates) + 1
+        reference_context = text[reference_start:reference_end]
+        if is_reference_blood_pressure(reference_context):
+            continue
+        dynamic_context = any(is_dynamic_bp_context(value) for value in (context, stage_context, nearby, reference_context))
+        stage = classify_bp_stage(stage_context)
+        if stage == "来源待确认":
+            stage = classify_bp_stage(nearby)
+        if stage == "来源待确认":
+            stage = classify_bp_stage(clean_value(text[max(0, match.start() - 120):match.start()]))
+        if stage == "来源待确认":
+            stage = classify_bp_stage(clean_value(text[max(0, match.start() - 800):match.start()]))
+        if stage == "来源待确认" and "入院情况" in text[max(0, match.start() - 1500):match.start()]:
+            stage = "入院时"
+        if dynamic_context:
+            stage = "动态血压"
+        local_section = locate_bp_section(text, match.start())
+        if local_section in ("入院情况", "入院查体"):
+            stage = "入院时"
+        if dynamic_context:
+            stage = "动态血压"
+        section_window = text[max(0, match.start() - 2500):match.start()]
+        last_admission = max(section_window.rfind("入院情况"), section_window.rfind("入院查体"))
+        last_discharge = max(section_window.rfind("出院情况"), section_window.rfind("出院查体"))
+        if (
+            last_discharge > last_admission
+            and last_discharge >= 0
+            and local_section not in ("入院情况", "入院查体")
+        ):
+            stage = "出院时"
+        elif last_admission > last_discharge and last_admission >= 0 and stage == "来源待确认":
+            stage = "入院时"
+        historical_admission_date, historical_admission_index = _historical_admission_anchor(text, match.start())
+        date_time = historical_admission_date or extract_bp_datetime(text, match.start(), stage)
+        if not date_time:
+            date_time = extract_datetime(text[max(0, match.start() - 220):match.start()])
+        record_time = date_time
+        date = date_time[:10] if date_time else ""
+        if historical_admission_index and not admission_index:
+            admission_index = historical_admission_index
+        classification_context = clean_value(text[max(0, match.start() - 180):min(len(text), match.end() + 100)])
+        measurement_type, review_status, confidence = classify_blood_pressure_record(
+            bp,
+            classification_context,
+            stage,
+            date_time,
+            reference_context=reference_context
+        )
+        if dynamic_context:
+            near_measurement_type = dynamic_bp_measurement_type_near(text, match.start())
+            if near_measurement_type:
+                measurement_type = near_measurement_type
+                review_status = "待复核"
+                confidence = min(confidence, 0.70)
+        department = nearest_department(text, match.start())
+        section = local_section or stage
+        if dynamic_context:
+            section = "动态血压"
+        progress_sections = (
+            "病程记录", "首次病程记录", "主治医师查房记录",
+            "主任医师查房记录", "查房记录",
+        )
+        if local_section in progress_sections:
+            stage = "病程中"
+            section = "病程记录"
+        if dynamic_context:
+            stage = "动态血压"
+            section = "动态血压"
+        recent_note_text = text[max(0, match.start() - 2500):match.start()]
+        time_source = (
+            local_section if local_section in progress_sections
+            else "入院段落日期" if historical_admission_date
+            else "章节标签/血压前最近时间" if date_time else "未识别"
+        )
+        if "综合心电监护" in nearby and re.search(
+            r"20\d{2}[-/]\d{1,2}[-/]\d{1,2}\s*\d{1,2}:\d{1,2}",
+            recent_note_text,
+        ):
+            stage = "病程中"
+            section = "病程记录"
+            for heading in ("主任医师查房记录", "主治医师查房记录", "首次病程记录", "查房记录", "病程记录"):
+                if heading in recent_note_text:
+                    time_source = heading
+                    break
+        extended_note_text = text[max(0, match.start() - 2500):match.start()]
+        if date_time and any(heading in extended_note_text for heading in ("主任医师查房记录", "主治医师查房记录", "首次病程记录")):
+            stage = "病程中"
+            section = "病程记录"
+            heading_hits = [
+                (extended_note_text.rfind(heading), heading)
+                for heading in ("主任医师查房记录", "主治医师查房记录", "首次病程记录")
+                if heading in extended_note_text
+            ]
+            time_source = max(heading_hits)[1]
+        if dynamic_context:
+            stage = "动态血压"
+            section = "动态血压"
+            dynamic_time_context = text[max(0, match.start() - 120):min(len(text), match.end() + 60)]
+            dynamic_explicit_time = extract_datetime(dynamic_time_context)
+            if dynamic_explicit_time:
+                date_time = dynamic_explicit_time
+                date = date_time[:10]
+                record_time = dynamic_explicit_time
+                time_source = "dynamic_bp_explicit_nearby_time"
+            else:
+                dynamic_record_time, dynamic_record_source = dynamic_bp_record_time_anchor(text, match.start())
+                if dynamic_record_time:
+                    date_time = dynamic_record_time[:10]
+                    date = date_time
+                    record_time = dynamic_record_time
+                    time_source = "record_date_inferred_for_dynamic_bp"
+                else:
+                    date_time = ""
+                    date = ""
+                    record_time = ""
+                    time_source = "dynamic_bp_time_unknown"
+        history_time = resolve_history_bp_time(
+            text,
+            match.start(),
+            match.end(),
+            section,
+            context,
+            record_time,
+        )
+        history_relative_time = ""
+        history_time_text = ""
+        if history_time:
+            date_time = history_time["date_time"]
+            date = date_time[:10] if date_time else ""
+            time_source = history_time["time_source"]
+            history_relative_time = history_time.get("relative_time", "")
+            history_time_text = history_time.get("time_text", "")
+            record_time = history_time.get("record_time", record_time)
+            confidence = min(confidence, history_time.get("confidence", confidence))
+            review_status = "推定时间" if date_time else "时间待确认"
+        if is_narrative_monitoring_range_without_explicit_bp_time(context, section, time_source):
+            date_time = ""
+            date = ""
+            time_source = "relative_time_expression"
+        relative_time = history_relative_time or extract_relative_time_text(context)
+        precision = bp_time_precision(date_time, context, section, time_source)
+        if history_time:
+            precision = history_time.get("time_precision", precision)
+        location_confidence = 0.95 if department and section else (0.75 if section else 0.55)
+
+        records.append({
+            "index": index,
+            "stage": stage,
+            "stage_with_date": f"{stage}（{date_time}）" if date_time else stage,
+            "date": date,
+            "date_time": date_time,
+            "record_time": record_time,
+            "time_start": "",
+            "time_end": "",
+            "time_precision": precision,
+            "time_text": history_time_text or relative_time,
+            "time_source": time_source,
+            "event_type": event_type_from_relative_time(relative_time),
+            "event_time": date_time if precision == "event" else "",
+            "relative_time": relative_time,
+            "section": section,
+            "department": department,
+            "location_confidence": location_confidence,
+            "measurement_type": measurement_type,
+            "review_status": review_status,
+            "confidence": confidence,
+            "source_text": match.group(0),
+            "admission_index": admission_index,
+            "blood_pressure": bp,
+            "context": context[:240],
+            "source_start": match.start(),
+            "source_end": match.end(),
+            "is_reference": False,
+        })
+
+    # OCR may glue an admission BP together, e.g. "BP111174nmHg" or
+    # "测面压111174nmHg" for "BP111/74mmHg".
+    collapsed_bp_pattern = re.compile(
+        r"(?:BP|血压|测血压|测面压|面压)\s*[:：]?\s*([1-2]\d{2})\d?([3-9]\d)\s*(?:mmHg|mmhg|nmHg|nmg|mHg)?",
+        re.I,
+    )
+    for match in collapsed_bp_pattern.finditer(text):
+        bp = {
+            "systolic": match.group(1),
+            "diastolic": match.group(2),
+            "raw": f"{match.group(1)}/{match.group(2)}mmHg",
+        }
+        if not valid_bp(bp):
+            continue
+        context = clean_value(text[max(0, match.start() - 160):min(len(text), match.end() + 160)])
+        local_start = max(text.rfind(mark, 0, match.start()) for mark in ("。", "；", ";", "\n"))
+        local_end_candidates = [
+            pos for pos in (
+                text.find("。", match.end()),
+                text.find("；", match.end()),
+                text.find(";", match.end()),
+                text.find("\n", match.end()),
+            )
+            if pos >= 0
+        ]
+        local_end = min(local_end_candidates) + 1 if local_end_candidates else min(len(text), match.end() + 80)
+        local_reference_context = text[local_start + 1:local_end]
+        if is_reference_blood_pressure(local_reference_context):
+            continue
+        if any(
+            str(item.get("blood_pressure", {}).get("systolic", "")) == bp["systolic"]
+            and str(item.get("blood_pressure", {}).get("diastolic", "")) == bp["diastolic"]
+            for item in records
+        ):
+            continue
+        admission_time, time_label = nearest_labeled_datetime(
+            text,
+            match.start(),
+            ("入院时间", "入院日期"),
+            before_chars=5000,
+            after_chars=500,
+        )
+        date_time = admission_time
+        records.append({
+            "index": len(records) + 1,
+            "stage": "入院时",
+            "stage_with_date": f"入院时（{date_time}）" if date_time else "入院时",
+            "date": date_time[:10] if date_time else "",
+            "date_time": date_time,
+            "record_time": date_time,
+            "time_start": "",
+            "time_end": "",
+            "time_precision": "event" if date_time else "unknown",
+            "time_text": "",
+            "time_source": time_label or "入院时间",
+            "event_type": "admission",
+            "event_time": date_time,
+            "relative_time": "",
+            "section": "入院情况",
+            "department": nearest_department(text, match.start()),
+            "location_confidence": 0.90,
+            "measurement_type": "入院查体血压",
+            "review_status": "OCR修正待复核",
+            "confidence": 0.82,
+            "source_text": match.group(0),
+            "admission_index": nearest_admission_index(text, match.start()),
+            "blood_pressure": bp,
+            "context": context[:240],
+            "source_start": match.start(),
+            "source_end": match.end(),
+            "is_reference": False,
+        })
+
+    # 单独的“收缩压约130mmHg”只有一个数值，不能构成完整血压记录。
+    # 这类描述只说明既往血压升高线索，不进入血压事实表，避免生成 SBP130mmHg。
+
+    # Some dynamic reports write systolic and diastolic separately rather than
+    # as a slash pair. Combine the matching average and range values.
+    separate_dynamic = re.compile(
+        r"收缩压平均(?:值)?\s*(\d{2,3})\s*(?:mmHg|mmhg)\s*[,，;；]?\s*"
+        r"波动于\s*(\d{2,3}\s*-\s*\d{2,3})\s*(?:mmHg|mmhg)\s*[,，;；]?\s*"
+        r"舒张压平均(?:值)?\s*(\d{2,3})\s*(?:mmHg|mmhg)\s*[,，;；]?\s*"
+        r"波动于\s*(\d{2,3}\s*-\s*\d{2,3})\s*(?:mmHg|mmhg)",
+        re.I,
+    )
+    existing_pairs = {
+        (str(x["blood_pressure"].get("systolic", "")), str(x["blood_pressure"].get("diastolic", "")))
+        for x in records
+    }
+    for match in separate_dynamic.finditer(text):
+        average = (match.group(1), match.group(3))
+        ranges = (
+            re.sub(r"\s+", "", match.group(2)),
+            re.sub(r"\s+", "", match.group(4)),
+        )
+        context_end = min(len(text), match.end() + 160)
+        sentence_end = text.find("。", match.end(), context_end)
+        if sentence_end >= 0:
+            context_end = sentence_end + 1
+        context = clean_value(text[max(0, match.start() - 160):context_end])
+        if is_reference_blood_pressure(context):
+            continue
+        dynamic_explicit_time = extract_datetime(text[max(0, match.start() - 120):min(len(text), match.end() + 60)])
+        if dynamic_explicit_time:
+            date_time = dynamic_explicit_time
+            record_time = dynamic_explicit_time
+            time_source = "dynamic_bp_explicit_nearby_time"
+        else:
+            dynamic_record_time, _ = dynamic_bp_record_time_anchor(text, match.start())
+            date_time = dynamic_record_time[:10] if dynamic_record_time else ""
+            record_time = dynamic_record_time
+            time_source = "record_date_inferred_for_dynamic_bp" if dynamic_record_time else "dynamic_bp_time_unknown"
+        for pair, measurement_type in ((average, "全天血压平均值"), (ranges, "血压范围")):
+            if pair in existing_pairs:
+                continue
+            records.append({
+                "index": len(records) + 1,
+                "stage": "动态血压",
+                "stage_with_date": f"动态血压（{date_time}）" if date_time else "动态血压",
+                "date": date_time[:10] if date_time else "",
+                "date_time": date_time,
+                "record_time": record_time,
+                "time_source": time_source,
+                "section": "动态血压",
+                "department": nearest_department(text, match.start()),
+                "location_confidence": 0.95,
+                "measurement_type": measurement_type,
+                "review_status": "已确认",
+                "confidence": 0.95,
+                "source_text": f"{pair[0]}/{pair[1]}mmHg",
+                "admission_index": nearest_admission_index(text, match.start()),
+                "blood_pressure": {"systolic": pair[0], "diastolic": pair[1], "raw": f"{pair[0]}/{pair[1]}mmHg"},
+                "context": context[:400],
+                "source_start": match.start(),
+                "source_end": match.end(),
+                "is_reference": False,
+            })
+            existing_pairs.add(pair)
+
+    # OCR sometimes drops the slash in dynamic-BP averages, for example
+    # "收缩压和舒张压均值 151 654" for roughly "151/65". Apply this only in
+    # dynamic/average contexts and repair a 3-digit DBP by taking its first two
+    # digits when that yields a medically plausible BP.
+    spaced_dynamic = re.compile(
+        r"(?:动态血压|血压监测|收缩压和舒张压均值|收缩压和舒张压平均值|收缝压和舒张压均值)"
+        r"[^。；;\n]{0,80}?(\d{2,3})\s+(\d{2,3})(?=\D)",
+        re.I,
+    )
+    for match in spaced_dynamic.finditer(text):
+        systolic, diastolic = repair_spaced_dynamic_bp_pair(
+            match.group(1),
+            match.group(2),
+            existing_pairs,
+        )
+        bp = {"systolic": systolic, "diastolic": diastolic, "raw": f"{systolic}/{diastolic}mmHg"}
+        pair = (systolic, diastolic)
+        if pair in existing_pairs or not valid_bp(bp):
+            continue
+        context_end = min(len(text), match.end() + 180)
+        sentence_end = text.find("。", match.end(), context_end)
+        if sentence_end >= 0:
+            context_end = sentence_end + 1
+        context = clean_value(text[max(0, match.start() - 160):context_end])
+        if is_reference_blood_pressure(context):
+            continue
+        dynamic_explicit_time = extract_datetime(text[max(0, match.start() - 120):min(len(text), match.end() + 60)])
+        if dynamic_explicit_time:
+            date_time = dynamic_explicit_time
+            record_time = dynamic_explicit_time
+            time_source = "dynamic_bp_explicit_nearby_time"
+        else:
+            dynamic_record_time, _ = dynamic_bp_record_time_anchor(text, match.start())
+            date_time = dynamic_record_time[:10] if dynamic_record_time else ""
+            record_time = dynamic_record_time
+            time_source = "record_date_inferred_for_dynamic_bp" if dynamic_record_time else "dynamic_bp_time_unknown"
+        records.append({
+            "index": len(records) + 1,
+            "stage": "动态血压",
+            "stage_with_date": f"动态血压（{date_time}）" if date_time else "动态血压",
+            "date": date_time[:10] if date_time else "",
+            "date_time": date_time,
+            "record_time": record_time,
+            "time_source": time_source if date_time else "动态血压OCR修正/时间未识别",
+            "section": "动态血压",
+            "department": nearest_department(text, match.start()),
+            "location_confidence": 0.80,
+            "measurement_type": "全天血压平均值",
+            "review_status": "OCR修正待复核",
+            "confidence": 0.70,
+            "source_text": match.group(0),
+            "admission_index": nearest_admission_index(text, match.start()),
+            "blood_pressure": bp,
+            "context": context[:400],
+            "source_start": match.start(),
+            "source_end": match.end(),
+            "is_reference": False,
+        })
+        existing_pairs.add(pair)
+
+    return dedupe_blood_pressure_records(records)

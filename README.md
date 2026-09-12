@@ -1,0 +1,101 @@
+# 医疗 PDF 病历结构化抽取
+
+把医疗 PDF 病历（含扫描件）自动整理成可查询、可统计的结构化数据：抽取**患者信息（脱敏）、血压记录、诊断**，并同步输出到 JSON、三张中文 CSV 和 MySQL。
+
+**首次接手请先读 [`HANDOFF.md`](HANDOFF.md)** —— 里面有项目背景、已完成的修复，以及一份"绝对不要踩的坑"清单。面向非技术读者的说明见 [`docs/项目说明文档_普通人版.md`](docs/项目说明文档_普通人版.md)。
+
+---
+
+## 快速开始
+
+```powershell
+# 1. 建虚拟环境并装依赖
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+
+# 2. 启动 MySQL 和 ICD-11 编码服务
+docker compose up -d
+
+# 3. 跑批量处理（默认读 data/raw/pdf，结果写 output）
+$env:PYTHONPATH='.'
+.\.venv\Scripts\python.exe -u main.py data/raw/pdf --output-dir output
+```
+
+`requirements.txt` 里记录了三个**非 pip 依赖**的安装方式：Tesseract OCR 本体（含中文语言包 `chi_sim`）、MySQL、ICD-11 服务。
+
+## 常用命令
+
+```powershell
+# 单个 PDF
+python main.py data/raw/pdf/test3.pdf --output-dir output
+
+# 只出 JSON，不写数据库
+python main.py data/raw/pdf --output-dir output --no-db
+
+# 跑测试
+python -m unittest tests.test_privacy tests.test_mysql_client tests.test_terminology tests.test_v5_facts tests.test_bp_time_resolution
+
+# 校验数据库写入结果
+python tools/verify_db_save.py
+```
+
+抽取模式：`--mode fast`（默认，规则优先少调模型）/ `--mode accurate`（选诊断相关片段补充调用模型）。
+
+## 输出
+
+| 位置 | 内容 |
+|---|---|
+| `output/json/*.json` | 每个 PDF 的完整结构化结果 |
+| `output/tables/*.csv` | 总览表 / 血压记录表 / 诊断表 |
+| MySQL `medical` 库 | 17 张表，首次运行自动建库建表 |
+
+## 代码结构
+
+按数据流分层，每层只依赖下层：
+
+```
+main.py                    程序入口：单文件/批量运行、保存 JSON、生成表格、写数据库
+
+core/
+  pipeline.py              主流程编排
+  perf.py                  耗时统计
+
+  ingest/                  PDF → 文本
+    pdf_parser.py          PDF 文本解析 + OCR（含动态血压页局部 OCR）+ 结果缓存
+    chunker.py             长文本切块
+
+  extraction/              文本 → 结构化字段
+    text.py                文本清洗工具（OCR 空格、空白、字段裁剪）
+    identity.py            患者身份识别与脱敏
+    time_binding.py        时间解析，以及血压时间归属规则
+    sections.py            章节、科室、第几次入院的定位
+    blood_pressure.py      血压解析、过滤、时间分类、记录抽取
+    diagnosis.py           诊断抽取（含会诊）
+    rules.py               规则抽取入口 + 大模型兜底
+    fusion.py              多来源抽取结果合并
+    llm.py                 SiliconFlow 模型接口（规则抽不到时才调用）
+
+  knowledge/               事实与术语标准化
+    facts.py               建立医疗事件与事实（source_document / medical_event / 血压 / 诊断）
+    terminology.py         医学术语标准化（六级匹配 + 置信度）
+    icd_api.py             本地 ICD-11 接口客户端（服务不可用时自动熔断，不影响主流程）
+
+  reporting/               结构化字段 → 报表行（JSON / CSV / 数据库共用同一份）
+    report.py              总装出口：summary / 血压 / 诊断三类行的组装
+    bp_rows.py             血压报表行（去重与来源优先级）
+    diagnosis_rows.py      诊断报表行（乱码与会诊检查过滤）
+    corrections.py         人工修正表、补录表、重复病历映射的加载与应用
+    labels.py              显示标签：治疗阶段、科室、脱敏身份
+    csv_io.py              CSV 写出与中文显示映射
+
+db/mysql_client.py         建表与写入 MySQL
+config/                    人工校正规则、血压补录、重复病历映射
+assets/terminology/        标准概念库、同义词库、单位表（源数据，不是输出）
+docs/                      说明文档
+tests/                     自动测试
+tools/                     辅助脚本（数据库校验、ICD 健康检查、文档生成）
+```
+
+改一个字段时，通常只需要动 `extraction/` 里的抽取逻辑和 `reporting/` 里对应的报表行；`knowledge/` 只在术语规则变化时才需要动。
+
+**改血压、诊断、身份字段时，优先改 `core/reporting/report.py` 里生成 `report_rows` 的逻辑** —— JSON、CSV、数据库三处都从它取值，改一处即可保证同步。

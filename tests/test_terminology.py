@@ -1,0 +1,223 @@
+import unittest
+
+from core.knowledge.terminology import TerminologyService, normalize_term, preprocess_medical_term
+from core.knowledge.terminology import clean_term_candidate, is_plausible_unmapped_term
+
+
+class FakeICDClient:
+    def __init__(self, matches):
+        self.matches = matches
+
+    def search_diagnosis(self, term, limit=5):
+        candidates = self.matches.get(term, [])
+        return {
+            "source": "WHO ICD-API local",
+            "base_url": "http://localhost:8000",
+            "release_id": "2026-01",
+            "linearization": "mms",
+            "language": "zh",
+            "query": term,
+            "status": "ok",
+            "selected": candidates[0] if candidates else None,
+            "candidates": candidates[:limit],
+            "error": "",
+        }
+
+
+class TerminologyServiceTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.service = TerminologyService()
+
+    def test_text_normalization(self):
+        self.assertEqual(normalize_term(" 血清 葡萄糖（GLU） "), "血清葡萄糖(glu)")
+
+    def test_conservative_preprocessing_examples(self):
+        cases = {
+            "Ⅱ型糖尿病": "2型糖尿病",
+            "II型糖尿病": "2型糖尿病",
+            "２型糖尿病": "2型糖尿病",
+            "高 血 压": "高血压",
+            "W B C": "WBC",
+            "血 糖(GLU)": "血糖(GLU)",
+            "mmol／L": "mmol/L",
+            "mg·dL-1": "mg/dL",
+        }
+        for source, expected in cases.items():
+            with self.subTest(source=source):
+                self.assertEqual(preprocess_medical_term(source)["normalized"], expected)
+
+    def test_protected_qualifiers_are_retained(self):
+        qualifiers = [
+            "左侧", "右侧", "急性", "慢性", "原发性", "继发性", "有", "无",
+            "血清", "血浆", "全血", "空腹", "餐后", "定性", "定量",
+            "疑似", "确诊", "排除", "术前", "术后", "上升", "下降"
+        ]
+        source = " ".join(qualifiers)
+        result = preprocess_medical_term(source)
+        for qualifier in qualifiers:
+            self.assertIn(qualifier, result["normalized"])
+
+    def test_six_level_matching_routes(self):
+        level_1 = self.service.map_term("2型糖尿病", "", "disease")
+        level_2 = self.service.map_term("Ⅱ型糖尿病", "", "disease")
+        level_3 = self.service.map_term("HTN", "血压升高", "disease")
+        level_4 = self.service.map_term(
+            "空腹血清葡萄糖定量上升", "空腹血清标本 mmol/L", "laboratory"
+        )
+        self.assertEqual(level_1["selected_concept"]["match_level"], 1)
+        self.assertEqual(level_2["selected_concept"]["match_level"], 2)
+        self.assertEqual(level_3["selected_concept"]["match_level"], 3)
+        self.assertEqual(level_4["selected_concept"]["match_level"], 4)
+        self.assertEqual(level_4["decomposition"]["base_term"], "葡萄糖")
+        self.assertEqual(level_4["decomposition"]["attributes"]["specimen"], ["血清"])
+        self.assertEqual(level_4["decision"], "needs_review")
+
+    def test_fuzzy_match_never_auto_codes(self):
+        result = self.service.map_term("冠心疾", "冠脉检查", "disease")
+        if result["candidates"]:
+            self.assertEqual(result["candidates"][0]["match_level"], 5)
+        self.assertNotEqual(result["decision"], "auto_approved")
+
+    def test_semantic_reranker_cannot_invent_concept(self):
+        service = TerminologyService(
+            semantic_reranker=lambda payload: ["INVENTED-CODE", "LC-DIS-000003"]
+        )
+        result = service.map_term("冠心疾", "冠脉检查", "disease")
+        self.assertEqual(
+            result["candidates"][0]["local_concept_id"],
+            "LC-DIS-000003"
+        )
+        self.assertTrue(result["semantic_reranking"]["used"])
+        self.assertNotIn(
+            "INVENTED-CODE",
+            {item["local_concept_id"] for item in result["candidates"]}
+        )
+        self.assertNotEqual(result["decision"], "auto_approved")
+
+    def test_exact_synonym_auto_approved(self):
+        result = self.service.map_term("冠心病", "冠脉造影提示狭窄", "disease")
+        self.assertEqual(result["selected_concept"]["local_concept_id"], "LC-DIS-000003")
+        self.assertEqual(result["selected_concept"]["standard_code"], "I25.10")
+        self.assertEqual(result["decision"], "auto_approved")
+
+    def test_disease_mapping_is_enriched_with_icd11(self):
+        service = TerminologyService(icd_client=FakeICDClient({
+            "冠心病": [{
+                "system": "ICD-11-MMS",
+                "code": "BA5Z",
+                "title": "未特指的慢性缺血性心脏病",
+                "linearization_uri": "http://id.who.int/icd/release/11/2026-01/mms/1221742343/unspecified",
+                "foundation_uri": "http://id.who.int/icd/entity/1221742343",
+                "score": 1.0,
+            }]
+        }))
+        result = service.map_term("冠心病", "冠脉造影提示狭窄", "disease")
+        self.assertEqual(result["icd11_selected"]["code"], "BA5Z")
+        self.assertEqual(result["selected_concept"]["icd11_code"], "BA5Z")
+        self.assertIn(
+            "ICD-11-MMS",
+            {item["system"] for item in result["selected_concept"]["external_mappings"]},
+        )
+
+    def test_unmapped_disease_keeps_icd11_candidate_for_review(self):
+        service = TerminologyService(icd_client=FakeICDClient({
+            "甲状腺炎": [{
+                "system": "ICD-11-MMS",
+                "code": "5A00",
+                "title": "甲状腺疾病候选",
+                "linearization_uri": "http://id.who.int/icd/release/11/2026-01/mms/example",
+                "foundation_uri": "http://id.who.int/icd/entity/example",
+                "score": 0.86,
+            }]
+        }))
+        result = service.map_term("甲状腺炎", "", "disease")
+        self.assertEqual(result["decision"], "needs_review")
+        self.assertIsNone(result["selected_concept"])
+        self.assertEqual(result["icd11_candidates"][0]["code"], "5A00")
+
+    def test_rule_then_mapping(self):
+        result = self.service.map_term("诊断为高血压病", "血压160/95mmHg", "disease")
+        self.assertEqual(result["selected_concept"]["standard_code"], "I10")
+        self.assertIn("disease_remove_diagnostic_prefix", result["applied_rules"])
+
+    def test_aliases_are_distinct_descriptions_of_one_concept(self):
+        aliases = ["原发性高血压", "高血压病", "高血压", "HTN", "EH", "血压高"]
+        results = [
+            self.service.map_term(alias, "血压升高，给予降压治疗", "disease")
+            for alias in aliases
+        ]
+        self.assertEqual(
+            {item["selected_concept"]["local_concept_id"] for item in results},
+            {"LC-DIS-000001"}
+        )
+        self.assertEqual(
+            len({item["selected_concept"]["matched_description"]["description_id"]
+                 for item in results}),
+            len(aliases)
+        )
+        self.assertEqual([item["raw_term"] for item in results], aliases)
+
+    def test_lab_mapping(self):
+        result = self.service.map_term("血清血糖", "空腹 7.2 mmol/L", "laboratory")
+        self.assertEqual(result["selected_concept"]["standard_code"], "2345-7")
+
+    def test_unknown_requires_no_false_mapping(self):
+        result = self.service.map_term("罕见未知术语XYZ", "", "disease")
+        self.assertEqual(result["decision"], "unmapped")
+        self.assertIsNone(result["selected_concept"])
+
+    def test_extraction_keeps_source_and_version(self):
+        results = self.service.normalize_extraction({
+            "diagnoses": [{"content": "冠心病"}],
+            "symptoms": ["胸痛"],
+            "lab_results": [{"name": "HbA1c", "value": "7.1", "unit": "%"}]
+        })
+        self.assertEqual(len(results), 3)
+        self.assertEqual(
+            {item["source_field"] for item in results},
+            {"diagnoses", "symptoms", "lab_results"}
+        )
+        self.assertTrue(all(item["terminology_version"] == self.service.version for item in results))
+
+    def test_priority_catalog_and_units_coverage(self):
+        report = self.service.coverage_report()
+        self.assertTrue(report["priority_complete"])
+        self.assertGreaterEqual(report["counts"]["unit"], 20)
+        priority_ids = {
+            *(f"LC-DIS-{index:06d}" for index in range(1, 8)),
+            "LC-LAB-000001",
+            *(f"LC-LAB-{index:06d}" for index in range(3, 11)),
+            *(f"LC-VIT-{index:06d}" for index in range(1, 5)),
+        }
+        for concept in self.service.concepts:
+            if concept["local_concept_id"] in priority_ids:
+                self.assertGreaterEqual(len(self.service.concept_descriptions(concept)), 5)
+
+    def test_review_input_cleanup_and_deduplication(self):
+        self.assertEqual(clean_term_candidate("1. 高血压"), "高血压")
+        self.assertEqual(clean_term_candidate("2、脑梗死"), "脑梗死")
+        results = self.service.normalize_extraction({
+            "diagnoses": [
+                {"content": "1. 高血压；2. 高血压；3. 甲状腺炎"},
+                {"content": "治疗经过：给予药物治疗，建议复查"},
+                {"content": "1. ��Ѫѹ����"},
+                {"content": "患者目前情况稳定，饮食睡眠可，继续观察治疗并定期复查"}
+            ]
+        })
+        self.assertEqual(
+            [item["raw_term"] for item in results].count("高血压"),
+            1
+        )
+        self.assertIn("甲状腺炎", [item["raw_term"] for item in results])
+        self.assertFalse(any("\ufffd" in item["raw_term"] for item in results))
+        self.assertFalse(any("治疗经过" in item["raw_term"] for item in results))
+
+    def test_only_medical_unmapped_terms_are_reviewable(self):
+        self.assertTrue(is_plausible_unmapped_term("甲状腺炎", "disease"))
+        self.assertFalse(is_plausible_unmapped_term("患者情况稳定", "disease"))
+        self.assertFalse(is_plausible_unmapped_term("请继续观察并定期复查", "disease"))
+
+
+if __name__ == "__main__":
+    unittest.main()
