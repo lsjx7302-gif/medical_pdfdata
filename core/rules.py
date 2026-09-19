@@ -17,6 +17,7 @@ _REQUIRED = (
     "medical_keywords", "chunk_medical_keywords", "identity_keywords",
     "semantic_keywords", "progress_note_headings", "protected_qualifiers",
     "attribute_groups", "non_term_phrases", "diagnosis_terms",
+    "diagnosis_ocr_corrections",
     "term_type_rules", "unmapped_markers", "event_headings",
 )
 
@@ -49,6 +50,14 @@ PROGRESS_NOTE_HEADINGS = tuple(_RULES["progress_note_headings"])
 PROTECTED_QUALIFIERS = tuple(_RULES["protected_qualifiers"])
 NON_TERM_PHRASES = tuple(_RULES["non_term_phrases"])
 DIAGNOSIS_TERMS = tuple(_RULES["diagnosis_terms"])
+# Rewrites OCR-mangled wording into the spelling DIAGNOSIS_TERMS knows. Applied
+# before matching, because a name that differs by one garbled character fails
+# the substring lookup and would otherwise fall through to the loose fallback.
+# Order is significant: each rule sees the previous rule's output.
+DIAGNOSIS_OCR_CORRECTIONS = tuple(
+    (rule["pattern"], rule["replacement"])
+    for rule in _RULES["diagnosis_ocr_corrections"]
+)
 
 ATTRIBUTE_GROUPS = {
     group: tuple(values) for group, values in _RULES["attribute_groups"].items()

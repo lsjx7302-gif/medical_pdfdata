@@ -6,6 +6,7 @@ from pathlib import Path
 from core.extraction.blood_pressure import (
     valid_bp,
 )
+from core.extraction.diagnosis import looks_like_noise_fragment
 from core.extraction.text import (
     clean_value,
 )
@@ -329,6 +330,9 @@ def build_diagnosis_facts(raw, events, source_document_id=""):
             "page_number": item.get("page_number"),
             "time_source": item.get("time_source", ""),
             "confidence": item.get("confidence", 0.90 if status == "confirmed" else 0.80),
+            # Kept rather than dropped: the fact layer is the archive. The flag
+            # lets a query exclude non-disease fragments without losing them.
+            "is_noise": 1 if looks_like_noise_fragment(normalized_name) else 0,
             "_dedupe_key": (normalized_name, status, dtype, diagnosis_time, event_type),
             "id": diagnosis_id,
         }

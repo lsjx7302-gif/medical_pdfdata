@@ -1,6 +1,7 @@
 """Diagnosis report rows, including OCR-noise and consultation filtering."""
 
 import re
+from core.extraction.diagnosis import apply_ocr_corrections, clean_disease_name, is_valid_disease_name
 from core.extraction.time_binding import extract_datetime
 from pathlib import Path
 from core.reporting.corrections import _resolve_duplicate_result
@@ -10,17 +11,13 @@ from core.rules import DIAGNOSIS_TERMS
 
 def _doctor_diagnoses(content):
     """Extract explicit disease names from noisy OCR diagnosis text."""
-    text = re.sub(r"\s+", "", str(content or ""))
+    text = re.sub(r"\s+", "", apply_ocr_corrections(content))
     candidates = DIAGNOSIS_TERMS
     found = [name for name in candidates if name in text]
     if "\u80a5\u80d6\u75c7" in found and "\u80a5\u80d6" in found:
         found.remove("\u80a5\u80d6")
     if "双眼屈光不正" in found and "屈光不正" in found:
         found.remove("屈光不正")
-    if re.search(r"\u80a5\u80d6[\u75a0-\u75ff]", text) and "\u80a5\u80d6\u75c7" not in found:
-        found.append("\u80a5\u80d6\u75c7")
-    if re.search(r"\u8102[\u80a1\u80a2\u80aa][\u809a\u809d]", text) and "\u8102\u80aa\u809d" not in found:
-        found.append("\u8102\u80aa\u809d")
     return "、".join(dict.fromkeys(found))
 
 
@@ -68,6 +65,11 @@ def _complete_diagnosis_content(content):
     if not re.search(r"[\u4e00-\u9fff]", text):
         return ""
     if re.search(r"^(上级|主治|医师|医生|签名|日期|和治疗|转科|转院|特别提示|患者或|家长要求|注意事项|请贵科)", text):
+        return ""
+    # Everything above only rejects known junk; this is the positive
+    # requirement. Without it the fallback kept whatever prose survived the
+    # split, which is how "鉴别" and "标准,可" reached the diagnosis table.
+    if not is_valid_disease_name(clean_disease_name(text)):
         return ""
     return text
 
@@ -170,14 +172,7 @@ def result_to_diagnosis_rows(result):
                 parts = [item["诊断内容"].strip()]
             for part in parts:
                 part = re.sub(r"^\d+[.、．]\s*", "", part)
-                for source, target in {
-                    "包皮嗣肿": "包皮囊肿",
-                    "包皮蹇肿": "包皮囊肿",
-                    "高甘油三酪血症": "高甘油三酯血症",
-                    "低钙血疳": "低钙血症",
-                    "假性甲状旁腺功能减退疳": "假性甲状旁腺功能减退症",
-                }.items():
-                    part = part.replace(source, target)
+                part = apply_ocr_corrections(part)
                 if part not in merged_parts:
                     merged_parts.append(part)
         # Prefer the longest form when both "肥胖" and "肥胖症" occur.

@@ -1,12 +1,12 @@
 # 项目交接文档
 
-交接日期：2026-07-24
+交接日期：2026-07-24　最后更新：2026-09-19
 
 这份文档写给完全没有上下文的新对话。请先读完再继续改项目，尤其是“绝对不要踩的坑”部分。
 
 ## 1. 我们在做什么任务
 
-项目目录：`D:\pdf_medical_v4_qwen`
+项目目录：`D:\all_project\medical\pdf_medical_v4_qwen`
 
 这个项目是在做“医疗 PDF 病历结构化抽取与术语标准化”。目标不是简单把 PDF 文字识别出来，而是把病历里的关键信息稳定抽成结构化数据，并同步保存到：
 
@@ -58,11 +58,11 @@
 - 数据库写入改为优先使用 `report_rows`。
 - 三个 CSV 也使用同一份 `report_rows`。
 
-当前校验结果：
+当前校验结果（2026-09-19 复核）：
 
 - 总览表：10 条
-- 血压记录表：83 条
-- 诊断表：28 条
+- 血压记录表：104 条
+- 诊断表：48 条
 - JSON 标准行数和 CSV 行数一致
 - 数据库写入成功
 - 数据库血压时间空值：0 条
@@ -116,7 +116,7 @@
 
 相关文件：
 
-- `core/reporting/report.py`
+- `core/reporting/diagnosis_rows.py`（`_doctor_diagnoses()` / `_looks_like_ocr_noise()` 都在这里）
 - `tests/test_mysql_client.py`
 
 已经做的事：
@@ -181,18 +181,59 @@
 
 > 排查类似问题时，不要用"跑两次结果一样"来判断管线是否确定——先确认没有 set 迭代顺序进入输出。项目里 `sorted(set(...))` 这种写法要特别小心。
 
+### 3.7 诊断过滤修复：非疾病片段、OCR 错字、两层标记（2026-09-19）
+
+**问题**：`test9.pdf` 诊断内容尾部混入 `标准,可`、`进一步完善相关`、`鉴别`，
+第 3.4 节记录的"心内科只保留 7 个病名"目标未达成。
+
+**根因**：`core/reporting/diagnosis_rows.py::_complete_diagnosis_content()` 的回退路径
+**只有反面条件**（不含 OCR 噪声符号、不以黑名单词开头），从不要求结果"像病名"。
+实测 10 份病历：词表命中 231 条，回退保留 42 条——其中 38 条是垃圾，
+**4 条是真诊断，只是被 OCR 打坏了字**（`低钙血疳`/`上呼吸道感梢`/`脑肪肝`）。
+
+**关键发现**：那 4 条的正确写法**本来就在 `diagnosis_terms` 里**，只是纠错发生在
+认词**之后**。而仓库里唯一一个正面校验器 `is_valid_disease_name` 被埋在
+`db/mysql_client.py` 一段 `return` 之后的不可达代码里，从未执行。
+
+**修复**（四处）：
+
+1. **OCR 纠错外置并前置**：新增 `assets/rules/domain_rules.json::diagnosis_ocr_corrections`，
+   在 `_doctor_diagnoses()` **之前**应用。原先散在 3 处的纠正表合并成一份——
+   其中"肥胖疳→肥胖症"原有两份实现且已不一致（一份用区间 `疠-痿`，
+   另一份另列 `肥胖疟`/`肥胖疙`，因为这两个字落在区间外）。
+2. **校验器迁移并补强**：`is_valid_disease_name()` / `clean_disease_name()` 迁到
+   `core/extraction/diagnosis.py`（`core/` 本就不依赖 `db/`），回退路径加上正面要求；
+   新增"行动计划前缀"判定（`^(进一步|完善|建议|…)`），否则
+   `进一步查心脏彩超、血管炎五项协助` 会因含"血管炎"的"炎"字漏过。
+3. **事实层打标记不删行**：`diagnosis` 事实表加 `is_noise` 列（镜像 `is_duplicate` 的写法），
+   由 `core/knowledge/facts.py::build_diagnosis_facts()` 计算。判据比报表层**宽容**
+   （只标记"没有任何疾病信号"的行），因为事实行保留着周围的临床散文。
+4. 删除 `db/mysql_client.py` 中 `insert_structured_tables()` 里不可达的遗留块
+   （77 行）及仅供它使用的 4 个函数。
+
+**验证方式**：87 个测试全过；整批重跑后 CSV 诊断表 48 → 47 行、`test9` 恢复 7 个病名；
+事实表仍 278 行、42 行 `is_noise=1`；报表表零碎片；连跑两次 `raw`+`report_rows` 逐字节一致。
+
+> **两层口径是有意不同的**：报表层严（CSV / `diagnosis_info`，给人看），
+> 事实层宽（`diagnosis`，归档用）。事实层的 `normalized_diagnosis` 仍保留 OCR 原样
+> （如 `1. 低钙血疳`），只有 `is_noise` 判定用了纠错后的文本——所以按正确写法
+> 直接查事实层会查不到，需要按标记或模糊匹配。
+> 另：`1. 头痛待查` 被标记为噪声，它是唯一有争议的一条，理由见第 8 节。
+
 ## 4. 当前卡在哪
 
 目前没有明显运行级 blocker，最近一次状态是：
 
-- `python -m unittest tests.test_privacy tests.test_mysql_client -v`：42 个测试全部通过。
-- `python -m py_compile core\report.py main.py db\mysql_client.py`：通过。
+- 全部测试 84 个：`test_privacy` 10 / `test_mysql_client` 42 / `test_terminology` 17 / `test_v5_facts` 5 / `test_bp_time_resolution` 10。
+- 语法检查的模块已随目录拆分更新，见第 5 节的命令。
 - `tools\verify_db_save.py`：数据库写入成功。
 - 当前 CSV 已重新生成。
 
 但项目仍有几个需要继续加强的方向：
 
 1. 诊断词库还不够完整。现在主要靠候选疾病词和规则过滤，遇到新病种或新 OCR 错字，可能需要补词库或规则。
+   > 补词种改 `assets/rules/domain_rules.json` 的 `diagnosis_terms`；
+   > **OCR 错字不要加到词表里**，加到 `diagnosis_ocr_corrections`。
 2. 检验项目结构化还没有像血压一样被系统化打磨。用户之前说“检验项目中所有病历，有错误的更正”，后续要重点做检验指标、单位、时间、样本类型。
 3. 数据库审核表 pending 数量仍不少，需要继续优化术语候选过滤，避免无意义审核任务。
 4. MySQL 已改为 Docker 容器（`docker-compose.yml` 里的 `mysql` 服务）：host `localhost`，port `3306`，user `root`，password `root`，database `medical`。启动命令：
@@ -239,13 +280,13 @@
 4. 继续扩充诊断词库：
    - 先从 `output/json/*.json` 中人工抽高频疾病词
    - 加入 `assets/terminology/concepts.json`
-   - 同步到 `core/reporting/report.py::_doctor_diagnoses()` 或更好的统一术语服务
+   - 同步到 `core/reporting/diagnosis_rows.py::_doctor_diagnoses()` 或更好的统一术语服务
 5. 给每个新规则补测试。不要只看 Excel 截图手工改一行。
 6. 每次改完都跑：
 
 ```powershell
-python -m unittest tests.test_privacy tests.test_mysql_client -v
-python -m py_compile main.py core\extractor.py core\report.py db\mysql_client.py
+python -m unittest tests.test_privacy tests.test_mysql_client tests.test_terminology tests.test_v5_facts tests.test_bp_time_resolution
+python -m py_compile main.py core\pipeline.py core\reporting\report.py db\mysql_client.py
 $env:PYTHONPATH='.'; python tools\verify_db_save.py
 ```
 
@@ -361,7 +402,8 @@ Get-Content -Encoding UTF8
 
 ### 6.10 不要用破坏性 git 命令
 
-工作区不是干净仓库，而且可能没有 `.git`。不要用：
+项目已是 git 仓库（`master` 分支），但 `output/`、`data/raw/pdf/`、`.env` 都在 `.gitignore` 里，
+**删掉就找不回来**。不要用：
 
 ```powershell
 git reset --hard
@@ -409,32 +451,67 @@ core/reporting/     结构化字段 → 报表
 - `output/tables/当前结果_血压记录表.csv`
 - `output/tables/当前结果_诊断表.csv`
 
-文档：
+文档（都在 `docs/`）：
 
-- `docs/terminology_service.md`
-- `output/项目说明文档.docx`
-- `output/医疗PDF结构化与术语标准化系统_详细说明书.docx`
-- `output/医疗病历结构化项目_本周三次周报.docx`
-- `output/医疗病历结构化项目介绍.pptx`
+- `README.md` —— 新人入口
+- `HANDOFF.md` —— 本文档
+- `docs/项目目录结构.md` —— 目录树与领域规则表说明
+- `docs/项目说明文档_普通人版.md` —— 面向非程序员
+- `docs/terminology_service.md` —— 术语服务设计
+- `docs/数据库表说明.md` —— 17 张表逐字段说明
+- `docs/待办事项.md` —— 未解决问题清单
 
-测试：
+`output/` 是运行产物（已在 `.gitignore` 中），里面的 `*_总览表.csv` 等由 `main.py` 生成；
+那几份 `.docx` / `.pptx` 说明书是 **`tools/` 下脚本生成的临时产物，不在仓库里**：
+
+```powershell
+python tools\generate_project_docx.py       # 项目说明 docx
+python tools\generate_detailed_manual.py    # 详细说明书 docx
+python tools\build_project_qa_docx.py       # 项目问答 docx
+```
+
+测试（87 个用例）：
 
 - `tests/test_privacy.py`
 - `tests/test_mysql_client.py`
 - `tests/test_terminology.py`
+- `tests/test_v5_facts.py`
+- `tests/test_bp_time_resolution.py`
 
 ## 8. 当前样例结果快照
+
+以下数值于 2026-09-19 从 `output/` 实际读取，**不是期望值**。
 
 当前 CSV 行数：
 
 - 总览：10
-- 血压：83
-- 诊断：28
+- 血压：104
+- 诊断：47
 
-`test9.pdf` 诊断当前应为：
+`test9.pdf` 诊断实际输出（4 行）：
 
-- 心内科：`高血压、短阵室性心动过速、儿童青少年代谢综合征、肥胖症、脂肪肝、胰岛素抵抗、糖耐量受损`
-- 内分泌遗传代谢科：`高血压、肥胖症、脂肪肝`
+| 科室 | 诊断内容 | 类型 |
+|---|---|---|
+| 心内科 | `高血压、肥胖症、脂肪肝、短阵室性心动过速、儿童青少年代谢综合征、胰岛素抵抗、糖耐量受损` | confirmed |
+| 心内科 | `高血压、肥胖症、脂肪肝` | confirmed（确定性 suspected） |
+| 内分泌遗传代谢科 | `高血压、肥胖症、脂肪肝、儿童青少年代谢综合征、胰岛素抵抗、糖耐量受损` | confirmed |
+| 内分泌遗传代谢科 | `儿童青少年代谢综合征、胰岛素抵抗、糖耐量受损` | consultation_diagnosis |
+
+第 1 行即第 3.4 节记录的 7 个病名目标，已达成（2026-09-19 修复，见 3.7 节）。
+
+**事实层的噪声标记**（`diagnosis.is_noise`）：278 行事实全部保留，其中 42 行标记为噪声：
+
+```
+12x  鉴别                          10x  标准 , 可
+ 4x  具体原因未明确 , 完善检查协诊     3x  1. 头痛待查      ← 唯一有争议的
+ 2x  血压升高原因尚不明确 , 进一步完善相关
+ 2x  进一步完善相关                   1x  上级 / 1 / 进一步查心脏彩超协助
+ 其余为 OCR 乱码与「今日查房…」类临床散文
+```
+
+> `1. 头痛待查` 是唯一有争议的：它是病历里合法的「待查」诊断，但没有疾病词根、
+> 也不在 `diagnosis_terms` 里，所以被标记。要让它不算噪声，把 `头痛待查` 加进
+> `diagnosis_terms` 即可——注意那会同时让它进入报表诊断表。
 
 `test4.pdf` 当前身份：
 

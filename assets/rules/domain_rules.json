@@ -2,6 +2,10 @@
   "_readme": [
     "领域规则表。改动这里不需要改 Python 代码。",
     "diagnosis_terms 是诊断抽取用的疾病候选词，新增病种直接加到这个列表。",
+    "注意：OCR 错字不要加到 diagnosis_terms，加到 diagnosis_ocr_corrections。",
+    "diagnosis_ocr_corrections 在认词之前执行，把病历上的错字换成正确写法，",
+    "这样正确写法本来就在 diagnosis_terms 里的词就能正常匹配上。",
+    "pattern 支持正则，按列表顺序逐条 re.sub，顺序有影响、不要随意重排。",
     "attribute_groups 是复合术语的属性分组（侧别、病程、样本、空腹状态等），",
     "terminology.py 会按组把词从基础概念里剥离，剥离后仍保留在 attributes 里。",
     "修改后跑一遍测试确认没有回归。"
@@ -329,9 +333,10 @@
     "脂代谢异常",
     "高胆固醇血症",
     "高甘油三酯血症",
-    "高甘油三酪血症",
+    "高尿酸血症",
     "脂肪代谢异常",
     "短阵室性心动过速",
+    "窦性心动过速",
     "儿童青少年代谢综合征",
     "胰岛素抵抗",
     "糖耐量受损",
@@ -353,10 +358,54 @@
     "假性甲状旁腺功能减退症",
     "贫血",
     "包皮囊肿",
-    "包皮蹇肿",
-    "包皮嗣肿",
     "包皮肿物",
     "双眼屈光不正",
     "屈光不正"
+  ],
+  "diagnosis_ocr_corrections": [
+    {
+      "pattern": "低钙血疳",
+      "replacement": "低钙血症"
+    },
+    {
+      "pattern": "假性甲状旁腺功能减退疳",
+      "replacement": "假性甲状旁腺功能减退症"
+    },
+    {
+      "pattern": "包皮嗣肿",
+      "replacement": "包皮囊肿"
+    },
+    {
+      "pattern": "包皮蹇肿",
+      "replacement": "包皮囊肿"
+    },
+    {
+      "pattern": "高甘油三酪血症",
+      "replacement": "高甘油三酯血症"
+    },
+    {
+      "pattern": "上呼吸道感梢",
+      "replacement": "上呼吸道感染"
+    },
+    {
+      "pattern": "脂[股肢肮][肚肝]",
+      "replacement": "脂肪肝"
+    },
+    {
+      "pattern": "脑[肪肴][肝肚]",
+      "replacement": "脂肪肝"
+    },
+    {
+      "pattern": "肥胖[疠-痿疙疟]",
+      "replacement": "肥胖症"
+    },
+    {
+      "pattern": "胀动脉",
+      "replacement": "肾动脉"
+    },
+    {
+      "pattern": "肥动脉",
+      "replacement": "肾动脉"
+    }
   ]
 }

@@ -237,11 +237,13 @@ class MySQLClient:
             confidence DECIMAL(5,3),
             duplicate_group_id VARCHAR(100),
             is_duplicate TINYINT(1) NOT NULL DEFAULT 0,
+            is_noise TINYINT(1) NOT NULL DEFAULT 0,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             INDEX idx_diag_patient_time (patient_id, diagnosis_time),
             INDEX idx_diag_visit_time (visit_id, diagnosis_time),
             INDEX idx_diag_status_type (diagnosis_status, diagnosis_type),
             INDEX idx_diag_duplicate (duplicate_group_id, is_duplicate),
+            INDEX idx_diag_noise (is_noise),
             CONSTRAINT fk_diagnosis_v5_patient
                 FOREIGN KEY (patient_id) REFERENCES patient_info(patient_id),
             CONSTRAINT fk_diagnosis_v5_visit
@@ -420,6 +422,7 @@ class MySQLClient:
             "ALTER TABLE terminology_mapping ADD COLUMN icd11_uri VARCHAR(500)",
             "ALTER TABLE terminology_mapping ADD COLUMN icd11_release_id VARCHAR(50)",
             "ALTER TABLE terminology_mapping ADD INDEX idx_mapping_icd11_code (icd11_code)",
+            "ALTER TABLE diagnosis ADD COLUMN is_noise TINYINT(1) NOT NULL DEFAULT 0",
         ]:
             try:
                 self.cursor.execute(sql)
@@ -557,87 +560,9 @@ class MySQLClient:
         self.upsert_patient(patient)
 
         # Keep MySQL business tables identical to the human-readable current
-        # blood-pressure and diagnosis tables. The legacy block below is kept
-        # temporarily for migration safety but is no longer executed.
+        # blood-pressure and diagnosis tables.
         self._replace_structured_from_reports(patient_id, raw, structured_json)
         self._replace_v5_fact_tables(patient_id, raw, structured_json)
-        return
-
-        # 同一个 PDF 反复运行时，先清理该 patient_id 的拆分结果，避免重复趋势点。
-        self.cursor.execute("DELETE FROM diagnosis_info WHERE patient_id=%s", (patient_id,))
-        self.cursor.execute("DELETE FROM clinical_indicator WHERE patient_id=%s", (patient_id,))
-        self.cursor.execute("DELETE FROM diagnosis_code_mapping WHERE patient_id=%s", (patient_id,))
-        self.cleanup_pending_terminology_reviews(patient_id)
-
-        diagnosis_time = normalize_mysql_datetime(extract_first_datetime(raw_text))
-        diagnoses = normalize_diagnoses(raw.get("diagnoses", []), raw.get("diagnosis", ""))
-        for diagnosis in diagnoses:
-            self.insert_diagnosis(
-                patient_id=patient_id,
-                disease_name=diagnosis["disease_name"],
-                diagnosis_time=diagnosis_time,
-                diagnosis_basis=diagnosis["diagnosis_basis"],
-                diagnosis_type=diagnosis.get("diagnosis_type", ""),
-                certainty=diagnosis.get("certainty", ""),
-                time_source=diagnosis.get("time_source", ""),
-                source_section=diagnosis.get("source_section", ""),
-                event_type=diagnosis.get("event_type", ""),
-            )
-
-        related_diagnosis = pick_related_diagnosis(diagnoses)
-        bp_records = raw.get("blood_pressure_records") or []
-        if not bp_records and raw.get("blood_pressure"):
-            bp_records = [{"blood_pressure": raw["blood_pressure"], "context": "", "stage": "未明确阶段"}]
-
-        seen_bp = set()
-        bp_records = sorted(
-            bp_records,
-            key=lambda record: record.get("date_time") or record.get("date") or "9999-99-99"
-        )
-        for record in bp_records:
-            if record.get("measurement_type") == "医院建议/参考值":
-                continue
-            bp = record.get("blood_pressure", {})
-            bp_value = format_bp_value(bp)
-            if not bp_value:
-                continue
-
-            record_date = record.get("date", "")
-            detection_time = (
-                extract_first_datetime(record.get("context", ""))
-                or record.get("date_time")
-            )
-            detection_time = normalize_mysql_datetime(detection_time)
-            dedupe_key = (detection_time, bp_value)
-            if dedupe_key in seen_bp:
-                continue
-            seen_bp.add(dedupe_key)
-            trend_timestamp = detection_time
-
-            self.insert_indicator(
-                patient_id=patient_id,
-                blood_pressure_value=bp_value,
-                detection_time=detection_time,
-                abnormal_level=bp_abnormal_level(bp),
-                related_diagnosis=related_diagnosis,
-                trend_timestamp=trend_timestamp,
-                measurement_type=record.get("measurement_type", "未分类"),
-                time_source=record.get("time_source", ""),
-                time_precision=record.get("time_precision", ""),
-                time_text=record.get("time_text", ""),
-                time_start=record.get("time_start", ""),
-                time_end=record.get("time_end", ""),
-                event_type=record.get("event_type", ""),
-                event_time=record.get("event_time", ""),
-                relative_time=record.get("relative_time", ""),
-                section_name=record.get("section") or record.get("stage", ""),
-                source_text=record.get("source_text") or record.get("context", ""),
-                confidence=record.get("confidence"),
-                review_status=record.get("review_status", "待复核")
-            )
-
-        self.insert_terminology_mappings(patient_id, ensure_icd11_normalized_terms(raw))
-        self.conn.commit()
 
     def _replace_structured_from_reports(self, patient_id, raw, structured_json):
         self.cursor.execute("DELETE FROM diagnosis_info WHERE patient_id=%s", (patient_id,))
@@ -867,8 +792,8 @@ class MySQLClient:
                     diagnosis_type, diagnosis_time, diagnosis_time_text,
                     time_precision, department, event_type, evidence_text,
                     page_number, time_source, confidence, duplicate_group_id,
-                    is_duplicate)
-                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                    is_duplicate, is_noise)
+                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                    ON DUPLICATE KEY UPDATE
                      patient_id=VALUES(patient_id),
                      visit_id=VALUES(visit_id),
@@ -888,7 +813,8 @@ class MySQLClient:
                      time_source=VALUES(time_source),
                      confidence=VALUES(confidence),
                      duplicate_group_id=VALUES(duplicate_group_id),
-                     is_duplicate=VALUES(is_duplicate)""",
+                     is_duplicate=VALUES(is_duplicate),
+                     is_noise=VALUES(is_noise)""",
                 (
                     diagnosis.get("diagnosis_id"),
                     patient_id,
@@ -910,6 +836,7 @@ class MySQLClient:
                     normalize_decimal(diagnosis.get("confidence")),
                     diagnosis.get("duplicate_group_id", ""),
                     int(bool(diagnosis.get("is_duplicate"))),
+                    int(bool(diagnosis.get("is_noise"))),
                 )
             )
 
@@ -1333,86 +1260,6 @@ def extract_first_datetime(text):
             return None
 
     return None
-
-
-def normalize_diagnoses(diagnoses, fallback):
-    items = []
-
-    for diagnosis in diagnoses or []:
-        content = diagnosis.get("content", "") if isinstance(diagnosis, dict) else str(diagnosis)
-        items.extend(split_diagnosis_content(content))
-
-    if not items and fallback:
-        items.extend(split_diagnosis_content(fallback))
-
-    result = []
-    seen = set()
-    for name, basis in items:
-        name = clean_disease_name(name)
-        if not is_valid_disease_name(name) or name in seen:
-            continue
-        seen.add(name)
-        result.append({
-            "disease_name": name[:255],
-            "diagnosis_basis": basis[:1000]
-        })
-
-    return result
-
-
-def split_diagnosis_content(content):
-    if not content:
-        return []
-
-    content = re.sub(r"\s+", " ", str(content)).strip()
-    parts = re.split(r"(?:^|[;；。]\s*|\s+)(?:\d{1,2}[\.、])", content)
-    if len(parts) <= 1:
-        parts = re.split(r"[;；。]", content)
-
-    result = []
-    for part in parts:
-        part = part.strip(" ：:，,;；。 ")
-        if not part:
-            continue
-        result.append((part[:80], content))
-
-    return result
-
-
-def clean_disease_name(name):
-    name = re.sub(r"\s+", "", str(name))
-    name = re.sub(r"^[\d\.、:：]+", "", name)
-    name = re.sub(r"^为\d*[,，]?", "", name)
-    name = re.split(r"[:：]", name)[0]
-    name = re.split(r"[;；。]", name)[0]
-    name = re.split(r"治疗经过|诊疗经过|目前情况|转科|出院|建议|根据|考虑|提示", name)[0]
-    name = re.sub(r"(上级|主治|给予|处理)$", "", name)
-    if re.match(r"肥胖[^\u4e00-\u9fff]*$", name) or name in ["肥胖疟", "肥胖疙"]:
-        name = "肥胖症"
-    return name.strip(" ：:，,;；。")
-
-
-def is_valid_disease_name(name):
-    if not name or len(name) > 40:
-        return False
-
-    if not re.search(r"[\u4e00-\u9fff]", name):
-        return False
-
-    noise_words = [
-        "患者", "检查", "复查", "血压", "治疗", "诊疗", "情况", "计划",
-        "医师", "签名", "建议", "注意", "记录", "病史", "查体", "用药",
-        "禁食", "腹软", "心率", "依据", "给予", "处理", "患儿", "体重",
-        "BMI", "身长", "正常", "未闻及", "压痛"
-    ]
-    if any(word in name for word in noise_words):
-        return False
-
-    disease_keywords = [
-        "高血压", "异常", "脂肪肝", "血症", "缺乏", "肥胖", "黑棘皮",
-        "炎", "病", "症", "综合征", "肥厚"
-    ]
-    return any(word in name for word in disease_keywords)
 
 
 def pick_related_diagnosis(diagnoses):

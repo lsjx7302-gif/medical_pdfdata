@@ -18,6 +18,7 @@ from core.extraction.blood_pressure import (
 from core.extraction.diagnosis import (
     extract_diagnoses_by_rules,
 )
+from core.knowledge.facts import build_diagnosis_facts
 from core.extraction.time_binding import (
     extract_datetime,
 )
@@ -698,6 +699,52 @@ class MySQLDatetimeTests(unittest.TestCase):
             }],
         }
         self.assertEqual(result_to_diagnosis_rows({"file_name": "case.pdf", "raw": raw}), [])
+
+    def test_diagnosis_fragments_are_not_reported(self):
+        # Every fragment here reached the diagnosis table while the fallback
+        # path only rejected known junk and never required the text to read
+        # like a disease name. Drawn from test9.pdf.
+        fragments = [
+            "鉴别",
+            "标准,可",
+            "进一步完善相关",
+            "进一步查心脏彩超、血管炎五项协助",
+            "血压升高原因尚不明确,进一步完善相关",
+        ]
+        for index, content in enumerate(fragments):
+            raw = {"diagnoses": [{"department": "心内科", "type": "诊断", "content": content}]}
+            with self.subTest(content=content):
+                rows = result_to_diagnosis_rows({"file_name": f"case{index}.pdf", "raw": raw})
+                self.assertEqual(rows, [])
+
+    def test_ocr_damaged_diagnosis_names_are_recovered(self):
+        # Both correct spellings are in diagnosis_terms; only the OCR damage
+        # kept them out. Correcting before matching puts them back on the
+        # normal path instead of the fallback.
+        raw = {
+            "diagnoses": [{
+                "department": "内分泌遗传代谢科",
+                "type": "出院诊断",
+                "content": "1.低钙血疳2.假性甲状旁腺功能减退疳",
+            }],
+        }
+        rows = result_to_diagnosis_rows({"file_name": "case.pdf", "raw": raw})
+        self.assertEqual(rows[0]["诊断内容"], "低钙血症、假性甲状旁腺功能减退症")
+
+    def test_fact_layer_flags_noise_without_dropping_rows(self):
+        # The fact layer is the archive: it keeps every row and marks the ones
+        # that are not disease names, so a query can exclude them.
+        raw = {
+            "diagnoses": [
+                {"content": "鉴别", "department": "心内科", "type": "诊断"},
+                {"content": "高血压", "department": "心内科", "type": "出院诊断"},
+            ],
+        }
+        facts = build_diagnosis_facts(raw, [])
+        by_name = {fact["normalized_diagnosis"]: fact for fact in facts}
+        self.assertEqual(len(facts), 2)
+        self.assertEqual(by_name["鉴别"]["is_noise"], 1)
+        self.assertEqual(by_name["高血压"]["is_noise"], 0)
 
     def test_consultation_diagnoses_use_event_time_anchors(self):
         text = (

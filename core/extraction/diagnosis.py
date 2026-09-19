@@ -6,6 +6,86 @@ from core.extraction.blood_pressure import parse_bp, valid_bp
 from core.extraction.sections import extract_department, nearest_department, section_text
 from core.extraction.text import clean_value
 from core.extraction.time_binding import extract_date, extract_datetime
+from core.rules import DIAGNOSIS_OCR_CORRECTIONS, DIAGNOSIS_TERMS
+
+
+def apply_ocr_corrections(text):
+    """Rewrite OCR-mangled wording into the spelling the vocabulary knows.
+
+    Deliberately runs *before* diagnosis matching. A name that differs from its
+    dictionary form by one garbled character ("低钙血疳" vs "低钙血症") fails the
+    substring lookup, so without this step it either falls through to the loose
+    fallback or is lost. Rules are order-sensitive; see domain_rules.json.
+    """
+    text = str(text or "")
+    for pattern, replacement in DIAGNOSIS_OCR_CORRECTIONS:
+        text = re.sub(pattern, replacement, text)
+    return text
+
+
+def clean_disease_name(name):
+    """Reduce a diagnosis fragment to its bare name."""
+    name = re.sub(r"\s+", "", str(name))
+    name = re.sub(r"^[\d\.、:：]+", "", name)
+    name = re.sub(r"^为\d*[,，]?", "", name)
+    name = re.split(r"[:：]", name)[0]
+    name = re.split(r"[;；。]", name)[0]
+    name = re.split(r"治疗经过|诊疗经过|目前情况|转科|出院|建议|根据|考虑|提示", name)[0]
+    name = re.sub(r"(上级|主治|给予|处理)$", "", name)
+    return name.strip(" ：:，,;；。")
+
+
+# A diagnosis starts with a noun; a plan starts with what to do next.
+_ACTION_PREFIX = re.compile(r"^(?:进一步|完善|建议|必要时|择期|继续|监测|随访|复查|定期)")
+
+# Words that mark surrounding prose rather than a disease name.
+_NOISE_WORDS = (
+    "患者", "检查", "复查", "血压", "治疗", "诊疗", "情况", "计划",
+    "医师", "签名", "建议", "注意", "记录", "病史", "查体", "用药",
+    "禁食", "腹软", "心率", "依据", "给予", "处理", "患儿", "体重",
+    "BMI", "身长", "正常", "未闻及", "压痛",
+)
+
+# Morphemes shared by disease names. Used as the positive requirement below.
+_DISEASE_MORPHEMES = (
+    "高血压", "异常", "脂肪肝", "血症", "缺乏", "肥胖", "黑棘皮",
+    "炎", "病", "症", "综合征", "肥厚",
+)
+
+
+def is_valid_disease_name(name):
+    """Tell a disease name apart from leftover prose.
+
+    Used as the *positive* requirement of the diagnosis fallback path, which
+    otherwise keeps whatever text happened to survive the section split -- that
+    is how "鉴别" and "标准,可" reached the diagnosis table.
+    """
+    if not name or len(name) > 40:
+        return False
+    if not re.search(r"[一-鿿]", name):
+        return False
+    if _ACTION_PREFIX.match(name):
+        return False
+    if any(word in name for word in _NOISE_WORDS):
+        return False
+    return any(word in name for word in _DISEASE_MORPHEMES)
+
+
+def looks_like_noise_fragment(name):
+    """Decide whether a stored diagnosis carries no disease signal at all.
+
+    The fact layer keeps every extracted row so the original record stays
+    traceable, and marks the ones that are plainly not disease names -- that is
+    how "鉴别" and "标准,可" can be excluded by a query instead of being lost.
+
+    Deliberately weaker than is_valid_disease_name(): a fact row usually keeps
+    its surrounding clinical prose ("...患儿为16岁男童,以血压升高为主要表现"),
+    which the stricter check would reject as noise.
+    """
+    text = apply_ocr_corrections(name)
+    if any(term in text for term in DIAGNOSIS_TERMS):
+        return False
+    return not any(morpheme in text for morpheme in _DISEASE_MORPHEMES)
 
 
 def _datetime_after_label(text, label):
