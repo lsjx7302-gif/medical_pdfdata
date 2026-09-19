@@ -24,7 +24,7 @@ python-docx==1.2.0     # tools/generate_detailed_manual.py、tools/build_project
 #
 # 1) Tesseract OCR 本体（pytesseract 只是封装，不含引擎）
 #    下载：https://github.com/UB-Mannheim/tesseract/wiki
-#    本项目默认查找顺序（见 core/pdf_parser.py）：
+#    本项目默认查找顺序（见 core/ingest/pdf_parser.py）：
 #      - 环境变量 TESSERACT_CMD
 #      - D:\all_project\medical\Tesseract-OCR\tesseract.exe
 #      - D:\Tesseract-OCR\tesseract.exe

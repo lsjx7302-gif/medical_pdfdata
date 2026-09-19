@@ -36,6 +36,19 @@
 
 阈值集中定义在 `TerminologyService.map_term`，上线前应使用本机构标注集校准。
 
+`map_term` 当前的自动通过实际条件是：
+
+```python
+best["confidence"] >= 0.90 and margin >= 0.08
+    and not fuzzy_only                       # 第五级模糊匹配不能独立触发
+    and best["external_codes_verified"]      # 必须有外部编码
+    and best["external_mapping_exact"]       # 且必须是 equivalent
+```
+
+> ⚠️ **后两个条件与「本地概念编号才是概念唯一身份」的设计相冲突**：
+> 种子集里 46 个概念只有 7 个登记了外部编码，导致本地完全匹配也进不了自动通过。
+> 这是已登记的待办 **P1-1**，详见 [`待办事项.md`](待办事项.md)，此处记录的是**现状**而非目标。
+
 ## 六级匹配
 
 候选查询严格按以下级别依次执行，并最多向语义重排器提供十个数据库候选：
@@ -151,6 +164,6 @@ client.review_terminology_mapping(
 - `description_type`：`preferred`、`synonym`、`common_name`、`abbreviation` 或 `colloquial`；
 - `language_code`、`source_name`、`status` 和术语版本。
 
-例如“原发性高血压”“高血压病”“高血压”“HTN”“EH”“血压高”是六条不同描述，
-但共同指向 `LC-DIS-000001`。映射输出同时保留输入原词、命中的 `description_id`
-和本地标准概念，不执行破坏性的字符串替换。
+例如“原发性高血压”“高血压病”“高血压”“HTN”“EH”“血压高”“essential hypertension”
+是七条不同描述，但共同指向 `LC-DIS-000001`。映射输出同时保留输入原词、命中的
+`description_id` 和本地标准概念，不执行破坏性的字符串替换。

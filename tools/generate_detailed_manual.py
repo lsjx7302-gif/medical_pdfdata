@@ -9,6 +9,10 @@ from docx.oxml.ns import qn
 from docx.shared import Inches, Pt, RGBColor
 
 
+# Derived rather than hardcoded: the manual prints the project location, and a
+# literal path goes stale as soon as the checkout moves.
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+
 OUTPUT = Path("output/医疗PDF结构化与术语标准化系统_详细说明书.docx")
 BLUE = "2E74B5"
 DARK_BLUE = "1F4D78"
@@ -263,7 +267,7 @@ def build():
     p = doc.add_paragraph()
     p.alignment = WD_ALIGN_PARAGRAPH.CENTER
     p.paragraph_format.space_before = Pt(60)
-    font_run(p.add_run("项目目录：D:\\pdf_medical_v4_qwen"), size=10, color="666666")
+    font_run(p.add_run(f"项目目录：{PROJECT_ROOT}"), size=10, color="666666")
     p = doc.add_paragraph()
     p.alignment = WD_ALIGN_PARAGRAPH.CENTER
     font_run(p.add_run("文档版本：V1.0｜更新日期：2026年7月"), size=10, color="666666")

@@ -3,6 +3,10 @@ from zipfile import ZipFile, ZIP_DEFLATED
 import html
 
 
+# Derived rather than hardcoded: the document prints the project location, and a
+# literal path goes stale as soon as the checkout moves.
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+
 OUTPUT = Path("output/项目说明文档.docx")
 
 
@@ -55,7 +59,7 @@ def table(headers, rows):
 def document_xml():
     parts = []
     parts.append(paragraph("PDF 医疗病历结构化抽取项目说明文档", "Title"))
-    parts.append(paragraph("生成位置：D:\\pdf_medical_v4_qwen", bold=True))
+    parts.append(paragraph(f"生成位置：{PROJECT_ROOT}", bold=True))
     parts.append(paragraph("本文档说明当前项目的功能、运行方式、输出结构和 MySQL 数据库存储设计。"))
 
     parts.append(paragraph("一、项目概述", "Heading1"))
