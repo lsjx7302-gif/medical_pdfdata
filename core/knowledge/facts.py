@@ -4,6 +4,7 @@ from difflib import SequenceMatcher
 from pathlib import Path
 
 from core.extraction.blood_pressure import (
+    is_kept_bp_measurement_type,
     valid_bp,
 )
 from core.extraction.diagnosis import looks_like_noise_fragment
@@ -13,6 +14,7 @@ from core.extraction.text import (
 from core.extraction.time_binding import (
     extract_datetime,
 )
+from core.knowledge.manual_records import load_bp_additions
 from core.rules import EVENT_HEADINGS
 
 
@@ -197,10 +199,22 @@ def _mark_duplicates(items, text_field):
     return items
 
 
-def build_blood_pressure_facts(raw, events, source_document_id=""):
+def build_blood_pressure_facts(raw, events, source_document_id="", file_name=""):
+    """Build BP facts for the reported scope only.
+
+    The fact table and the report layer must agree, so both keep only the
+    dynamic-BP values (全天/日间/夜间平均值 和 动态血压值). Single readings,
+    ranges, four-limb values, admission exams and maxima stay in the raw
+    extraction output. Manually confirmed records are read by both layers too.
+    """
     facts = []
-    for index, record in enumerate(raw.get("blood_pressure_records", []) or [], start=1):
+    records = list(raw.get("blood_pressure_records", []) or [])
+    if file_name:
+        records.extend(load_bp_additions(file_name))
+    for index, record in enumerate(records, start=1):
         if not isinstance(record, dict):
+            continue
+        if not is_kept_bp_measurement_type(record.get("measurement_type", "")):
             continue
         bp = record.get("blood_pressure", {}) or {}
         systolic_value = str(bp.get("systolic", "") or "")
@@ -355,7 +369,9 @@ def build_standardized_facts(text, raw, pdf_path=""):
         "fact_processing_version": FACT_VERSION,
         "source_documents": source_documents,
         "medical_events": events,
-        "blood_pressures": build_blood_pressure_facts(raw, events, source_document_id=source_document_id),
+        "blood_pressures": build_blood_pressure_facts(
+            raw, events, source_document_id=source_document_id, file_name=file_name
+        ),
         "diagnosis_facts": build_diagnosis_facts(raw, events, source_document_id=source_document_id),
     }
 

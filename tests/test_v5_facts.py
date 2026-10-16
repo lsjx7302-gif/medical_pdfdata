@@ -21,38 +21,42 @@ class RecordingCursor:
 
 class V5FactsTests(unittest.TestCase):
     def test_bp_duplicates_require_same_value_time_and_similar_source(self):
+        # 事实表只收报表范围内的动态血压值，所以这里用全天血压平均值。
         raw = {
             "blood_pressure_records": [
                 {
                     "date_time": "2026-05-21 08:30:00",
                     "time_precision": "minute",
-                    "time_source": "event_header",
+                    "time_source": "动态血压",
                     "event_type": "progress_note",
+                    "measurement_type": "全天血压平均值",
                     "blood_pressure": {"systolic": "140", "diastolic": "90", "raw": "BP140/90mmHg"},
-                    "source_text": "生命体征：BP140/90mmHg",
-                    "context": "2026-05-21 08:30 病程记录 生命体征：BP140/90mmHg",
+                    "source_text": "动态血压：BP140/90mmHg",
+                    "context": "2026-05-21 08:30 24小时动态血压平均值140/90mmHg",
                     "source_start": 25,
                     "confidence": 0.96,
                 },
                 {
                     "date_time": "2026-05-21 12:00:00",
                     "time_precision": "minute",
-                    "time_source": "event_header",
+                    "time_source": "动态血压",
                     "event_type": "progress_note",
+                    "measurement_type": "全天血压平均值",
                     "blood_pressure": {"systolic": "140", "diastolic": "90", "raw": "BP140/90mmHg"},
-                    "source_text": "生命体征：BP140/90mmHg",
-                    "context": "2026-05-21 12:00 病程记录 生命体征：BP140/90mmHg",
+                    "source_text": "动态血压：BP140/90mmHg",
+                    "context": "2026-05-21 12:00 24小时动态血压平均值140/90mmHg",
                     "source_start": 80,
                     "confidence": 0.96,
                 },
                 {
                     "date_time": "2026-05-21 08:30:00",
                     "time_precision": "minute",
-                    "time_source": "event_header",
+                    "time_source": "动态血压",
                     "event_type": "progress_note",
+                    "measurement_type": "全天血压平均值",
                     "blood_pressure": {"systolic": "140", "diastolic": "90", "raw": "BP140/90mmHg"},
-                    "source_text": "生命体征：BP140/90mmHg",
-                    "context": "历史记录：2026-05-21 08:30 生命体征：BP140/90mmHg",
+                    "source_text": "动态血压：BP140/90mmHg",
+                    "context": "历史记录：2026-05-21 08:30 24小时动态血压平均值140/90mmHg",
                     "source_start": 140,
                     "confidence": 0.90,
                 },
@@ -60,9 +64,9 @@ class V5FactsTests(unittest.TestCase):
             "diagnoses": [],
         }
         text = (
-            "2026-05-21 08:30 病程记录 生命体征：BP140/90mmHg\n"
-            "2026-05-21 12:00 病程记录 生命体征：BP140/90mmHg\n"
-            "历史记录：2026-05-21 08:30 生命体征：BP140/90mmHg"
+            "2026-05-21 08:30 病程记录 24小时动态血压平均值140/90mmHg\n"
+            "2026-05-21 12:00 病程记录 24小时动态血压平均值140/90mmHg\n"
+            "历史记录：2026-05-21 08:30 24小时动态血压平均值140/90mmHg"
         )
         facts = build_standardized_facts(text, raw, pdf_path="case.pdf")
         duplicate_flags = [item["is_duplicate"] for item in facts["blood_pressures"]]

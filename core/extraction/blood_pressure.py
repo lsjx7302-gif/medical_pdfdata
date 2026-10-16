@@ -7,6 +7,26 @@ from core.extraction.text import clean_value
 from core.extraction.time_binding import _historical_admission_anchor, event_type_from_relative_time, extract_bp_datetime, extract_datetime, extract_relative_time_text, nearest_labeled_datetime, resolve_history_bp_time
 
 
+# 报表层（CSV、clinical_indicator）和事实表（blood_pressure）只保留动态血压报告
+# 里的这四类值。单次实测、血压范围、四肢血压、入院查体血压、最大值/极值以及
+# 医院建议值都不进入这两层，只在 output/json 里保留原始抽取结果。
+KEPT_BP_MEASUREMENT_TYPES = (
+    "动态血压值",
+    "日间血压平均值",
+    "夜间血压平均值",
+    "全天血压平均值",
+)
+
+
+def is_kept_bp_measurement_type(measurement_type):
+    """Return True when a measurement type is inside the reported BP scope."""
+    compact = re.sub(r"\s+", "", str(measurement_type or ""))
+    if not compact:
+        return False
+    parts = [part for part in re.split(r"[、,，/]", compact) if part]
+    return any(part in KEPT_BP_MEASUREMENT_TYPES for part in parts)
+
+
 def parse_bp(text):
     """解析 120/80、130-85、收缩压/舒张压 等常见血压写法。"""
     if not text:
@@ -134,27 +154,46 @@ def bp_time_precision(date_time, context="", section="", time_source=""):
     return "unknown"
 
 
+def _bp_label_context(context, bp):
+    """Return the part of the classification window that precedes the value.
+
+    Dynamic-BP reports always print the period label before its value. A
+    "24小时/白天/夜间" that only appears after the value belongs to something else
+    quoted in the same sentence, e.g. "最高可达140/98mmHg，……查24小时动态血压示
+    白天血压最大值144/94mmHg". Without this, such a narrative value would be
+    typed as a dynamic average.
+    """
+    compact = re.sub(r"\s+", "", str(context or ""))
+    systolic = re.sub(r"\s+", "", str((bp or {}).get("systolic", "")))
+    diastolic = re.sub(r"\s+", "", str((bp or {}).get("diastolic", "")))
+    if not systolic or not diastolic:
+        return compact
+    match = re.search(rf"{re.escape(systolic)}[/／]{re.escape(diastolic)}", compact)
+    return compact[:match.start()] if match else compact
+
+
 def classify_blood_pressure_record(bp, context, stage, date_time, reference_context=None):
     context = context or ""
     compact = re.sub(r"\s+", "", context)
+    labels = _bp_label_context(compact, bp)
     if is_reference_blood_pressure(reference_context if reference_context is not None else context):
         return "医院建议/参考值", "待复核", 0.35
-    if "起床后清醒" in compact:
+    if "起床后清醒" in labels:
         return "起床后清醒血压平均值", "待复核", 0.70
-    if "夜间睡眠" in compact or "夜间血压平均值" in context or "夜间平均血压" in context:
+    if "夜间睡眠" in labels or "夜间平均血压" in labels:
         return "夜间血压平均值", "待复核", 0.70
-    if "白天清醒" in compact or "日间" in compact or "日间血压平均值" in context or "日间平均血压" in context:
+    if "白天清醒" in labels or "日间" in labels or "日间平均血压" in labels:
         return "日间血压平均值", "待复核", 0.70
-    if "24小时" in compact or "全天血压平均值" in context or "全天平均血压" in context or "全日血压平均值" in context or "全日平均血压" in context:
+    if "24小时" in labels or "全天平均血压" in labels or "全日血压平均值" in labels or "全日平均血压" in labels:
         return "全天血压平均值", "待复核", 0.70
-    if "夜间血压平均值" in context or "夜间平均血压" in context:
+    if "夜间血压平均值" in labels:
         return "夜间血压平均值", "待复核", 0.70
-    if "日间血压平均值" in context or "日间平均血压" in context:
+    if "日间血压平均值" in labels:
         return "日间血压平均值", "待复核", 0.70
-    if "全天血压平均值" in context or "全天平均血压" in context or "全日血压平均值" in context or "全日平均血压" in context:
+    if "全天血压平均值" in labels:
         return "全天血压平均值", "待复核", 0.70
-    if "动态血压" in context or "24小时动态" in context:
-        return "动态血压", "待复核", 0.65
+    if "动态血压" in labels or "24小时动态" in labels:
+        return "动态血压值", "待复核", 0.65
     if "波动" in context or "范围" in context or "-" in str(bp.get("systolic", "")):
         return "血压范围", "待复核", 0.70
     if not date_time:
@@ -162,6 +201,34 @@ def classify_blood_pressure_record(bp, context, stage, date_time, reference_cont
     if stage == "来源待确认":
         return "患者实测值", "来源待确认", 0.75
     return "患者实测值", "已确认", 0.95
+
+
+def _bp_classification_context(text, start, end, before=180, after=100):
+    """Return the sentence-level window around a BP value for classification.
+
+    A value in a narrative paragraph must not inherit "夜间/白天/24小时" from
+    the dynamic-BP report quoted in the sentence before it, so the window is cut
+    at the nearest sentence boundary on both sides.
+    """
+    window_start = max(0, start - before)
+    fragment = text[window_start:min(len(text), end + after)]
+    offset = start - window_start
+    last_boundary = max(fragment.rfind(mark, 0, offset) for mark in ("。", "；", ";", "\n"))
+    if last_boundary >= 0:
+        fragment = fragment[last_boundary + 1:]
+        offset -= last_boundary + 1
+    forward_boundaries = [
+        position for position in (
+            fragment.find("。", offset),
+            fragment.find("；", offset),
+            fragment.find(";", offset),
+            fragment.find("\n", offset),
+        )
+        if position >= 0
+    ]
+    if forward_boundaries:
+        fragment = fragment[:min(forward_boundaries) + 1]
+    return clean_value(fragment)
 
 
 def is_dynamic_bp_context(text):
@@ -173,21 +240,55 @@ def is_dynamic_bp_context(text):
     ))
 
 
-def dynamic_bp_measurement_type_near(text, position):
-    fragment = str(text or "")[max(0, position - 160):position]
+# 动态血压报告里每个数值前面的时段标签。取“最靠近数值”的那个标签，而不是
+# 整段里最先命中的关键词，否则上一篇病程里的“夜间/白天”会被带到别的数值上。
+_DYNAMIC_PERIOD_LABELS = (
+    (r"起床后(?:清醒|清晨)?|清晨|晨起", "起床后清醒血压平均值"),
+    (r"夜间(?:睡眠)?(?:时段)?|睡眠时段", "夜间血压平均值"),
+    (r"白天(?:清醒)?(?:时段)?|日间(?:血压)?", "日间血压平均值"),
+    (r"24小时|全天|全日", "全天血压平均值"),
+)
+
+# “白天血压最大值 144/94mmHg”这类极值同样属于动态血压报告，但不是平均值，
+# 单独命名后由报告范围过滤掉。
+_DYNAMIC_MAXIMA_LABEL = r"最大(?:值)?|最高(?:值)?|最低(?:值)?|极值"
+
+_DYNAMIC_MAXIMA_TYPES = {
+    "起床后清醒血压平均值": "起床后血压最大值",
+    "夜间血压平均值": "夜间血压最大值",
+    "日间血压平均值": "白天血压最大值",
+    "全天血压平均值": "全天血压最大值",
+}
+
+_DYNAMIC_LABEL_WINDOW = 40
+
+
+def dynamic_bp_measurement_type_near(text, position, window=_DYNAMIC_LABEL_WINDOW):
+    """Bind a dynamic-BP value to the nearest preceding period label.
+
+    Only the same sentence counts, and only within ``window`` characters of the
+    value; anything further away belongs to another record. Returns "" when no
+    label is close enough, so the caller keeps the general classification
+    instead of inheriting a label from a neighbouring sentence.
+    """
+    fragment = re.sub(r"\s+", "", str(text or "")[max(0, position - 200):position])
     last_boundary = max(fragment.rfind(mark) for mark in ("。", "；", ";", "\n"))
     if last_boundary >= 0:
         fragment = fragment[last_boundary + 1:]
-    compact = re.sub(r"\s+", "", fragment)
-    if "起床后清醒" in compact:
-        return "起床后清醒血压平均值"
-    if "夜间睡眠" in compact or "夜间" in compact:
-        return "夜间血压平均值"
-    if "白天清醒" in compact or "白天" in compact or "日间" in compact:
-        return "日间血压平均值"
-    if "24小时" in compact or "全天" in compact or "全日" in compact:
-        return "全天血压平均值"
-    return ""
+    fragment = fragment[-window:]
+
+    label_end = -1
+    measurement_type = ""
+    for pattern, name in _DYNAMIC_PERIOD_LABELS:
+        for match in re.finditer(pattern, fragment):
+            if match.start() >= label_end:
+                label_end = match.end()
+                measurement_type = name
+    if not measurement_type:
+        return ""
+    if re.search(_DYNAMIC_MAXIMA_LABEL, fragment[label_end:label_end + 12]):
+        return _DYNAMIC_MAXIMA_TYPES.get(measurement_type, measurement_type)
+    return measurement_type
 
 
 def dynamic_bp_record_time_anchor(text, position):
@@ -397,7 +498,8 @@ def extract_blood_pressure_records(text):
         date = date_time[:10] if date_time else ""
         if historical_admission_index and not admission_index:
             admission_index = historical_admission_index
-        classification_context = clean_value(text[max(0, match.start() - 180):min(len(text), match.end() + 100)])
+        classification_context = _bp_classification_context(text, match.start(), match.end())
+        near_measurement_type = dynamic_bp_measurement_type_near(text, match.start()) if dynamic_context else ""
         measurement_type, review_status, confidence = classify_blood_pressure_record(
             bp,
             classification_context,
@@ -405,12 +507,10 @@ def extract_blood_pressure_records(text):
             date_time,
             reference_context=reference_context
         )
-        if dynamic_context:
-            near_measurement_type = dynamic_bp_measurement_type_near(text, match.start())
-            if near_measurement_type:
-                measurement_type = near_measurement_type
-                review_status = "待复核"
-                confidence = min(confidence, 0.70)
+        if near_measurement_type:
+            measurement_type = near_measurement_type
+            review_status = "待复核"
+            confidence = min(confidence, 0.70)
         department = nearest_department(text, match.start())
         section = local_section or stage
         if dynamic_context:
@@ -644,7 +744,8 @@ def extract_blood_pressure_records(text):
             date_time = dynamic_record_time[:10] if dynamic_record_time else ""
             record_time = dynamic_record_time
             time_source = "record_date_inferred_for_dynamic_bp" if dynamic_record_time else "dynamic_bp_time_unknown"
-        for pair, measurement_type in ((average, "全天血压平均值"), (ranges, "血压范围")):
+        average_type = dynamic_bp_measurement_type_near(text, match.start(1)) or "全天血压平均值"
+        for pair, measurement_type in ((average, average_type), (ranges, "血压范围")):
             if pair in existing_pairs:
                 continue
             records.append({
@@ -718,7 +819,7 @@ def extract_blood_pressure_records(text):
             "section": "动态血压",
             "department": nearest_department(text, match.start()),
             "location_confidence": 0.80,
-            "measurement_type": "全天血压平均值",
+            "measurement_type": dynamic_bp_measurement_type_near(text, match.start(1)) or "全天血压平均值",
             "review_status": "OCR修正待复核",
             "confidence": 0.70,
             "source_text": match.group(0),

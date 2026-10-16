@@ -1,13 +1,10 @@
-"""Manually reviewed corrections, BP additions and duplicate-record aliases."""
+"""Manually reviewed BP corrections and duplicate-record aliases."""
 
 import json
 from pathlib import Path
 
 
 _BP_CORRECTIONS_PATH = Path(__file__).resolve().parents[2] / "config" / "blood_pressure_corrections.json"
-
-
-_BP_ADDITIONS_PATH = Path(__file__).resolve().parents[2] / "config" / "blood_pressure_additions.json"
 
 
 _DUPLICATE_RECORDS_PATH = Path(__file__).resolve().parents[2] / "config" / "duplicate_medical_records.json"
@@ -46,16 +43,6 @@ def _load_bp_corrections():
         return json.loads(_BP_CORRECTIONS_PATH.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
-
-
-def _load_bp_additions(file_name):
-    if not _BP_ADDITIONS_PATH.exists():
-        return []
-    try:
-        additions = json.loads(_BP_ADDITIONS_PATH.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return []
-    return additions.get(file_name, additions.get(f"{Path(file_name).stem}.pdf", []))
 
 
 def _apply_bp_correction(row, file_name, corrections):

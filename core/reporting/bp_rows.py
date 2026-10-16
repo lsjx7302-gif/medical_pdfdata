@@ -1,10 +1,15 @@
 """Blood-pressure report rows, including deduplication and source priority."""
 
 import re
-from core.extraction.blood_pressure import is_reference_blood_pressure
+from core.extraction.blood_pressure import (
+    dynamic_bp_measurement_type_near,
+    is_kept_bp_measurement_type,
+    is_reference_blood_pressure,
+)
 from core.extraction.time_binding import extract_datetime
 from pathlib import Path
-from core.reporting.corrections import _apply_bp_correction, _load_bp_additions, _load_bp_corrections, _resolve_duplicate_result
+from core.knowledge.manual_records import load_bp_additions
+from core.reporting.corrections import _apply_bp_correction, _load_bp_corrections, _resolve_duplicate_result
 from core.reporting.labels import _display_identifiers, _record_datetime, _treatment_stage
 
 
@@ -276,16 +281,24 @@ def _prepared_bp_row_has_complete_pair(row):
 
 
 def _infer_bp_measurement_type(item):
+    """Fill in a missing period label for a dynamic-BP value.
+
+    The extractor already labels dynamic values; this only covers raw records
+    that carry a bare "动态血压" marker. The period comes from the nearest
+    preceding label in the same sentence, matching the extraction layer.
+    """
     existing = item.get("measurement_type", "")
-    if existing and existing != "动态血压":
+    if existing and existing not in ("动态血压", "动态血压值"):
         return existing
     value = item.get("blood_pressure", {}) or {}
     pair = rf"{re.escape(str(value.get('systolic', '')))}\s*/\s*{re.escape(str(value.get('diastolic', '')))}"
     context = re.sub(r"\s+", "", str(item.get("context", "")))
-    for label, name in [("日间", "日间血压平均值"), ("白天清醒", "日间血压平均值"), ("起床后清醒", "日间血压平均值"), ("夜间", "夜间血压平均值"), ("夜间睡眠", "夜间血压平均值"), ("全天", "全天血压平均值"), ("24小时", "全天血压平均值")]:
-        if re.search(rf"{label}[^;；。]{{0,80}}?{pair}", context):
-            return name
-    return item.get("measurement_type", "") or "患者实测值"
+    match = re.search(pair, context)
+    if match:
+        inferred = dynamic_bp_measurement_type_near(context, match.start())
+        if inferred:
+            return inferred
+    return existing or "患者实测值"
 
 
 def _bp_record_datetime(item, raw):
@@ -311,10 +324,9 @@ def result_to_bp_rows(result):
     corrections = _load_bp_corrections()
     rows = []
     seen = {}
-    dynamic_groups = {}
     items = [item if isinstance(item, dict) else {} for item in raw.get("blood_pressure_records", []) or []]
     items.extend(_recover_bp_records_from_diagnoses(raw))
-    items.extend(_load_bp_additions(rules_file_name))
+    items.extend(load_bp_additions(rules_file_name))
     confirmed_values = {
         (str(item.get("blood_pressure", {}).get("systolic", "")),
          str(item.get("blood_pressure", {}).get("diastolic", "")))
@@ -338,11 +350,6 @@ def result_to_bp_rows(result):
         if not _has_complete_bp_pair(bp):
             continue
         measurement_type = _infer_bp_measurement_type(item)
-        if item.get("stage") == "动态血压" and item.get("measurement_type") in ("", "动态血压", "患者实测值"):
-            group_key = "动态血压"
-            position = dynamic_groups.get(group_key, 0)
-            dynamic_groups[group_key] = position + 1
-            measurement_type = ["全天血压平均值", "日间血压平均值", "夜间血压平均值", "日间血压平均值"][min(position, 3)]
         if measurement_type == "医院建议/参考值":
             continue
         if item.get("is_reference") is True:
@@ -452,11 +459,6 @@ def result_to_bp_rows(result):
             bp_display = row["\u8840\u538b\u503c"]
             row["\u8840\u538b\u503c"] = f"{site}\uff1a{bp_display}"
             row = _apply_bp_correction(row, rules_file_name, corrections)
-        if row.get("\u6d4b\u91cf\u7c7b\u578b") == "患者实测值" and re.search(
-            r"(?:24小时|全天)?[^;；。]{0,40}(?:平均值|平均)",
-            row.get("\u539f\u6587\u7247\u6bb5", ""),
-        ):
-            row["\u6d4b\u91cf\u7c7b\u578b"] = "全天血压平均值"
         rows.append(row)
     rows = [_apply_bp_correction(row, rules_file_name, corrections) for row in rows if row is not None]
     for row in rows:
@@ -473,6 +475,10 @@ def result_to_bp_rows(result):
             row["测量类型"] = "、".join(
                 part for part in measurement_type.split("、") if part != "患者实测值"
             )
+    # 报表层（CSV、clinical_indicator）与事实表同口径：只输出动态血压报告里的
+    # 全天/日间/夜间平均值，以及未分时段细分的动态血压值；单次实测、血压范围、
+    # 四肢血压、入院查体血压和最大值仍保留在 output/json 的原始抽取结果里。
+    rows = [row for row in rows if is_kept_bp_measurement_type(row.get("测量类型", ""))]
     bp_type_order = {
         "全天血压平均值": 0,
         "日间血压平均值": 1,

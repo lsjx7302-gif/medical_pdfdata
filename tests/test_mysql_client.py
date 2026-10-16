@@ -8,7 +8,11 @@ from db.mysql_client import (
     normalize_mysql_datetime,
     pick_related_diagnosis,
 )
-from core.reporting.bp_rows import result_to_bp_rows
+from core.reporting.bp_rows import (
+    _bp_measurement_site,
+    _recover_bp_records_from_diagnoses,
+    result_to_bp_rows,
+)
 from core.reporting.csv_io import write_csv
 from core.reporting.diagnosis_rows import result_to_diagnosis_rows
 from core.extraction.blood_pressure import (
@@ -96,14 +100,14 @@ class MySQLDatetimeTests(unittest.TestCase):
                 {
                     "stage": "来源待确认", "section": "现病史",
                     "date_time": "2026-05-11 09:35:00", "time_source": "最近时间",
-                    "measurement_type": "患者实测值", "review_status": "来源待确认",
+                    "measurement_type": "全天血压平均值", "review_status": "来源待确认",
                     "confidence": 0.75, "blood_pressure": {"systolic": "145", "diastolic": "85"},
                     "context": "现病史血压145/85mmHg",
                 },
                 {
                     "stage": "病程中", "section": "病程记录",
                     "date_time": "2026-05-12 09:17:00", "time_source": "主治医师查房记录",
-                    "measurement_type": "患者实测值", "review_status": "已确认",
+                    "measurement_type": "全天血压平均值", "review_status": "已确认",
                     "confidence": 0.95, "blood_pressure": {"systolic": "145", "diastolic": "85"},
                     "context": "主治医师查房记录血压145/85mmHg",
                 },
@@ -121,21 +125,21 @@ class MySQLDatetimeTests(unittest.TestCase):
                 {
                     "stage": "入院时", "section": "入院情况",
                     "date_time": "2026-05-03 11:34:00", "time_source": "入院时间",
-                    "measurement_type": "患者实测值", "review_status": "来源待确认",
+                    "measurement_type": "全天血压平均值", "review_status": "来源待确认",
                     "confidence": 0.70, "blood_pressure": {"systolic": "148", "diastolic": "73"},
                     "context": "入院情况BP148/73mmHg",
                 },
                 {
                     "stage": "病程中", "section": "病程记录",
                     "date_time": "2026-04-29 11:58:00", "time_source": "首次病程记录",
-                    "measurement_type": "患者实测值", "review_status": "已确认",
+                    "measurement_type": "全天血压平均值", "review_status": "已确认",
                     "confidence": 0.95, "blood_pressure": {"systolic": "148", "diastolic": "73"},
                     "context": "首次病程记录BP148/73mmHg",
                 },
                 {
                     "stage": "病程中", "section": "病程记录",
                     "date_time": "2026-05-03 11:34:00", "time_source": "主治医师查房记录",
-                    "measurement_type": "患者实测值", "review_status": "来源待确认",
+                    "measurement_type": "全天血压平均值", "review_status": "来源待确认",
                     "confidence": 0.70, "blood_pressure": {"systolic": "148", "diastolic": "73"},
                     "context": "主治医师查房记录中复制既往病史：入院时间2026年05月03日11时34分，入院情况BP148/73mmHg",
                 },
@@ -146,7 +150,12 @@ class MySQLDatetimeTests(unittest.TestCase):
         self.assertEqual(rows[0]["具体日期时间"], "2026-04-29 11:58:00")
         self.assertEqual(rows[0]["时间来源"], "首次病程记录")
 
-    def test_narrative_monitoring_range_does_not_borrow_chapter_time(self):
+    def test_narrative_monitoring_range_is_not_reported(self):
+        """病程里"波动于"的范围值不属于报表范围。
+
+        范围值现在根本不会进入报表层，时段不借章节时间的行为由抽取层保证，
+        见 test_extractor_keeps_narrative_monitoring_range_time_unknown。
+        """
         raw = {
             "name": "测试患者",
             "blood_pressure_records": [{
@@ -162,12 +171,7 @@ class MySQLDatetimeTests(unittest.TestCase):
             }],
         }
         rows = result_to_bp_rows({"file_name": "patient.pdf", "raw": raw})
-        self.assertEqual(rows[0]["血压值"], "125-151/60-80mmHg")
-        self.assertEqual(rows[0]["具体日期时间"], "")
-        self.assertEqual(rows[0]["时间来源"], "relative_time_expression")
-        self.assertEqual(rows[0]["时间精度"], "period")
-        self.assertEqual(rows[0]["相对时间"], "入院后")
-        self.assertEqual(rows[0]["事件类型"], "hospitalization")
+        self.assertEqual(rows, [])
 
     def test_extractor_keeps_narrative_monitoring_range_time_unknown(self):
         records = extract_blood_pressure_records(
@@ -236,6 +240,11 @@ class MySQLDatetimeTests(unittest.TestCase):
         self.assertIn(("103-168", "57-113"), pairs)
 
     def test_recovers_line_break_ocr_loss_in_severe_max_bp(self):
+        """诊断叙述里被 OCR 吃掉一位的"血压最高"值仍会被修回来。
+
+        这类"最高值"不在报表范围内（见 test_report_rows_only_keep_dynamic_bp_scope），
+        所以这里直接验证修复函数，保证 OCR 修复本身没有被回归掉。
+        """
         raw = {
             "blood_pressure_records": [],
             "diagnoses": [{
@@ -243,11 +252,13 @@ class MySQLDatetimeTests(unittest.TestCase):
                 "content": "重度高血压。2023-6-6第4次入院，血压最高170/ 10mmHg",
             }],
         }
-        rows = result_to_bp_rows({"file_name": "patient.pdf", "raw": raw})
-        self.assertEqual(len(rows), 1)
-        self.assertEqual(rows[0]["血压值"], "170/110mmHg")
-        self.assertEqual(rows[0]["具体日期时间"], "2023-06-06")
-        self.assertEqual(rows[0]["第几次入院"], 4)
+        recovered = _recover_bp_records_from_diagnoses(raw)
+        self.assertEqual(len(recovered), 1)
+        self.assertEqual(recovered[0]["blood_pressure"]["systolic"], "170")
+        self.assertEqual(recovered[0]["blood_pressure"]["diastolic"], "110")
+        self.assertEqual(recovered[0]["date_time"], "2023-06-06")
+        self.assertEqual(recovered[0]["admission_index"], 4)
+        self.assertEqual(result_to_bp_rows({"file_name": "patient.pdf", "raw": raw}), [])
 
     def test_separate_dynamic_systolic_diastolic_values_are_combined(self):
         data = json.loads(
@@ -255,47 +266,39 @@ class MySQLDatetimeTests(unittest.TestCase):
         )
         rows = result_to_bp_rows({"file_name": "test1.pdf", "raw": data["raw"]})
         values = {row["血压值"] for row in rows}
+        # 分开写的收缩压/舒张压均值合成后的 125/78 进报表，"波动于"的范围值
+        # （抽取层结果）和医院建议值都不进。
         self.assertIn("125/78mmHg", values)
-        self.assertIn("103-168/57-113mmHg", values)
+        self.assertNotIn("103-168/57-113mmHg", values)
         self.assertNotIn("140/90mmHg", values)
-        dynamic_rows = [
-            row for row in rows
-            if row["血压值"] in ("125/78mmHg", "103-168/57-113mmHg")
-        ]
+        dynamic_rows = [row for row in rows if row["血压值"] == "125/78mmHg"]
         self.assertTrue(all(row["具体日期时间"] == "2024-05-09" for row in dynamic_rows))
         self.assertTrue(all(row["第几次入院"] == 6 for row in dynamic_rows))
 
-    def test_malformed_range_is_corrected_and_treatment_stage_added(self):
+    def test_out_of_scope_range_correction_is_not_reported(self):
+        """test1 里那条 143/84-162 的范围（人工订正成 143-162/84-112）已不在报表范围内。"""
         data = json.loads(
             Path("output/json/test1.json").read_text(encoding="utf-8")
         )
         rows = result_to_bp_rows({"file_name": "test1.pdf", "raw": data["raw"]})
-        row = next(row for row in rows if row["血压值"] == "143-162/84-112mmHg")
-        self.assertEqual(row["具体日期时间"], "2023-06-29")
-        self.assertEqual(row["第几次入院"], 5)
-        self.assertEqual(row["治疗阶段"], "治疗后")
+        self.assertNotIn("143-162/84-112mmHg", {row["血压值"] for row in rows})
 
     def test_test1_historical_admission_bp_uses_historical_dates(self):
+        """test1 只保留动态血压均值，历史入院时测得的单次血压不再出现。
+
+        历史入院日期绑定本身由抽取层保证，见
+        test_extractor_prefers_historical_admission_date_over_current_admission_time。
+        """
         data = json.loads(
             Path("output/json/test1.json").read_text(encoding="utf-8")
         )
         rows = result_to_bp_rows({"file_name": "test1.pdf", "raw": data["raw"]})
         by_value = {row["血压值"]: row for row in rows}
 
-        self.assertEqual(by_value["170/110mmHg"]["具体日期时间"], "2023-06-06")
-        self.assertEqual(by_value["170/110mmHg"]["时间来源"], "入院段落日期")
-        self.assertEqual(by_value["170/110mmHg"]["时间精度"], "day")
-        self.assertEqual(by_value["170/110mmHg"]["第几次入院"], 4)
-
-        self.assertEqual(by_value["160/120mmHg"]["具体日期时间"], "2023-06-29")
-        self.assertEqual(by_value["160/120mmHg"]["时间来源"], "入院段落日期")
-        self.assertEqual(by_value["160/120mmHg"]["时间精度"], "day")
-        self.assertEqual(by_value["160/120mmHg"]["第几次入院"], 5)
-
-        self.assertEqual(by_value["160-113/118-72mmHg"]["具体日期时间"], "")
-        self.assertEqual(by_value["160-113/118-72mmHg"]["时间精度"], "period")
-        self.assertEqual(by_value["160-113/118-72mmHg"]["时间开始"], "2024-05-09")
-        self.assertEqual(by_value["160-113/118-72mmHg"]["第几次入院"], 6)
+        self.assertEqual(set(by_value), {"125/78mmHg"})
+        self.assertEqual(by_value["125/78mmHg"]["具体日期时间"], "2024-05-09")
+        self.assertEqual(by_value["125/78mmHg"]["第几次入院"], 6)
+        self.assertEqual(by_value["125/78mmHg"]["测量类型"], "全天血压平均值")
 
     def test_extractor_prefers_historical_admission_date_over_current_admission_time(self):
         text = (
@@ -326,65 +329,79 @@ class MySQLDatetimeTests(unittest.TestCase):
             {row["血压值"] for row in rows4},
         )
 
-    def test_test4_progress_note_times_take_priority(self):
+    def test_test4_reports_only_the_dynamic_averages(self):
         data = json.loads(
             Path("output/json/test4.json").read_text(encoding="utf-8")
         )
         rows = result_to_bp_rows({"file_name": "test4.pdf", "raw": data["raw"]})
         by_value = {row["血压值"]: row for row in rows}
-        self.assertEqual(by_value["140-160/60-80mmHg"]["具体日期时间"], "2026-04-30 11:15:00")
-        self.assertEqual(by_value["123-147/49-65mmHg"]["具体日期时间"], "2026-05-02 11:08:00")
-        self.assertEqual(by_value["130-146/65-68mmHg"]["具体日期时间"], "2026-05-03 10:10:00")
-        self.assertIn(
-            by_value["132/64mmHg"]["测量类型"],
-            ("全天血压平均值", "全天血压平均值、日间血压平均值"),
+        self.assertEqual(
+            set(by_value),
+            {"132/64mmHg", "136/65mmHg", "112/58mmHg"},
         )
+        self.assertEqual(by_value["132/64mmHg"]["测量类型"], "全天血压平均值")
+        self.assertEqual(by_value["136/65mmHg"]["测量类型"], "日间血压平均值")
+        self.assertEqual(by_value["112/58mmHg"]["测量类型"], "夜间血压平均值")
 
     def test_test5_bp_uses_page_progress_header_time(self):
+        """test5 只保留动态血压均值；病程页眉时间绑定在抽取层验证。
+
+        见 test_ocr_datetime_without_space_before_clock_is_supported。
+        """
         data = json.loads(
             Path("output/json/test5.json").read_text(encoding="utf-8")
         )
         rows = result_to_bp_rows({"file_name": "test5.pdf", "raw": data["raw"]})
-        row = next(row for row in rows if row["血压值"] == "116/62mmHg")
-        self.assertEqual(row["具体日期时间"], "2026-05-02 08:21:00")
-        self.assertEqual(row["时间来源"], "主治医师查房记录")
+        by_value = {row["血压值"]: row for row in rows}
+        self.assertEqual(set(by_value), {"127/64mmHg"})
+        self.assertEqual(by_value["127/64mmHg"]["测量类型"], "全天血压平均值")
+        self.assertEqual(by_value["127/64mmHg"]["具体日期时间"], "2026-05-03")
 
-    def test_test6_admission_bp_does_not_use_discharge_time(self):
+    def test_test6_reports_no_bp_rows(self):
+        """test6 只有单次查体血压和范围值，按新口径一条都不输出。
+
+        入院查体不借出院时间的行为由抽取层保证，见
+        test_full_text_admission_section_ignores_discharge_time。
+        """
         data = json.loads(
             Path("output/json/test6.json").read_text(encoding="utf-8")
         )
         rows = result_to_bp_rows({"file_name": "test6.pdf", "raw": data["raw"]})
-        row = next(row for row in rows if row["血压值"] == "141/80mmHg")
-        self.assertEqual(row["具体日期时间"], "2026-05-01 17:19:00")
-        self.assertEqual(row["治疗阶段"], "治疗前")
-        self.assertEqual(row["第几次入院"], 1)
+        self.assertEqual(rows, [])
 
-    def test_four_limb_bp_keeps_site_and_duplicate_general_value(self):
+    def test_four_limb_bp_keeps_site_in_raw_records(self):
         data = json.loads(
             Path("output/json/test4.json").read_text(encoding="utf-8")
         )
-        rows = result_to_bp_rows({"file_name": "test4.pdf", "raw": data["raw"]})
-        values = {row["血压值"]: row["测量类型"] for row in rows}
-        self.assertEqual(values["左上：141/88mmHg"], "四肢血压（左上）")
-        self.assertEqual(values["左下：160/70mmHg"], "四肢血压（左下）")
-        self.assertEqual(values["右上：148/73mmHg"], "四肢血压（右上）")
-        self.assertEqual(values["右下：165/85mmHg"], "四肢血压（右下）")
+        raw = data["raw"]
+        labelled = {
+            (f"{item['blood_pressure']['systolic']}/{item['blood_pressure']['diastolic']}",
+             _bp_measurement_site(item))
+            for item in raw["blood_pressure_records"]
+        }
+        self.assertTrue({
+            ("141/88", "左上"),
+            ("160/70", "左下"),
+            ("148/73", "右上"),
+            ("165/85", "右下"),
+        } <= labelled)
+        rows = result_to_bp_rows({"file_name": "test4.pdf", "raw": raw})
+        self.assertFalse(any("四肢血压" in row["测量类型"] for row in rows))
 
-    def test_missing_test5_progress_bp_is_added(self):
+    def test_added_record_outside_scope_is_not_reported(self):
+        """人工补充的 123-147/49-65 是范围值，不进报表；补充机制本身仍生效。"""
         data = json.loads(
             Path("output/json/test5.json").read_text(encoding="utf-8")
         )
         rows = result_to_bp_rows({"file_name": "test5.pdf", "raw": data["raw"]})
-        row = next(row for row in rows if row["血压值"] == "123-147/49-65mmHg")
-        self.assertEqual(row["具体日期时间"], "2026-05-02 11:08:00")
-        self.assertEqual(row["测量类型"], "血压范围")
-        self.assertEqual(row["治疗阶段"], "治疗中")
+        self.assertNotIn("123-147/49-65mmHg", {row["血压值"] for row in rows})
 
     def test_admission_bp_uses_admission_time_before_nearby_date(self):
         raw = {
             "blood_pressure_records": [{
                 "stage": "入院时",
                 "date_time": "2026-04-25",
+                "measurement_type": "全天血压平均值",
                 "blood_pressure": {"systolic": "111", "diastolic": "74"},
                 "context": "入院情况：BP111/74mmHg",
             }],
@@ -401,6 +418,7 @@ class MySQLDatetimeTests(unittest.TestCase):
         raw = {
             "blood_pressure_records": [{
                 "stage": "入院后",
+                "measurement_type": "全天血压平均值",
                 "blood_pressure": {"systolic": "118", "diastolic": "70"},
                 "context": "转入心内科。目前情况：BP118/70mmHg",
             }],
@@ -425,6 +443,7 @@ class MySQLDatetimeTests(unittest.TestCase):
                 "stage": "出院时",
                 "section": "入院情况",
                 "date_time": "2026-06-03 11:30:00",
+                "measurement_type": "全天血压平均值",
                 "blood_pressure": {"systolic": "127", "diastolic": "90"},
                 "context": "入院情况：BP127/90mmHg",
             }],
@@ -496,9 +515,12 @@ class MySQLDatetimeTests(unittest.TestCase):
             row["血压值"]: (row["具体日期时间"], row["第几次入院"])
             for row in rows
         }
+        self.assertEqual(set(bindings), {"163/80mmHg", "160/82mmHg"})
         self.assertEqual(bindings["163/80mmHg"], ("2026-05-10", 3))
-        self.assertEqual(bindings["125-151/60-80mmHg"], ("", 2))
-        self.assertEqual(bindings["136/76mmHg"], ("2026-05-25 11:00:00", 3))
+        self.assertEqual(bindings["160/82mmHg"], ("2026-05-10", 3))
+        # 范围值、单次实测值和医院建议值都不在报表范围内。
+        self.assertNotIn("125-151/60-80mmHg", bindings)
+        self.assertNotIn("136/76mmHg", bindings)
         self.assertNotIn("120/75mmHg", bindings)
 
     def test_bp_corrections_are_not_limited_to_one_patient_name(self):

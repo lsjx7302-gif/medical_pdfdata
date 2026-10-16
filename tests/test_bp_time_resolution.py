@@ -34,22 +34,23 @@ class BloodPressureTimeResolutionTests(unittest.TestCase):
         self.assertNotEqual(target["date_time"], "2026-05-21 10:30:00")
 
     def test_same_bp_at_different_times_is_not_collapsed(self):
+        # 用报表范围内的类型验证去重键：同样的数值、不同的时间不能合并。
         raw = {
             "blood_pressure_records": [
                 {
                     "date_time": "2026-05-21 08:00:00",
-                    "time_source": "病程记录",
-                    "section": "病程记录",
-                    "measurement_type": "患者实测值",
+                    "time_source": "动态血压",
+                    "section": "动态血压",
+                    "measurement_type": "全天血压平均值",
                     "review_status": "已确认",
                     "blood_pressure": {"systolic": "140", "diastolic": "90"},
                     "source_text": "08:00 BP140/90mmHg",
                 },
                 {
                     "date_time": "2026-05-21 12:00:00",
-                    "time_source": "病程记录",
-                    "section": "病程记录",
-                    "measurement_type": "患者实测值",
+                    "time_source": "动态血压",
+                    "section": "动态血压",
+                    "measurement_type": "全天血压平均值",
                     "review_status": "已确认",
                     "blood_pressure": {"systolic": "140", "diastolic": "90"},
                     "source_text": "12:00 BP140/90mmHg",
@@ -180,9 +181,10 @@ class BloodPressureTimeResolutionTests(unittest.TestCase):
                 "date_time": "",
                 "time_source": "未识别",
                 "time_precision": "unknown",
+                "measurement_type": "全天血压平均值",
                 "blood_pressure": {"systolic": "118", "diastolic": "70"},
-                "context": "2026-05-13 09:20 会诊意见：目前情况BP118/70mmHg",
-                "source_text": "BP118/70mmHg",
+                "context": "2026-05-13 09:20 会诊意见：24小时动态血压均值118/70mmHg",
+                "source_text": "24小时动态血压均值118/70mmHg",
             }],
             "diagnoses": [{
                 "date_time": "2026-05-13 09:20:00",
