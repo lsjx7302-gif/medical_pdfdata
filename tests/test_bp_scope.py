@@ -145,6 +145,35 @@ class ReportedBpScopeTests(unittest.TestCase):
         self.assertEqual(pairs, {("115", "64"): "动态血压值"})
         self.assertEqual(fact_pairs(text), pairs)
 
+    def test_same_value_keeps_its_two_period_labels(self):
+        """同一天的全天和日间可能同值（test.pdf 的 163/80 就是这么写的）。
+
+        事实表按抽取结果一行一条，两条都留；报表层把同值同时段的两条合成一行、
+        测量类型用「、」连接。两层数值集合一致，行数可以不同。
+        """
+        text = (
+            "2026-05-01 08:00 24小时动态血压监测：全天血压平均值163/80mmHg，"
+            "日间血压平均值163/80mmHg，夜间血压平均值160/82mmHg。"
+        )
+        raw = extract_by_rules(text)
+        facts = build_standardized_facts(text, raw, pdf_path="case.pdf")["blood_pressures"]
+
+        self.assertEqual(
+            sorted((f["systolic"], f["diastolic"], f["measurement_type"]) for f in facts),
+            [
+                ("160", "82", "夜间血压平均值"),
+                ("163", "80", "全天血压平均值"),
+                ("163", "80", "日间血压平均值"),
+            ],
+        )
+        self.assertEqual(
+            reported_pairs(text),
+            {
+                ("160", "82"): "夜间血压平均值",
+                ("163", "80"): "全天血压平均值、日间血压平均值",
+            },
+        )
+
     def test_report_rows_and_facts_share_the_same_scope(self):
         rows = reported_pairs(DYNAMIC_REPORT_TEXT)
         facts = fact_pairs(DYNAMIC_REPORT_TEXT)
@@ -191,9 +220,10 @@ class SampleCorpusScopeTests(unittest.TestCase):
             rows = result_to_bp_rows(result)
             facts = data["raw"].get("blood_pressures") or []
             with self.subTest(file=path.name):
+                # 报表层会把同值同时段的记录合成一行，所以比数值集合而不是行数。
                 self.assertEqual(
-                    sorted((row["收缩压"], row["舒张压"]) for row in rows),
-                    sorted((fact["systolic"], fact["diastolic"]) for fact in facts),
+                    {(row["收缩压"], row["舒张压"]) for row in rows},
+                    {(fact["systolic"], fact["diastolic"]) for fact in facts},
                 )
                 for fact in facts:
                     self.assertTrue(is_kept_bp_measurement_type(fact["measurement_type"]))

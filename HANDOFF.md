@@ -61,7 +61,8 @@
 当前校验结果（2026-10-16 复核，血压口径收窄之后）：
 
 - 总览表：10 条
-- 血压记录表：19 条（只含动态血压报告的全天/日间/夜间平均值，见 3.8）
+- 血压记录表：19 条（只含动态血压报告的全天/日间/夜间平均值，见 3.8；同口径的事实表 20 行，
+  差的 1 行是 test.pdf 同值不同时段的两条记录）
 - 诊断表：47 条
 - JSON 标准行数和 CSV 行数一致
 - 数据库写入成功
@@ -236,8 +237,13 @@
   “最高可达140/98mmHg，……查24小时动态血压示白天血压最大值144/94mmHg”这种引用别处
   动态血压的写法，前面的数值不会被算成动态血压平均值。最大值另起
   `白天血压最大值` / `夜间血压最大值` 等类型，同样被口径过滤掉。
-- 样例病历 10 份：报表行和事实行都是 19 条，两边数值集合逐文件一致
+- 同一天的 全天 和 日间 可能同值（test.pdf 的 `163/80`）：抽取层判重键和事实层判重键
+  都带上了测量类型，两条都留；报表层把同值同时段的两条合成一行，测量类型写成
+  「全天血压平均值、日间血压平均值」。**所以两层比的是数值集合，行数可以差**：
+  样例病历 10 份重跑后事实表 20 行、报表 19 行，数值集合逐文件一致
   （`tests/test_bp_scope.py::SampleCorpusScopeTests` 守着这条）。
+- 报表层判重（复述副本）不受影响：它比的是原文相似度和来源优先级，同值的不同时段
+  会被合成一行而不是丢弃。
 - 「同一口径」只指**数值集合**：人工修正表（`config/blood_pressure_corrections.json`）只在
   报表层生效，事实层仍用抽取出来的时间，所以同一行的时间两层可能不同
   （test9.pdf 报表 `2026-05-04` / 事实表 `2026-05-11`，test.pdf 报表 `2026-05-10` / 事实表 `2026-05-25`）。
@@ -247,7 +253,7 @@
 
 目前没有明显运行级 blocker，最近一次状态是：
 
-- 全部测试 99 个：`test_mysql_client` 45 / `test_terminology` 17 / `test_bp_scope` 12 / `test_privacy` 10 / `test_bp_time_resolution` 10 / `test_v5_facts` 5。
+- 全部测试 100 个：`test_mysql_client` 45 / `test_terminology` 17 / `test_bp_scope` 13 / `test_privacy` 10 / `test_bp_time_resolution` 10 / `test_v5_facts` 5。
 - 语法检查的模块已随目录拆分更新，见第 5 节的命令。
 - `tools\verify_db_save.py`：数据库写入成功。
 - 当前 CSV 已重新生成。
@@ -451,7 +457,7 @@ core/reporting/     结构化字段 → 报表
 原 `core/report.py`（1047 行）同样拆成 `reporting/` 下的 report（总装）/ bp_rows / diagnosis_rows / corrections / labels / csv_io 六个模块。改血压报表逻辑看 `bp_rows.py`，改诊断报表看 `diagnosis_rows.py`，人工修正表相关看 `corrections.py`。
 
 两处拆分都是**纯搬运，没有改过任何一行逻辑**，拆分当时 84 个测试和端到端结果与拆分前逐项一致
-（此后只有血压口径收窄（见 3.8）改过行为，当前 99 个用例）。
+（此后只有血压口径收窄（见 3.8）改过行为，当前 100 个用例）。
 
 核心代码：
 
@@ -494,7 +500,7 @@ python tools\generate_detailed_manual.py    # 详细说明书 docx
 python tools\build_project_qa_docx.py       # 项目问答 docx
 ```
 
-测试（99 个用例）：
+测试（100 个用例）：
 
 - `tests/test_privacy.py`
 - `tests/test_mysql_client.py`
@@ -510,7 +516,7 @@ python tools\build_project_qa_docx.py       # 项目问答 docx
 当前 CSV 行数：
 
 - 总览：10
-- 血压：19（2026-10 口径收窄后；收窄前为 104，见 3.8）
+- 血压：19（2026-10 口径收窄后；收窄前为 104，见 3.8。事实表 20 行，多出的 1 行来自 test.pdf 的 163/80）
 - 诊断：47
 
 `test9.pdf` 诊断实际输出（4 行）：

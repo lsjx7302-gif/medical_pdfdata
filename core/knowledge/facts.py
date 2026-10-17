@@ -260,6 +260,9 @@ def build_blood_pressure_facts(raw, events, source_document_id="", file_name="")
                 str(bp.get("diastolic", "")),
                 measurement_time,
                 event_type,
+                # 动态血压报告里同一天的 全天 和 日间 可能同值（test.pdf 的
+                # 163/80），它们是两个不同时段的测量，不是复述副本。
+                str(record.get("measurement_type", "")),
             ),
             "id": bp_id,
         }

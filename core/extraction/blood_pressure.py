@@ -309,17 +309,27 @@ def dynamic_bp_record_time_anchor(text, position):
 
 
 def _dynamic_bp_record_key(record):
+    """Dedupe key for one BP record.
+
+    Dynamic reports print every period of the same day in one sentence, and the
+    periods can share a value: "24小时动态血压监测：全天血压平均值163/80mmHg，
+    日间血压平均值163/80mmHg，夜间血压平均值160/82mmHg". Keying dynamic records by
+    value alone dropped the 日间 record as a copy of the 全天 one, so the period
+    label has to be part of the key; repeats of the same value with the same
+    label (the usual cross-page copy) still collapse.
+    """
     bp = record.get("blood_pressure") or {}
     systolic = str(bp.get("systolic", ""))
     diastolic = str(bp.get("diastolic", ""))
+    measurement_type = record.get("measurement_type", "")
     is_dynamic = (
         record.get("section") == "动态血压"
         or record.get("stage") == "动态血压"
-        or "动态" in str(record.get("measurement_type", ""))
-        or "平均值" in str(record.get("measurement_type", ""))
+        or "动态" in str(measurement_type)
+        or "平均值" in str(measurement_type)
     )
     if is_dynamic:
-        return ("dynamic", systolic, diastolic)
+        return ("dynamic", systolic, diastolic, measurement_type)
     return (
         "regular",
         systolic,
