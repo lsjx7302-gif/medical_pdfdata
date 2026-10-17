@@ -43,11 +43,24 @@ best["confidence"] >= 0.90 and margin >= 0.08
     and not fuzzy_only                       # 第五级模糊匹配不能独立触发
     and best["external_codes_verified"]      # 必须有外部编码
     and best["external_mapping_exact"]       # 且必须是 equivalent
+    and (inferred_type != "disease"
+         or best["icd11_match_verified"])    # 诊断类还必须有 ICD-11 相符
 ```
 
-> ⚠️ **后两个条件与「本地概念编号才是概念唯一身份」的设计相冲突**：
-> 种子集里 46 个概念只有 7 个登记了外部编码，导致本地完全匹配也进不了自动通过。
-> 这是已登记的待办 **P1-1**，详见 [`待办事项.md`](待办事项.md)，此处记录的是**现状**而非目标。
+`icd11_match_verified` 的判定只针对诊断类：
+
+- 先按原词查 ICD-11；原词得分不足时，再用命中的本地概念标准名查一次，取更高分；
+- 选中编码的 `score >= 0.90`，或候选标题 / 命中词与查询词、本地标准名完全一致；
+- ICD-11 服务不可用、返回空、或得分不足时该字段为 `false`。
+
+因此诊断类必须**同时**满足本地置信度、原有外部编码条件和 ICD-11 相符。
+检验、症状等非诊断类型不做 ICD-11 查询，仍沿用原有外部编码条件。
+`ICD_API_ENABLED=false` 或本地 ICD 服务不可用时，诊断类不会自动通过，
+而是进入人工审核（fail-closed）。
+
+> ⚠️ **原有外部编码条件仍然保留**：种子集里 46 个概念只有 7 个登记了外部编码，
+> 现在又叠加 ICD-11 硬条件，诊断类自动通过会非常少。这是 2026-10-17 的业务要求，
+> 不是遗漏；相关背景和后续选择见 [`待办事项.md`](待办事项.md) P1-1。
 
 ## 六级匹配
 
@@ -68,6 +81,8 @@ ICD-11 接入不替代本地概念库。系统先完成本地概念映射，再�
 补充 `icd11_selected` 和 `icd11_candidates`。如果本地概念库未命中，但 ICD-API
 给出较高分候选，则结果进入 `needs_review`，由人工复核后再决定是否沉淀为本地概念。
 这样既能自动带出 ICD-11 编码，也避免把外部候选直接当作已审核的本地标准概念。
+诊断类即使本地匹配很高，也必须通过 `icd11_match_verified` 才会自动通过；
+低分或无法查询的 ICD-11 结果只作为审核证据，不会放行。
 
 复合检验术语会保留并拆分 `specimen`、`fasting_state`、`measurement_method`
 和 `trend` 等属性。例如“空腹血清葡萄糖定量上升”的基础概念是“葡萄糖”，
@@ -81,7 +96,8 @@ ICD-11 接入不替代本地概念库。系统先完成本地概念映射，再�
 - `terminology_description`：标准名、同义词、简称、口语别名等独立描述实体；
 - `terminology_rule`：版本化映射规则；
 - `terminology_mapping`：每次真实映射及完整评分证据；
-- `terminology_review`：人工审核任务、人员、结论与时间。
+- `terminology_review`：人工审核任务、人员、结论与时间；
+- `terminology_learned`：人工审核结论的全局沉淀，按术语复用；
 - `diagnosis_code_mapping`：诊断术语到 ICD-11 MMS 的结构化编码结果，支持按
   `icd11_code`、患者和审核状态查询。
 
@@ -139,6 +155,44 @@ client.review_terminology_mapping(
 ```
 
 审核状态只允许 `approved`、`rejected` 或 `corrected`。原始候选和评分证据不会删除。
+
+## 人工审核成果复用
+
+审核不只是改一条记录：`review_terminology_mapping()` 会在同一事务里把结论写入
+`terminology_learned`，唯一键为 `(term_type, match_key, terminology_version)`。
+`TerminologyService(learned_terms=...)` 在建索引时只接收当前术语库版本的结论，
+`map_term()` 在正常匹配之前先查这张索引：
+
+| 审核结论 | 后续匹配行为 |
+|---|---|
+| `approved` | 直接使用审核后的概念，`confidence=1.0`，不再入审核队列 |
+| `corrected` | 直接使用人工改选的概念，`confidence=1.0`，不再入审核队列 |
+| `rejected` | 返回 `human_rejected`、无概念，不再入审核队列 |
+
+复用条件很严格：**术语类型相同、归一化字面相同、术语库版本相同、概念仍存在且类型一致**。
+任何一条不满足就回到正常的六级匹配，不会把旧结论套到新语境上。命中复用时，
+结果里会多一个 `learned_from`（审核人、备注、来源 `review_id`），
+`match_evidence` 也会保存它，便于追溯。
+
+`main.py` 在写数据库的模式下每次运行前读取一次 `terminology_learned`；
+`--no-db` 模式不读数据库，因此不会复用。读取失败只会打印警告，不影响抽取。
+
+**存量 pending**：这张表建立之前已经排队的审核任务不会自动消失（那是历史批次），
+需要审核员处理一次；之后的新患者、新术语不会再为同一个术语重复排队。
+
+命令行入口：
+
+```powershell
+python tools/review_terminology.py list
+python tools/review_terminology.py approve 12 --reviewer doctor_001
+python tools/review_terminology.py correct 12 --reviewer doctor_001 --concept-id LC-DIS-000001
+python tools/review_terminology.py reject 12 --reviewer doctor_001 --comment "不是诊断"
+python tools/review_terminology.py learned
+python tools/review_terminology.py concepts 高血压
+```
+
+`correct` 必须给出 `--concept-id`；`approve` 省略时沿用映射已有概念；
+`reject` 不接受概念。
 
 ## 术语预处理
 

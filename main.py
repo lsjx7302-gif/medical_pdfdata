@@ -12,6 +12,7 @@ from core.reporting.diagnosis_rows import result_to_diagnosis_rows
 from core.reporting.report import result_to_summary_row, save_readable_reports
 from core.extraction.identity import deidentify_medical_text, make_patient_internal_id, make_visit_internal_id
 from core.knowledge.facts import attach_fact_identifiers
+from core.settings import archive_retention_days
 from db.mysql_client import MySQLClient
 
 
@@ -132,10 +133,20 @@ def save_to_mysql(result, pdf_path):
         "report_rows": result.get("report_rows", {}),
     }
 
+    retention_days = archive_retention_days()
+    if retention_days is None:
+        print(
+            "[WARN] MEDICAL_ARCHIVE_RETENTION_DAYS 不是整数，"
+            "本次永久保留全文存档（请检查 .env）"
+        )
+
     client = None
     try:
         client = MySQLClient()
-        client.insert_record(visit_id, raw_text, structured_json)
+        archived = client.insert_record(
+            visit_id, raw_text, structured_json, retention_days=retention_days
+        )
+        result["archive_status"] = "saved" if archived else "skipped"
         client.insert_structured_tables(patient_id, raw_text, structured_json)
         result["db_status"] = "success"
     except Exception as e:
@@ -148,8 +159,23 @@ def save_to_mysql(result, pdf_path):
     return result
 
 
+def load_learned_terminology():
+    """Load persisted review outcomes once per run; failures must not block extraction."""
+    client = None
+    try:
+        client = MySQLClient()
+        return client.list_learned_terminology()
+    except Exception as exc:
+        print(f"[WARN] 无法读取已沉淀的术语审核结果，本次不套用：{exc}")
+        return []
+    finally:
+        if client:
+            client.close()
+
+
 def run_single(pdf_path, output_dir, save_db=True, mode=None):
-    result = run(pdf_path, mode=mode)
+    learned_terms = load_learned_terminology() if save_db else []
+    result = run(pdf_path, mode=mode, learned_terms=learned_terms)
     prepare_result_for_outputs(result, pdf_path)
     if save_db:
         result = save_to_mysql(result, pdf_path)
@@ -173,7 +199,8 @@ def prune_batch_summaries(output_dir, keep=BATCH_SUMMARY_KEEP):
 
 
 def run_many(pdf_dir, output_dir, save_db=True, mode=None):
-    result = run_batch(pdf_dir, mode=mode)
+    learned_terms = load_learned_terminology() if save_db else []
+    result = run_batch(pdf_dir, mode=mode, learned_terms=learned_terms)
 
     for item in result.get("results", []):
         pdf_path = item.get("pdf_path")

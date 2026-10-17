@@ -56,6 +56,7 @@ class MySQLClient:
             structured_json LONGTEXT,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             INDEX idx_visit_id (visit_id),
+            INDEX idx_medical_record_created (created_at),
             CONSTRAINT fk_medical_record_visit
                 FOREIGN KEY (visit_id) REFERENCES visit(visit_id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
@@ -390,6 +391,31 @@ class MySQLClient:
                 FOREIGN KEY (mapping_id) REFERENCES terminology_mapping(mapping_id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
         """)
+        # 人工审核结论的全局沉淀：按术语（而不是患者）复用。
+        # 同一术语在新患者上再次出现时，先查这张表，不再重复进入审核队列。
+        self.cursor.execute("""
+        CREATE TABLE IF NOT EXISTS terminology_learned (
+            learned_id BIGINT AUTO_INCREMENT PRIMARY KEY,
+            raw_term VARCHAR(500) NOT NULL,
+            normalized_term VARCHAR(500) NOT NULL,
+            match_key VARCHAR(500) NOT NULL,
+            term_type VARCHAR(50) NOT NULL,
+            concept_id VARCHAR(100),
+            decision VARCHAR(30) NOT NULL,
+            terminology_version VARCHAR(50) NOT NULL,
+            reviewer VARCHAR(100),
+            source_review_id BIGINT,
+            source_mapping_id BIGINT,
+            comment_text TEXT,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            UNIQUE KEY uq_learned_term (term_type, match_key, terminology_version),
+            INDEX idx_learned_decision (decision),
+            CONSTRAINT fk_learned_concept
+                FOREIGN KEY (concept_id, terminology_version)
+                REFERENCES terminology_concept(concept_id, terminology_version)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        """)
 
         self.conn.commit()
         for sql in [
@@ -423,6 +449,7 @@ class MySQLClient:
             "ALTER TABLE terminology_mapping ADD COLUMN icd11_release_id VARCHAR(50)",
             "ALTER TABLE terminology_mapping ADD INDEX idx_mapping_icd11_code (icd11_code)",
             "ALTER TABLE diagnosis ADD COLUMN is_noise TINYINT(1) NOT NULL DEFAULT 0",
+            "ALTER TABLE medical_record ADD INDEX idx_medical_record_created (created_at)",
         ]:
             try:
                 self.cursor.execute(sql)
@@ -525,10 +552,32 @@ class MySQLClient:
     # =========================
     # 2️⃣ 插入医疗记录（核心）
     # =========================
-    def insert_record(self, visit_id, raw_text, structured_json):
+    def insert_record(self, visit_id, raw_text, structured_json, retention_days=None):
+        """Archive the full text + JSON for one visit.
 
-        # 🔥 关键：防止外键错误
+        ``retention_days`` semantics:
+        - positive: keep one snapshot per visit and purge archives older than N days;
+        - 0: do not archive at all (structured tables are still written);
+        - negative/None: keep one snapshot per visit, never purge by age.
+        """
+        # 关键：防止外键错误；即使不存全文，后续事实表也要用到 visit。
         self.ensure_visit_exists(visit_id)
+
+        if retention_days is not None:
+            retention_days = int(retention_days)
+        if retention_days == 0:
+            return False
+
+        # 同一个 visit 只保留最新一次运行的快照。
+        self.cursor.execute(
+            "DELETE FROM medical_record WHERE visit_id=%s", (visit_id,)
+        )
+        if retention_days is not None and retention_days > 0:
+            self.cursor.execute(
+                "DELETE FROM medical_record "
+                "WHERE created_at < NOW() - INTERVAL %s DAY",
+                (retention_days,),
+            )
 
         sql = """
         INSERT INTO medical_record
@@ -543,6 +592,28 @@ class MySQLClient:
         ))
 
         self.conn.commit()
+        return True
+
+    def prune_medical_records(self, retention_days):
+        """Delete full-text archives outside the retention window.
+
+        Returns the number of deleted rows. Negative values keep everything;
+        zero clears the table (use with an explicit confirmation in tools).
+        """
+        retention_days = int(retention_days)
+        if retention_days < 0:
+            return 0
+        if retention_days == 0:
+            self.cursor.execute("DELETE FROM medical_record")
+        else:
+            self.cursor.execute(
+                "DELETE FROM medical_record "
+                "WHERE created_at < NOW() - INTERVAL %s DAY",
+                (retention_days,),
+            )
+        deleted = self.cursor.rowcount
+        self.conn.commit()
+        return deleted
 
     # =========================
     # 3️⃣ 插入拆分后的结构化表
@@ -884,6 +955,9 @@ class MySQLClient:
                 "icd11_selected": mapping.get("icd11_selected"),
                 "icd11_candidates": mapping.get("icd11_candidates", []),
                 "icd11_lookup": mapping.get("icd11_lookup", {}),
+                "icd11_match_verified": selected.get("icd11_match_verified"),
+                "icd11_match_score": selected.get("icd11_match_score"),
+                "learned_from": mapping.get("learned_from"),
             }
             icd11 = mapping.get("icd11_selected") or {}
             self.cursor.execute(
@@ -919,12 +993,16 @@ class MySQLClient:
         icd11 = mapping.get("icd11_selected") or {}
         if not mapping_id or not icd11.get("code"):
             return
+        selected = mapping.get("selected_concept") or {}
         evidence = {
             "candidates": mapping.get("candidates", []),
             "applied_rules": mapping.get("applied_rules", []),
             "icd11_selected": mapping.get("icd11_selected"),
             "icd11_candidates": mapping.get("icd11_candidates", []),
             "icd11_lookup": mapping.get("icd11_lookup", {}),
+            "icd11_match_verified": selected.get("icd11_match_verified"),
+            "icd11_match_score": selected.get("icd11_match_score"),
+            "learned_from": mapping.get("learned_from"),
         }
         self.cursor.execute(
             """UPDATE terminology_mapping
@@ -1044,8 +1122,13 @@ class MySQLClient:
     ):
         if status not in ("approved", "rejected", "corrected"):
             raise ValueError("status must be approved, rejected, or corrected")
+        if status == "rejected" and selected_concept_id:
+            raise ValueError("rejected review must not select a concept")
+        if status == "corrected" and not selected_concept_id:
+            raise ValueError("corrected review requires selected_concept_id")
         self.cursor.execute(
-            """SELECT r.mapping_id, m.terminology_version
+            """SELECT r.mapping_id, m.terminology_version, m.term_type,
+                      m.normalized_term, m.raw_term, m.concept_id
                FROM terminology_review r
                JOIN terminology_mapping m ON m.mapping_id=r.mapping_id
                WHERE r.review_id=%s AND r.status='pending'""",
@@ -1054,7 +1137,10 @@ class MySQLClient:
         row = self.cursor.fetchone()
         if not row:
             raise ValueError("pending review not found")
-        mapping_id, terminology_version = row
+        (
+            mapping_id, terminology_version, term_type,
+            normalized_term, raw_term, current_concept_id
+        ) = row
         if selected_concept_id:
             self.cursor.execute(
                 """SELECT concept_id FROM terminology_concept
@@ -1082,7 +1168,64 @@ class MySQLClient:
                WHERE mapping_id=%s""",
             (selected_concept_id, decision, mapping_id)
         )
+        # 审核结论同时沉淀为全局知识：下一次同一术语出现时直接复用，
+        # 不再为它创建 pending 审核。rejected 行保留拒绝事实，但不带概念。
+        learned_concept_id = None if status == "rejected" else (
+            selected_concept_id or current_concept_id
+        )
+        learned_term = normalized_term or raw_term
+        term_type = term_type or "unknown"
+        self.cursor.execute(
+            """INSERT INTO terminology_learned
+               (raw_term, normalized_term, match_key, term_type, concept_id,
+                decision, terminology_version, reviewer, source_review_id,
+                source_mapping_id, comment_text)
+               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+               ON DUPLICATE KEY UPDATE
+                   raw_term=VALUES(raw_term),
+                   normalized_term=VALUES(normalized_term),
+                   concept_id=VALUES(concept_id),
+                   decision=VALUES(decision),
+                   reviewer=VALUES(reviewer),
+                   source_review_id=VALUES(source_review_id),
+                   source_mapping_id=VALUES(source_mapping_id),
+                   comment_text=VALUES(comment_text),
+                   updated_at=CURRENT_TIMESTAMP""",
+            (
+                raw_term, learned_term, normalize_term(learned_term), term_type,
+                learned_concept_id, decision, terminology_version, reviewer,
+                review_id, mapping_id, comment,
+            )
+        )
         self.conn.commit()
+
+    def list_learned_terminology(self):
+        """Return all persisted review outcomes, newest last."""
+        self.cursor.execute(
+            """SELECT raw_term, normalized_term, match_key, term_type, concept_id,
+                      decision, terminology_version, reviewer, source_review_id,
+                      source_mapping_id, comment_text
+               FROM terminology_learned
+               ORDER BY learned_id"""
+        )
+        keys = (
+            "raw_term", "normalized_term", "match_key", "term_type", "concept_id",
+            "decision", "terminology_version", "reviewer", "source_review_id",
+            "source_mapping_id", "comment_text",
+        )
+        return [dict(zip(keys, row)) for row in self.cursor.fetchall()]
+
+    def search_terminology_concepts(self, keyword, limit=20):
+        like = f"%{keyword}%"
+        self.cursor.execute(
+            """SELECT concept_id, term_type, preferred_name
+               FROM terminology_concept
+               WHERE active=1 AND (preferred_name LIKE %s OR concept_id LIKE %s)
+               ORDER BY term_type, concept_id
+               LIMIT %s""",
+            (like, like, int(limit))
+        )
+        return self.cursor.fetchall()
 
     def upsert_patient(self, patient):
         sql = """

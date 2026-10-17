@@ -86,7 +86,7 @@ def normalize_mode(mode=None):
     return value if value in {"fast", "accurate"} else "fast"
 
 
-def run(pdf_path, mode=None):
+def run(pdf_path, mode=None, learned_terms=None):
     mode = normalize_mode(mode)
     pdf_path = str(pdf_path)
 
@@ -130,7 +130,9 @@ def run(pdf_path, mode=None):
 
     with timer("Merge/facts/terminology"):
         final = merge_full_text_rules(chunk_results, full_text_rules)
-        final["normalized_terms"] = TerminologyService().normalize_extraction(final)
+        final["normalized_terms"] = TerminologyService(
+            learned_terms=learned_terms
+        ).normalize_extraction(final)
         final.update(build_standardized_facts(normalized_text, final, pdf_path=pdf_path))
 
     print("\n====================")
@@ -147,7 +149,7 @@ def run(pdf_path, mode=None):
     }
 
 
-def run_batch(pdf_dir="data/raw/pdf", mode=None):
+def run_batch(pdf_dir="data/raw/pdf", mode=None, learned_terms=None):
     mode = normalize_mode(mode)
     pdf_dir = Path(pdf_dir)
     pdf_files = sorted(pdf_dir.glob("*.pdf"))
@@ -169,7 +171,7 @@ def run_batch(pdf_dir="data/raw/pdf", mode=None):
     for index, pdf_path in enumerate(pdf_files, start=1):
         print(f"\n[BATCH] ({index}/{len(pdf_files)}) {pdf_path}")
         try:
-            result = run(pdf_path, mode=mode)
+            result = run(pdf_path, mode=mode, learned_terms=learned_terms)
         except Exception as exc:
             result = {
                 "status": "error",

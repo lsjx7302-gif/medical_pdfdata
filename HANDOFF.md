@@ -265,11 +265,63 @@
   test.pdf 原文没有检查日期，报表仍是 `2026-05-10`（人工修正）、事实表 `2026-05-25`，
   这是遗留问题，见 `docs/待办事项.md` P0-2。
 
+### 3.9 人工审核结论沉淀与复用（2026-10-17）
+
+在此之前 `review_terminology_mapping()` 只改当前患者的 `terminology_review` /
+`terminology_mapping`，同一术语换个患者还会重新进 pending，审核量随病历数线性增长。
+
+现在审核结论会写进新表 `terminology_learned`：
+
+- 唯一键 `(term_type, match_key, terminology_version)`，一个术语一个版本只有一条结论；
+- `approved` / `corrected` 记住人工确认的本地概念，`rejected` 记住「不应映射」；
+- `TerminologyService(learned_terms=...)` 在正常六级匹配之前先查这张表，命中时
+  `confidence=1.0`、`decision=human_*`、`match_method=human_learned`，不再创建 pending；
+- 只有**类型相同、归一化字面相同、术语库版本相同、概念仍存在**才复用；否则回落到正常匹配；
+- `main.py` 在写库模式下每次运行前读取一次；`--no-db` 不读数据库，因此不复用；
+  读取失败只打警告，不影响抽取。
+
+审核入口是 `tools/review_terminology.py`（`list` / `approve` / `correct` / `reject` /
+`learned` / `concepts`）。`correct` 必须给 `--concept-id`，`reject` 不接受概念。
+`terminology_mapping.match_evidence` 里会保存 `learned_from`（审核人、备注、来源 review_id）。
+
+### 3.10 原始存档保留策略（2026-10-17）
+
+下游会以结构化接口数据为准，所以原始全文不再长期保留：
+
+- **原始 PDF**：`data/raw/pdf` 是上游输入箱，不是系统存档。本系统不归档、也不自动删除；
+  样例 PDF 继续供测试使用，删了测试会失效。
+- **`medical_record`**：每个 `visit_id` 只保留最新 1 行；默认保留 **7 天**
+  （`MEDICAL_ARCHIVE_RETENTION_DAYS`）。`0` = 不保存全文/JSON 存档，负数 = 永久保留；
+  非法值按「永久保留」处理，避免拼写错误导致提前删除。`created_at` 已加索引。
+- **PDF 文本缓存**：`data/interim/cache/pdf_text` 可随时由 PDF 重建，纳入清理工具。
+- **长期保留的数据**：拆分后的结构化表（`blood_pressure`、`diagnosis` 等）和
+  `output/json`（不含全文）。接口数据不受保留期影响。
+
+清理入口是 `tools/prune_archives.py`，默认 dry-run，只有加 `--apply` 才删除。
+原始 PDF 需要显式 `--include-pdfs`，且默认跳过 `test*.pdf`。
+存量 240 行是旧策略留下的，下一次跑批或 `--apply` 后按新策略收敛。
+
+### 3.11 诊断自动通过必须带 ICD-11 相符（2026-10-17）
+
+`auto_approved` 原有条件（置信度 ≥ 0.90、与第二候选间隔 ≥ 0.08、非模糊匹配、
+外部编码 verified + equivalent）全部保留，诊断类再叠加 `icd11_match_verified`：
+
+- 先按原词查 ICD-11；原词得分不足时，回退到命中的本地概念标准名再查一次，取更高分；
+- 选中编码非空，且 `score >= 0.90`，或候选标题/命中词与查询词、本地标准名完全一致；
+- 非诊断类型（检验、症状等）不查 ICD-11，规则不变；
+- ICD-11 服务关闭或不可用时，诊断类不会自动通过，进入人工审核（fail-closed）；
+- `selected_concept` 新增 `icd11_match_verified` / `icd11_match_score`，
+  可直接看出某条诊断为什么没自动通过。
+
+注意：原有两个外部编码条件**没有删除**。像 `2型糖尿病` 的 ICD-11 能匹配到 5A11（score 1.0），
+但本地 ICD-10 映射是 `broader`，仍会进入审核。如果业务确认「ICD-11 是诊断类唯一外部准入」，
+再把旧条件改为仅对非诊断类型生效。
+
 ## 4. 当前卡在哪
 
 目前没有明显运行级 blocker，最近一次状态是：
 
-- 全部测试 107 个：`test_mysql_client` 45 / `test_terminology` 17 / `test_bp_scope` 19 / `test_privacy` 10 / `test_bp_time_resolution` 11 / `test_v5_facts` 5。
+- 全部测试 137 个：`test_mysql_client` 61 / `test_terminology` 22 / `test_terminology_learned` 9 / `test_bp_scope` 19 / `test_privacy` 10 / `test_bp_time_resolution` 11 / `test_v5_facts` 5。
 - 语法检查的模块已随目录拆分更新，见第 5 节的命令。
 - `tools\verify_db_save.py`：数据库写入成功。
 - 当前 CSV 已重新生成。
@@ -330,8 +382,8 @@
 6. 每次改完都跑：
 
 ```powershell
-python -m unittest tests.test_privacy tests.test_mysql_client tests.test_terminology tests.test_v5_facts tests.test_bp_time_resolution
-python -m py_compile main.py core\pipeline.py core\reporting\report.py db\mysql_client.py
+python -m unittest tests.test_privacy tests.test_mysql_client tests.test_terminology tests.test_terminology_learned tests.test_v5_facts tests.test_bp_time_resolution tests.test_bp_scope
+python -m py_compile main.py core\pipeline.py core\knowledge\terminology.py core\reporting\report.py db\mysql_client.py tools\review_terminology.py
 $env:PYTHONPATH='.'; python tools\verify_db_save.py
 ```
 
@@ -473,7 +525,7 @@ core/reporting/     结构化字段 → 报表
 原 `core/report.py`（1047 行）同样拆成 `reporting/` 下的 report（总装）/ bp_rows / diagnosis_rows / corrections / labels / csv_io 六个模块。改血压报表逻辑看 `bp_rows.py`，改诊断报表看 `diagnosis_rows.py`，人工修正表相关看 `corrections.py`。
 
 两处拆分都是**纯搬运，没有改过任何一行逻辑**，拆分当时 84 个测试和端到端结果与拆分前逐项一致
-（此后只有血压口径收窄（见 3.8）改过行为，当前 107 个用例）。
+（此后只有血压口径收窄（见 3.8）、审核结论复用（见 3.9）、存档保留策略（见 3.10）和 ICD-11 自动通过条件（见 3.11）改过行为，当前 137 个用例）。
 
 核心代码：
 
@@ -504,7 +556,7 @@ core/reporting/     结构化字段 → 报表
 - `docs/项目目录结构.md` —— 目录树与领域规则表说明
 - `docs/项目说明文档_普通人版.md` —— 面向非程序员
 - `docs/terminology_service.md` —— 术语服务设计
-- `docs/数据库表说明.md` —— 17 张表逐字段说明
+- `docs/数据库表说明.md` —— 18 张表逐字段说明
 - `docs/待办事项.md` —— 未解决问题清单
 
 `output/` 是运行产物（已在 `.gitignore` 中），里面的 `*_总览表.csv` 等由 `main.py` 生成；
@@ -516,11 +568,12 @@ python tools\generate_detailed_manual.py    # 详细说明书 docx
 python tools\build_project_qa_docx.py       # 项目问答 docx
 ```
 
-测试（107 个用例）：
+测试（137 个用例）：
 
 - `tests/test_privacy.py`
 - `tests/test_mysql_client.py`
 - `tests/test_terminology.py`
+- `tests/test_terminology_learned.py`
 - `tests/test_v5_facts.py`
 - `tests/test_bp_time_resolution.py`
 - `tests/test_bp_scope.py`

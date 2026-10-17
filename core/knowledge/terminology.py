@@ -126,12 +126,23 @@ class Candidate:
     match_method: str
 
 
+LEARNED_DECISIONS = ("human_approved", "human_corrected", "human_rejected")
+
+# Disease terms must also agree with an external ICD-11 code before they can
+# auto-approve. The ICD-API score is a relevance score (exact matches are 1.0),
+# so a high cutoff rejects merely topical or wrong-chapter hits. A candidate
+# whose title or matched term is exactly the term/concept name also counts,
+# because long correct terms can score just below the cutoff.
+ICD11_MATCH_MIN_SCORE = 0.90
+
+
 class TerminologyService:
     """Versioned terminology mapper with explainable scoring and review decisions."""
 
     def __init__(
         self, knowledge_base=None, knowledge_base_path=DEFAULT_KB_PATH,
-        semantic_reranker=None, catalog_paths=None, icd_client=None
+        semantic_reranker=None, catalog_paths=None, icd_client=None,
+        learned_terms=None
     ):
         if knowledge_base is None:
             with Path(knowledge_base_path).open("r", encoding="utf-8") as stream:
@@ -154,6 +165,10 @@ class TerminologyService:
         self.system_versions = knowledge_base.get("system_versions", {})
         self.rules = knowledge_base.get("mapping_rules", [])
         self.concepts = list(merged_concepts.values())
+        self._concept_by_id = {
+            concept["local_concept_id"]: concept for concept in self.concepts
+        }
+        self.learned_terms = self._index_learned_terms(learned_terms)
         self.semantic_reranker = semantic_reranker
         self.icd_client = icd_client if icd_client is not None else ICDAPIClient()
         self._terms = []
@@ -366,9 +381,132 @@ class TerminologyService:
         score = 0.5 + min(0.4, len(hits) * 0.12) - min(0.5, len(negative_hits) * 0.2)
         return max(0.0, min(1.0, score)), hits, negative_hits
 
+    def _index_learned_terms(self, learned_terms):
+        """Index review outcomes by (term type, normalized term, active version)."""
+        index = {}
+        for item in learned_terms or []:
+            if str(item.get("terminology_version") or "") != str(self.version):
+                continue
+            if item.get("decision") not in LEARNED_DECISIONS:
+                continue
+            term = item.get("normalized_term") or item.get("raw_term") or ""
+            term_type = item.get("term_type") or "unknown"
+            index[(term_type, normalize_term(term))] = item
+        return index
+
+    def _learned_mapping(self, raw_term, preprocessing, inferred_type, learned):
+        """Build a map_term result from a human review outcome."""
+        decision = learned.get("decision")
+        concept_id = learned.get("concept_id")
+        concept = None
+        if decision != "human_rejected":
+            if concept_id:
+                concept = self._concept_by_id.get(concept_id)
+                # 概念已下线、版本不符或类型改变时，旧结论失效，回到正常匹配。
+                if not concept or concept.get("term_type") != inferred_type:
+                    return None
+        selected = None
+        icd11 = {"selected": None, "candidates": [], "status": "not_applicable"}
+        if concept:
+            external_mappings = list(concept.get("external_mappings", []))
+            primary_mapping = next(
+                (item for item in external_mappings if item.get("preferred")),
+                external_mappings[0] if external_mappings else {}
+            )
+            selected = {
+                "local_concept_id": concept["local_concept_id"],
+                "concept_id": concept["local_concept_id"],
+                "preferred_name": concept["preferred_name"],
+                "term_type": concept["term_type"],
+                "definition": concept.get("definition", ""),
+                "external_mappings": external_mappings,
+                "external_codes_verified": bool(external_mappings) and all(
+                    item.get("system") and item.get("code") and item.get("version")
+                    for item in external_mappings
+                ),
+                "external_mapping_exact": any(
+                    item.get("equivalence") == "equivalent"
+                    for item in external_mappings
+                ),
+                "standard_system": primary_mapping.get("system", ""),
+                "standard_code": primary_mapping.get("code", ""),
+                "standard_version": primary_mapping.get(
+                    "version", self.system_versions.get(primary_mapping.get("system", ""), "")
+                ),
+                "matched_term": raw_term,
+                "matched_description": {
+                    "term": raw_term,
+                    "description_type": "human_reviewed",
+                    "language": "",
+                    "source": "terminology_learned",
+                    "status": "active"
+                },
+                "match_method": "human_learned",
+                "match_level": 0,
+                "lexical_score": 1.0,
+                "context_score": 1.0,
+                "context_hits": [],
+                "negative_context_hits": [],
+                "icd11_match_verified": False,
+                "icd11_match_score": 0.0,
+                "confidence": 1.0
+            }
+            icd11 = self._lookup_icd11(raw_term, selected, inferred_type)
+            self._attach_icd11(selected, icd11.get("selected"))
+        return {
+            "raw_term": raw_term,
+            "normalized_term": preprocessing["normalized"],
+            "match_key": normalize_term(raw_term),
+            "preprocessing": preprocessing,
+            "term_type": inferred_type,
+            "selected_concept": selected,
+            "candidates": [],
+            "confidence": 1.0,
+            "decision": decision,
+            "icd11_selected": icd11.get("selected"),
+            "icd11_candidates": icd11.get("candidates", []),
+            "icd11_lookup": {
+                "source": icd11.get("source", "WHO ICD-API local"),
+                "base_url": icd11.get("base_url", ""),
+                "release_id": icd11.get("release_id", ""),
+                "linearization": icd11.get("linearization", ""),
+                "language": icd11.get("language", ""),
+                "query": icd11.get("query", raw_term),
+                "status": icd11.get("status", ""),
+                "error": icd11.get("error", "")
+            },
+            "applied_rules": [],
+            "decomposition": {
+                "original": raw_term,
+                "normalized": preprocessing["normalized"],
+                "base_term": preprocessing["normalized"],
+                "attributes": {}
+            },
+            "semantic_reranking": {
+                "used": False,
+                "constraint": "database_candidates_only",
+                "reason": "human_reviewed_term"
+            },
+            "terminology_version": self.version,
+            "learned_from": {
+                "reviewer": learned.get("reviewer") or "",
+                "comment": learned.get("comment_text") or "",
+                "source_review_id": learned.get("source_review_id")
+            }
+        }
+
     def map_term(self, raw_term, context="", term_type=None):
         preprocessing = preprocess_medical_term(raw_term)
         inferred_type = term_type or infer_term_type(raw_term, context)
+        learned = self.learned_terms.get(
+            (inferred_type, normalize_term(preprocessing["normalized"]))
+        )
+        if learned:
+            learned_result = self._learned_mapping(
+                raw_term, preprocessing, inferred_type, learned
+            )
+            if learned_result:
+                return learned_result
         candidates, applied_rules, decomposition = self.candidates(raw_term, inferred_type, limit=10)
         evaluated = []
         for candidate in candidates:
@@ -413,6 +551,8 @@ class TerminologyService:
                 "context_score": round(context_score, 4),
                 "context_hits": hits,
                 "negative_context_hits": negative_hits,
+                "icd11_match_verified": False,
+                "icd11_match_score": 0.0,
                 "confidence": round(confidence, 4),
             })
         evaluated.sort(key=lambda item: item["confidence"], reverse=True)
@@ -448,10 +588,15 @@ class TerminologyService:
             best["confidence"] if best else 0
         )
         fuzzy_only = bool(best and best["match_level"] >= 5)
+        # ICD-11 only classifies diseases. Non-disease terms keep the existing
+        # external-code gate; disease terms additionally need a verified
+        # ICD-11 code, otherwise they go to human review.
+        icd11_verified = bool(best and best.get("icd11_match_verified"))
         if (
             best and best["confidence"] >= 0.90 and margin >= 0.08
             and not fuzzy_only and best["external_codes_verified"]
             and best["external_mapping_exact"]
+            and (inferred_type != "disease" or icd11_verified)
         ):
             decision = "auto_approved"
         elif best and best["confidence"] >= 0.72:
@@ -495,27 +640,63 @@ class TerminologyService:
             "terminology_version": self.version,
         }
 
+    @staticmethod
+    def _score(value):
+        try:
+            return float(value or 0)
+        except (TypeError, ValueError):
+            return 0.0
+
     def _lookup_icd11(self, raw_term, best, inferred_type):
         if inferred_type != "disease" or not self.icd_client:
             return {"selected": None, "candidates": [], "status": "not_disease"}
         result = self.icd_client.search_diagnosis(raw_term, limit=5)
-        if result.get("selected") or not best:
+        selected = result.get("selected") or {}
+        selected_score = self._score(selected.get("score"))
+        if selected.get("code") and selected_score >= ICD11_MATCH_MIN_SCORE:
             return result
+        if not best:
+            return result
+        # A synonym may be a weak ICD-11 hit while the matched local concept
+        # name is an exact hit. Search that name and keep the better result.
         preferred_name = best.get("preferred_name", "")
         if preferred_name and normalize_term(preferred_name) != normalize_term(raw_term):
             fallback = self.icd_client.search_diagnosis(preferred_name, limit=5)
-            if fallback.get("selected"):
+            fallback_selected = fallback.get("selected") or {}
+            fallback_score = self._score(fallback_selected.get("score"))
+            if (
+                fallback_selected.get("code")
+                and fallback_score > selected_score
+            ):
                 return fallback
         return result
 
     def _attach_icd11(self, candidate, icd11_selected):
         if not candidate or not icd11_selected:
             return
+        score = self._score(icd11_selected.get("score"))
         candidate["icd11_code"] = icd11_selected.get("code", "")
         candidate["icd11_title"] = icd11_selected.get("title", "")
         candidate["icd11_uri"] = icd11_selected.get("linearization_uri", "")
         candidate["icd11_foundation_uri"] = icd11_selected.get("foundation_uri", "")
-        candidate["icd11_score"] = icd11_selected.get("score", 0)
+        candidate["icd11_score"] = round(score, 6)
+        candidate["icd11_match_score"] = round(score, 6)
+        query_keys = {
+            normalize_term(candidate.get("matched_term", "")),
+            normalize_term(candidate.get("preferred_name", "")),
+        }
+        labels = [icd11_selected.get("title", "")]
+        labels.extend(
+            item.get("label", "")
+            for item in icd11_selected.get("matching_terms", []) or []
+        )
+        exact_label = any(
+            label and normalize_term(label) in query_keys for label in labels
+        )
+        candidate["icd11_match_verified"] = bool(
+            candidate["icd11_code"]
+            and (score >= ICD11_MATCH_MIN_SCORE or exact_label)
+        )
         existing = {
             (item.get("system"), item.get("code"), item.get("version"))
             for item in candidate.get("external_mappings", [])

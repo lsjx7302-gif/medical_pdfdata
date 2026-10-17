@@ -96,10 +96,136 @@ class TerminologyServiceTests(unittest.TestCase):
         self.assertNotEqual(result["decision"], "auto_approved")
 
     def test_exact_synonym_auto_approved(self):
-        result = self.service.map_term("冠心病", "冠脉造影提示狭窄", "disease")
+        service = TerminologyService(icd_client=FakeICDClient({
+            "冠心病": [{
+                "system": "ICD-11-MMS",
+                "code": "BA5Z",
+                "title": "未特指的慢性缺血性心脏病",
+                "linearization_uri": "http://id.who.int/icd/release/11/2026-01/mms/1221742343/unspecified",
+                "foundation_uri": "http://id.who.int/icd/entity/1221742343",
+                "score": 1.0,
+            }]
+        }))
+        result = service.map_term("冠心病", "冠脉造影提示狭窄", "disease")
         self.assertEqual(result["selected_concept"]["local_concept_id"], "LC-DIS-000003")
         self.assertEqual(result["selected_concept"]["standard_code"], "I25.10")
         self.assertEqual(result["decision"], "auto_approved")
+        self.assertTrue(result["selected_concept"]["icd11_match_verified"])
+
+    def test_disease_auto_approval_requires_icd11_match(self):
+        service = TerminologyService(icd_client=FakeICDClient({}))
+        result = service.map_term("冠心病", "冠脉造影提示狭窄", "disease")
+        self.assertIsNotNone(result["selected_concept"])
+        self.assertEqual(result["decision"], "needs_review")
+        self.assertFalse(result["selected_concept"]["icd11_match_verified"])
+
+    def test_low_icd11_score_blocks_auto_approval(self):
+        service = TerminologyService(icd_client=FakeICDClient({
+            "冠心病": [{
+                "system": "ICD-11-MMS",
+                "code": "BA5Z",
+                "title": "弱匹配",
+                "linearization_uri": "http://id.who.int/icd/release/11/2026-01/mms/example",
+                "foundation_uri": "http://id.who.int/icd/entity/example",
+                "score": 0.80,
+            }],
+            "冠状动脉粥样硬化性心脏病": [{
+                "system": "ICD-11-MMS",
+                "code": "BA52.0",
+                "title": "更弱的匹配",
+                "linearization_uri": "http://id.who.int/icd/release/11/2026-01/mms/example2",
+                "foundation_uri": "http://id.who.int/icd/entity/example2",
+                "score": 0.70,
+            }],
+        }))
+        result = service.map_term("冠心病", "冠脉造影提示狭窄", "disease")
+        self.assertEqual(result["decision"], "needs_review")
+        self.assertFalse(result["selected_concept"]["icd11_match_verified"])
+
+    def test_exact_icd11_label_is_accepted_below_score_cutoff(self):
+        service = TerminologyService(icd_client=FakeICDClient({
+            "冠状动脉粥样硬化性心脏病": [{
+                "system": "ICD-11-MMS",
+                "code": "BA52.0",
+                "title": "冠状动脉粥样硬化",
+                "linearization_uri": "http://id.who.int/icd/release/11/2026-01/mms/cad",
+                "foundation_uri": "http://id.who.int/icd/entity/cad",
+                "score": 0.894,
+                "matching_terms": [{
+                    "property": "title",
+                    "label": "冠状动脉粥样硬化性心脏病",
+                    "score": 0.894,
+                }],
+            }]
+        }))
+        result = service.map_term(
+            "冠状动脉粥样硬化性心脏病", "冠脉造影提示狭窄", "disease"
+        )
+        self.assertTrue(result["selected_concept"]["icd11_match_verified"])
+        self.assertEqual(result["decision"], "auto_approved")
+
+    def test_icd11_lookup_falls_back_to_matched_concept_name(self):
+        service = TerminologyService(icd_client=FakeICDClient({
+            "高血压病": [{
+                "system": "ICD-11-MMS",
+                "code": "8D60.Y",
+                "title": "弱匹配",
+                "linearization_uri": "http://id.who.int/icd/release/11/2026-01/mms/weak",
+                "foundation_uri": "http://id.who.int/icd/entity/weak",
+                "score": 0.76,
+            }],
+            "原发性高血压": [{
+                "system": "ICD-11-MMS",
+                "code": "BA00.Z",
+                "title": "原发性高血压，未特指",
+                "linearization_uri": "http://id.who.int/icd/release/11/2026-01/mms/strong",
+                "foundation_uri": "http://id.who.int/icd/entity/strong",
+                "score": 1.0,
+            }],
+        }))
+        result = service.map_term("高血压病", "血压升高，给予降压治疗", "disease")
+        self.assertEqual(result["selected_concept"]["local_concept_id"], "LC-DIS-000001")
+        self.assertEqual(result["icd11_selected"]["code"], "BA00.Z")
+        self.assertTrue(result["selected_concept"]["icd11_match_verified"])
+        self.assertEqual(result["decision"], "auto_approved")
+
+    def test_non_disease_auto_approval_does_not_require_icd11(self):
+        knowledge_base = {
+            "version": "test-1",
+            "system_versions": {"LOINC": "2.80"},
+            "mapping_rules": [],
+            "concepts": [{
+                "local_concept_id": "LC-LAB-TEST",
+                "term_type": "laboratory",
+                "preferred_name": "血糖",
+                "definition": "",
+                "descriptions": [{
+                    "description_id": "LC-LAB-TEST-D001",
+                    "term": "血糖",
+                    "description_type": "preferred",
+                    "language": "zh-CN",
+                    "source": "local",
+                    "status": "active"
+                }],
+                "external_mappings": [{
+                    "system": "LOINC",
+                    "code": "2345-7",
+                    "version": "2.80",
+                    "equivalence": "equivalent",
+                    "preferred": True
+                }],
+                "context_keywords": ["空腹", "血清", "血糖", "检测"],
+                "negative_keywords": []
+            }]
+        }
+        service = TerminologyService(
+            knowledge_base=knowledge_base,
+            catalog_paths=[],
+            icd_client=FakeICDClient({})
+        )
+        result = service.map_term("血糖", "空腹 血清 血糖 检测", "laboratory")
+        self.assertEqual(result["decision"], "auto_approved")
+        self.assertFalse(result["selected_concept"]["icd11_match_verified"])
 
     def test_disease_mapping_is_enriched_with_icd11(self):
         service = TerminologyService(icd_client=FakeICDClient({

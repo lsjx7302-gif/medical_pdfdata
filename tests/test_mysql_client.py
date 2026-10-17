@@ -1,13 +1,16 @@
 import unittest
 import json
+import os
 import tempfile
 from pathlib import Path
+from unittest.mock import patch
 
 from db.mysql_client import (
     MySQLClient,
     normalize_mysql_datetime,
     pick_related_diagnosis,
 )
+from core.settings import archive_retention_days
 from core.reporting.bp_rows import (
     _bp_measurement_site,
     _recover_bp_records_from_diagnoses,
@@ -32,6 +35,7 @@ class RecordingCursor:
     def __init__(self):
         self.calls = []
         self.lastrowid = 1
+        self.rowcount = 0
         self.fetchone_result = None
 
     def execute(self, sql, params=None):
@@ -42,6 +46,21 @@ class RecordingCursor:
 
     def fetchall(self):
         return []
+
+
+class QueueCursor(RecordingCursor):
+    def __init__(self, fetchone_results=None, fetchall_result=None):
+        super().__init__()
+        self.fetchone_results = list(fetchone_results or [])
+        self.fetchall_result = fetchall_result or []
+
+    def fetchone(self):
+        if self.fetchone_results:
+            return self.fetchone_results.pop(0)
+        return None
+
+    def fetchall(self):
+        return self.fetchall_result
 
 
 class MySQLDatetimeTests(unittest.TestCase):
@@ -828,6 +847,170 @@ class MySQLDatetimeTests(unittest.TestCase):
             header = path.read_text(encoding="utf-8-sig").splitlines()[0]
         self.assertIn("保留字段", header)
         self.assertNotIn("空字段", header)
+
+
+class TerminologyReviewPersistenceTests(unittest.TestCase):
+    MAPPING_ROW = (34, "2026.07.1", "disease", "高血压2级", "高血压 2 级", "LC-DIS-000001")
+
+    def review_client(self, fetchone_results):
+        client = MySQLClient.__new__(MySQLClient)
+        client.cursor = QueueCursor(fetchone_results=fetchone_results)
+        client.conn = type("Conn", (), {"commit": lambda self: None})()
+        return client
+
+    def learned_insert(self, client):
+        return [
+            params for sql, params in client.cursor.calls
+            if "INSERT INTO terminology_learned" in sql
+        ][0]
+
+    def test_correction_is_written_to_learned_terms(self):
+        client = self.review_client([self.MAPPING_ROW, ("LC-DIS-000002",)])
+        client.review_terminology_mapping(
+            12, "doctor_001", "corrected",
+            selected_concept_id="LC-DIS-000002",
+            comment="合并血糖记录后改判",
+        )
+        params = self.learned_insert(client)
+        self.assertEqual(params[0], "高血压 2 级")
+        self.assertEqual(params[1], "高血压2级")
+        self.assertEqual(params[2], "高血压2级")
+        self.assertEqual(params[3], "disease")
+        self.assertEqual(params[4], "LC-DIS-000002")
+        self.assertEqual(params[5], "human_corrected")
+        self.assertEqual(params[6], "2026.07.1")
+        self.assertEqual(params[7], "doctor_001")
+        self.assertEqual(params[8], 12)
+        self.assertEqual(params[9], 34)
+
+    def test_rejection_is_learned_without_a_concept(self):
+        client = self.review_client([self.MAPPING_ROW])
+        client.review_terminology_mapping(12, "doctor_001", "rejected", comment="不是诊断")
+        params = self.learned_insert(client)
+        self.assertIsNone(params[4])
+        self.assertEqual(params[5], "human_rejected")
+
+    def test_approval_without_selection_keeps_existing_concept(self):
+        client = self.review_client([self.MAPPING_ROW])
+        client.review_terminology_mapping(12, "doctor_001", "approved")
+        params = self.learned_insert(client)
+        self.assertEqual(params[4], "LC-DIS-000001")
+        self.assertEqual(params[5], "human_approved")
+
+    def test_corrected_requires_a_concept(self):
+        client = self.review_client([self.MAPPING_ROW])
+        with self.assertRaises(ValueError):
+            client.review_terminology_mapping(12, "doctor_001", "corrected")
+        self.assertEqual(client.cursor.calls, [])
+
+    def test_rejected_rejects_a_concept(self):
+        client = self.review_client([self.MAPPING_ROW])
+        with self.assertRaises(ValueError):
+            client.review_terminology_mapping(
+                12, "doctor_001", "rejected", selected_concept_id="LC-DIS-000001"
+            )
+
+    def test_learned_loader_returns_named_rows(self):
+        client = MySQLClient.__new__(MySQLClient)
+        client.cursor = QueueCursor(fetchall_result=[(
+            "高血压 2 级", "高血压2级", "高血压2级", "disease", "LC-DIS-000001",
+            "human_approved", "2026.07.1", "doctor_001", 12, 34, "确认",
+        )])
+        rows = client.list_learned_terminology()
+        self.assertEqual(rows[0]["term_type"], "disease")
+        self.assertEqual(rows[0]["concept_id"], "LC-DIS-000001")
+        self.assertEqual(rows[0]["decision"], "human_approved")
+        self.assertEqual(rows[0]["reviewer"], "doctor_001")
+
+
+class ArchiveRetentionTests(unittest.TestCase):
+    def make_client(self):
+        client = MySQLClient.__new__(MySQLClient)
+        client.cursor = RecordingCursor()
+        client.conn = type("DummyConn", (), {"commit": lambda self: None})()
+        client.ensure_visit_exists = lambda visit_id: None
+        return client
+
+    def statements(self, client):
+        return [sql for sql, _ in client.cursor.calls]
+
+    def test_insert_record_keeps_only_the_latest_snapshot_per_visit(self):
+        client = self.make_client()
+        archived = client.insert_record(
+            "V-1", "full text", {"a": 1}, retention_days=7
+        )
+        self.assertTrue(archived)
+        statements = self.statements(client)
+        self.assertIn(
+            "DELETE FROM medical_record WHERE visit_id=%s", statements
+        )
+        self.assertTrue(any("INTERVAL" in sql for sql in statements))
+        insert = [call for call in client.cursor.calls
+                  if "INSERT INTO medical_record" in call[0]][0]
+        self.assertEqual(insert[1][0], "V-1")
+        self.assertEqual(insert[1][1], "full text")
+        self.assertEqual(json.loads(insert[1][2]), {"a": 1})
+
+    def test_insert_record_keeps_forever_when_retention_is_negative(self):
+        client = self.make_client()
+        client.insert_record("V-1", "text", {}, retention_days=-1)
+        statements = self.statements(client)
+        self.assertIn("DELETE FROM medical_record WHERE visit_id=%s", statements)
+        self.assertFalse(any("INTERVAL" in sql for sql in statements))
+
+    def test_insert_record_archives_nothing_when_retention_is_zero(self):
+        client = self.make_client()
+        archived = client.insert_record("V-1", "text", {}, retention_days=0)
+        self.assertFalse(archived)
+        self.assertEqual(client.cursor.calls, [])
+
+    def test_insert_record_without_retention_still_replaces_same_visit(self):
+        client = self.make_client()
+        client.insert_record("V-1", "text", {})
+        statements = self.statements(client)
+        self.assertIn("DELETE FROM medical_record WHERE visit_id=%s", statements)
+        self.assertFalse(any("INTERVAL" in sql for sql in statements))
+
+    def test_prune_uses_the_retention_window(self):
+        client = self.make_client()
+        client.cursor.rowcount = 5
+        deleted = client.prune_medical_records(7)
+        self.assertEqual(deleted, 5)
+        sql, params = client.cursor.calls[-1]
+        self.assertIn("created_at < NOW() - INTERVAL %s DAY", sql)
+        self.assertEqual(params, (7,))
+
+    def test_prune_with_zero_clears_everything(self):
+        client = self.make_client()
+        client.cursor.rowcount = 240
+        deleted = client.prune_medical_records(0)
+        self.assertEqual(deleted, 240)
+        self.assertEqual(
+            client.cursor.calls[-1], ("DELETE FROM medical_record", None)
+        )
+
+    def test_prune_with_negative_retention_is_a_noop(self):
+        client = self.make_client()
+        deleted = client.prune_medical_records(-1)
+        self.assertEqual(deleted, 0)
+        self.assertEqual(client.cursor.calls, [])
+
+
+class ArchiveRetentionSettingTests(unittest.TestCase):
+    ENV = "MEDICAL_ARCHIVE_RETENTION_DAYS"
+
+    def test_unset_uses_the_seven_day_default(self):
+        with patch.dict(os.environ, {self.ENV: ""}):
+            self.assertEqual(archive_retention_days(), 7)
+
+    def test_positive_zero_and_negative_values_are_preserved(self):
+        for raw, expected in (("30", 30), ("0", 0), ("-1", -1)):
+            with patch.dict(os.environ, {self.ENV: raw}):
+                self.assertEqual(archive_retention_days(), expected)
+
+    def test_invalid_value_means_keep_not_delete_sooner(self):
+        with patch.dict(os.environ, {self.ENV: "7d"}):
+            self.assertIsNone(archive_retention_days())
 
 
 if __name__ == "__main__":

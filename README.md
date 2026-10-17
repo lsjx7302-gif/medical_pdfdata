@@ -49,9 +49,10 @@ copy .env.example .env
 | `SILICONFLOW_MODEL` | `Qwen/Qwen3.6-35B-A3B` |
 | `MEDICAL_DB_HOST` / `_PORT` / `_USER` / `_PASSWORD` | `localhost` / `3306` / `root` / `root` |
 | `ICD_API_BASE_URL` | `http://localhost:8000` |
-| `ICD_API_ENABLED` | `true`（设为 `false` 可跳过 ICD-11 查询） |
+| `ICD_API_ENABLED` | `true`（设为 `false` 可跳过 ICD-11 查询；诊断类将不会自动通过） |
 | `TESSERACT_CMD` | 自动按候选路径查找 |
 | `MEDICAL_EXTRACT_MODE` | `fast` |
+| `MEDICAL_ARCHIVE_RETENTION_DAYS` | `7`（全文存档保留天数；`0`=不存档，负数=永久） |
 
 > **不要把密钥写进源码。** 读取逻辑集中在 `core/settings.py`，优先级是：真实环境变量 > `.env` 文件 > 代码里的默认值。
 
@@ -65,10 +66,18 @@ python main.py data/raw/pdf/test3.pdf --output-dir output
 python main.py data/raw/pdf --output-dir output --no-db
 
 # 跑测试
-python -m unittest tests.test_privacy tests.test_mysql_client tests.test_terminology tests.test_v5_facts tests.test_bp_time_resolution
+python -m unittest tests.test_privacy tests.test_mysql_client tests.test_terminology tests.test_terminology_learned tests.test_v5_facts tests.test_bp_time_resolution tests.test_bp_scope
 
 # 校验数据库写入结果
 python tools/verify_db_save.py
+
+# 人工审核术语映射（结论自动沉淀，后续同术语直接复用）
+python tools/review_terminology.py list
+
+# 预览超过保留期的全文存档 / PDF 文本缓存（默认不删除）
+python tools/prune_archives.py
+# 确认后真正删除
+python tools/prune_archives.py --apply
 ```
 
 抽取模式：`--mode fast`（默认，规则优先少调模型）/ `--mode accurate`（选诊断相关片段补充调用模型）。
@@ -77,9 +86,13 @@ python tools/verify_db_save.py
 
 | 位置 | 内容 |
 |---|---|
-| `output/json/*.json` | 每个 PDF 的完整结构化结果 |
+| `output/json/*.json` | 每个 PDF 的结构化结果（不含全文，长期保留） |
 | `output/tables/*.csv` | 总览表 / 血压记录表 / 诊断表 |
-| MySQL `medical` 库 | 17 张表，首次运行自动建库建表 |
+| MySQL `medical_record` | 脱敏全文 + 完整 JSON 快照，排障用，默认只留 7 天 |
+
+原始 PDF 是**输入箱，不是系统存档**：处理完成后由上游/调用方决定是否删除。
+本系统不会自动删除 `data/raw/pdf/`，样例 PDF 还要供测试使用。
+| MySQL `medical` 库 | 18 张表，首次运行自动建库建表 |
 
 ## 代码结构
 
@@ -125,7 +138,7 @@ config/                    人工校正规则、血压补录、重复病历映�
 assets/terminology/        标准概念库、同义词库、单位表（源数据，不是输出）
 docs/                      说明文档
 tests/                     自动测试
-tools/                     辅助脚本（数据库校验、ICD 健康检查、文档生成）
+tools/                     辅助脚本（数据库校验、术语审核、存档清理、ICD 健康检查、文档生成）
 ```
 
 改一个字段时，通常只需要动 `extraction/` 里的抽取逻辑和 `reporting/` 里对应的报表行；`knowledge/` 只在术语规则变化时才需要动。

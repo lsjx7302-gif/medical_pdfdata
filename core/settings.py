@@ -15,6 +15,23 @@ _ENV_FILE = PROJECT_ROOT / ".env"
 
 _loaded = False
 
+DEFAULT_ARCHIVE_RETENTION_DAYS = 7
+
+
+def archive_retention_days():
+    """How many days to keep the full-text/JSON archive.
+
+    Returns ``None`` when the configured value is not an integer. Callers must
+    treat that as "keep everything" — a typo must never shorten retention.
+    """
+    raw = get_env("MEDICAL_ARCHIVE_RETENTION_DAYS")
+    if raw is None:
+        return DEFAULT_ARCHIVE_RETENTION_DAYS
+    try:
+        return int(raw)
+    except (TypeError, ValueError):
+        return None
+
 
 def _load_env_file():
     """Populate os.environ from ./.env once, without overriding real env vars."""
