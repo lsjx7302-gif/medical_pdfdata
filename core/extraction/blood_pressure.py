@@ -306,6 +306,55 @@ _DYNAMIC_HEADER_PERIODS = (
 _DYNAMIC_HEADER_WINDOW = 300
 
 
+_RECORD_HEADER_AFTER_DATE = re.compile(
+    r"^\s*(?:\d{1,2}\s*[:：]\s*\d{2}(?:\s*[:：]\s*\d{2})?\s*)?"
+    r"(?:入院记录|入院|住院|记录|病史)"
+)
+_SENTENCE_END_MARKS = "。；;"
+
+
+def nearest_datetime(text, position, before=200, after=60):
+    """Return the date closest before ``position`` inside the report sentence.
+
+    ``extract_datetime`` returns the first date it sees. In a dynamic-BP
+    sentence that follows another dated line ("2026-05-11 入院记录 …（2026-05-04
+    赞皇县中医院）…") the first one is the wrong anchor; the nearest preceding
+    date is the examination date printed next to the report.
+
+    A date bound to the record header ("2026-05-11 入院记录") is the record's own
+    date, not an examination date, and a date past a sentence-ending mark belongs
+    to another sentence. The window is wide enough to reach the printed date from
+    every value in a report that lists the whole-day, daytime and nighttime
+    averages in one sentence (test9.pdf: up to 148 characters).
+    """
+    source = str(text or "")
+    window_start = max(0, position - before)
+    window = source[window_start:min(len(source), position + after)]
+    local_position = position - window_start
+    preceding = []
+    following = []
+    for match in re.finditer(r"20\d{2}[-/年]\d{1,2}[-/月]\d{1,2}日?", window):
+        parsed = extract_datetime(match.group(0))
+        if not parsed:
+            continue
+        if match.start() < local_position:
+            trailing = window[match.end():match.end() + 16]
+            if _RECORD_HEADER_AFTER_DATE.match(trailing):
+                continue
+            if any(mark in window[match.end():local_position] for mark in _SENTENCE_END_MARKS):
+                continue
+            preceding.append((match.start(), parsed))
+        else:
+            if any(mark in window[local_position:match.start()] for mark in _SENTENCE_END_MARKS):
+                continue
+            following.append((match.start(), parsed))
+    if preceding:
+        return max(preceding)[1]
+    if following:
+        return min(following)[1]
+    return ""
+
+
 def dynamic_bp_type_for_position(text, position):
     """Return the measurement type of a dynamic-BP value split across clauses.
 
@@ -393,6 +442,11 @@ def _blood_pressure_record_quality(record):
         score += 0.15
     if "平均值" in measurement_type or "动态" in measurement_type:
         score += 0.10
+    # test9.pdf 的动态血压报告在现病史和辅助检查里各出现一次，只有后者前面带着
+    # "(2026-05-04 赞皇县中医院)"这个日期。两份内容一样时保留带明确日期的那份，
+    # 否则判重留下的是没有日期的副本，时间只能按后面的记录日期推定。
+    if record.get("time_source") == "dynamic_bp_explicit_nearby_time":
+        score += 0.25
     if "OCR修正" in review_status:
         score -= 0.20
     return score
@@ -606,8 +660,7 @@ def extract_blood_pressure_records(text):
         if dynamic_context:
             stage = "动态血压"
             section = "动态血压"
-            dynamic_time_context = text[max(0, match.start() - 120):min(len(text), match.end() + 60)]
-            dynamic_explicit_time = extract_datetime(dynamic_time_context)
+            dynamic_explicit_time = nearest_datetime(text, match.start())
             if dynamic_explicit_time:
                 date_time = dynamic_explicit_time
                 date = date_time[:10]
@@ -635,7 +688,9 @@ def extract_blood_pressure_records(text):
         )
         history_relative_time = ""
         history_time_text = ""
-        if history_time:
+        # 动态血压报告旁边印着的检查日期（"(2026-05-04 赞皇县中医院)"）比所在段落
+        # 的入院日期更准，不能再被 resolve_history_bp_time 推定的记录日期覆盖。
+        if history_time and time_source != "dynamic_bp_explicit_nearby_time":
             date_time = history_time["date_time"]
             date = date_time[:10] if date_time else ""
             time_source = history_time["time_source"]
@@ -786,7 +841,7 @@ def extract_blood_pressure_records(text):
         context = clean_value(text[max(0, match.start() - 160):context_end])
         if is_reference_blood_pressure(context):
             continue
-        dynamic_explicit_time = extract_datetime(text[max(0, match.start() - 120):min(len(text), match.end() + 60)])
+        dynamic_explicit_time = nearest_datetime(text, match.start())
         if dynamic_explicit_time:
             date_time = dynamic_explicit_time
             record_time = dynamic_explicit_time
@@ -860,7 +915,7 @@ def extract_blood_pressure_records(text):
             continue
         if is_reference_blood_pressure(sentence):
             continue
-        dynamic_explicit_time = extract_datetime(text[max(0, match.start() - 120):min(len(text), match.end() + 60)])
+        dynamic_explicit_time = nearest_datetime(text, match.start())
         if dynamic_explicit_time:
             date_time = dynamic_explicit_time
             record_time = dynamic_explicit_time
@@ -920,7 +975,7 @@ def extract_blood_pressure_records(text):
         context = clean_value(text[max(0, match.start() - 160):context_end])
         if is_reference_blood_pressure(context):
             continue
-        dynamic_explicit_time = extract_datetime(text[max(0, match.start() - 120):min(len(text), match.end() + 60)])
+        dynamic_explicit_time = nearest_datetime(text, match.start())
         if dynamic_explicit_time:
             date_time = dynamic_explicit_time
             record_time = dynamic_explicit_time

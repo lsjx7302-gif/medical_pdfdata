@@ -255,16 +255,21 @@
   `2024-05-09`，行数不变。
 - 报表层判重（复述副本）不受影响：它比的是原文相似度和来源优先级，同值的不同时段
   会被合成一行而不是丢弃。
+- 动态血压的时间优先绑定**报告旁边印着的检查日期**：取数值前 200 字内最近的日期
+  （test9.pdf 的 `(2026-05-04 赞皇县中医院)`），跨过句号或带「入院记录/记录/病史」的
+  抬头日期不算（那是病历本身的日期）。同一句里列了全天、日间、夜间三个值时，
+  三个值都绑同一个检查日期；抽出来带明确日期的副本在判重时优先于没日期的副本。
+  test9.pdf 的事实表现在三条都是 `2026-05-04`。
 - 「同一口径」只指**数值集合**：人工修正表（`config/blood_pressure_corrections.json`）只在
-  报表层生效，事实层仍用抽取出来的时间，所以同一行的时间两层可能不同
-  （test9.pdf 报表 `2026-05-04` / 事实表 `2026-05-11`，test.pdf 报表 `2026-05-10` / 事实表 `2026-05-25`）。
+  报表层生效，事实层仍用抽取出来的时间，所以同一行的时间两层可能不同。
+  test.pdf 原文没有检查日期，报表仍是 `2026-05-10`（人工修正）、事实表 `2026-05-25`，
   这是遗留问题，见 `docs/待办事项.md` P0-2。
 
 ## 4. 当前卡在哪
 
 目前没有明显运行级 blocker，最近一次状态是：
 
-- 全部测试 106 个：`test_mysql_client` 45 / `test_terminology` 17 / `test_bp_scope` 19 / `test_privacy` 10 / `test_bp_time_resolution` 10 / `test_v5_facts` 5。
+- 全部测试 107 个：`test_mysql_client` 45 / `test_terminology` 17 / `test_bp_scope` 19 / `test_privacy` 10 / `test_bp_time_resolution` 11 / `test_v5_facts` 5。
 - 语法检查的模块已随目录拆分更新，见第 5 节的命令。
 - `tools\verify_db_save.py`：数据库写入成功。
 - 当前 CSV 已重新生成。
@@ -468,7 +473,7 @@ core/reporting/     结构化字段 → 报表
 原 `core/report.py`（1047 行）同样拆成 `reporting/` 下的 report（总装）/ bp_rows / diagnosis_rows / corrections / labels / csv_io 六个模块。改血压报表逻辑看 `bp_rows.py`，改诊断报表看 `diagnosis_rows.py`，人工修正表相关看 `corrections.py`。
 
 两处拆分都是**纯搬运，没有改过任何一行逻辑**，拆分当时 84 个测试和端到端结果与拆分前逐项一致
-（此后只有血压口径收窄（见 3.8）改过行为，当前 106 个用例）。
+（此后只有血压口径收窄（见 3.8）改过行为，当前 107 个用例）。
 
 核心代码：
 
@@ -511,7 +516,7 @@ python tools\generate_detailed_manual.py    # 详细说明书 docx
 python tools\build_project_qa_docx.py       # 项目问答 docx
 ```
 
-测试（106 个用例）：
+测试（107 个用例）：
 
 - `tests/test_privacy.py`
 - `tests/test_mysql_client.py`

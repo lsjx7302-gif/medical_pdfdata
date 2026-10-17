@@ -33,6 +33,24 @@ class BloodPressureTimeResolutionTests(unittest.TestCase):
         self.assertEqual(target["time_precision"], "day")
         self.assertNotEqual(target["date_time"], "2026-05-21 10:30:00")
 
+    def test_dynamic_copy_with_an_explicit_date_wins_the_dedupe(self):
+        """同一份动态血压报告出现多次时，保留带明确日期的那份副本。"""
+        text = (
+            "2026-05-11 入院记录\n"
+            "现病史：就诊于当地医院，24小时动态血压示血压平均值141/77mmHg。\n"
+            "5. 实验室及器械检查：(2026-05-04 赞皇县中医院) 肾功能未见异常，"
+            "24小时动态血压示血压平均值141/77mmHg。"
+        )
+        targets = [
+            record for record in extract_blood_pressure_records(text)
+            if (record["blood_pressure"]["systolic"],
+                record["blood_pressure"]["diastolic"]) == ("141", "77")
+        ]
+
+        self.assertEqual(len(targets), 1)
+        self.assertEqual(targets[0]["date_time"], "2026-05-04")
+        self.assertEqual(targets[0]["time_source"], "dynamic_bp_explicit_nearby_time")
+
     def test_same_bp_at_different_times_is_not_collapsed(self):
         # 用报表范围内的类型验证去重键：同样的数值、不同的时间不能合并。
         raw = {
