@@ -14,7 +14,11 @@ from core.extraction.text import (
 from core.extraction.time_binding import (
     extract_datetime,
 )
-from core.knowledge.manual_records import load_bp_additions
+from core.knowledge.manual_records import (
+    MANUAL_REVIEW_STATUS,
+    load_bp_additions,
+    manual_bp_keys,
+)
 from core.rules import EVENT_HEADINGS
 
 
@@ -208,14 +212,23 @@ def build_blood_pressure_facts(raw, events, source_document_id="", file_name="")
     extraction output. Manually confirmed records are read by both layers too.
     """
     facts = []
+    additions = load_bp_additions(file_name) if file_name else []
     records = list(raw.get("blood_pressure_records", []) or [])
-    if file_name:
-        records.extend(load_bp_additions(file_name))
+    records.extend(additions)
+    manual_keys = manual_bp_keys(additions)
     for index, record in enumerate(records, start=1):
         if not isinstance(record, dict):
             continue
         if not is_kept_bp_measurement_type(record.get("measurement_type", "")):
             continue
+        if record.get("review_status") != MANUAL_REVIEW_STATUS:
+            key = (
+                str((record.get("blood_pressure") or {}).get("systolic", "")),
+                str((record.get("blood_pressure") or {}).get("diastolic", "")),
+                str(record.get("measurement_type", "")),
+            )
+            if key in manual_keys:
+                continue
         bp = record.get("blood_pressure", {}) or {}
         systolic_value = str(bp.get("systolic", "") or "")
         diastolic_value = str(bp.get("diastolic", "") or "")

@@ -192,7 +192,7 @@ def classify_blood_pressure_record(bp, context, stage, date_time, reference_cont
         return "日间血压平均值", "待复核", 0.70
     if "全天血压平均值" in labels:
         return "全天血压平均值", "待复核", 0.70
-    if "动态血压" in labels or "24小时动态" in labels:
+    if "动态血压" in labels or "24小时动态" in labels or re.search(r"ABPM", labels, re.I):
         return "动态血压值", "待复核", 0.65
     if "波动" in context or "范围" in context or "-" in str(bp.get("systolic", "")):
         return "血压范围", "待复核", 0.70
@@ -235,8 +235,9 @@ def is_dynamic_bp_context(text):
     compact = re.sub(r"\s+", "", str(text or ""))
     return bool(re.search(
         r"动态血压|24小时动态|24小时[:：]|全天|全日|白天清醒|日间|夜间睡眠|起床后清醒|"
-        r"收缩压和舒张压均值|收缩压和舒张压平均值|昼夜节律",
+        r"收缩压和舒张压均值|收缩压和舒张压平均值|昼夜节律|ABPM",
         compact,
+        re.I,
     ))
 
 
@@ -289,6 +290,47 @@ def dynamic_bp_measurement_type_near(text, position, window=_DYNAMIC_LABEL_WINDO
     if re.search(_DYNAMIC_MAXIMA_LABEL, fragment[label_end:label_end + 12]):
         return _DYNAMIC_MAXIMA_TYPES.get(measurement_type, measurement_type)
     return measurement_type
+
+
+# OCR 常把 mmHg 写成 mmHgs/mmHs/mmkHg，单位尾部字母不能卡死整段匹配。
+_BP_UNIT = r"(?:mm\s*hg[s]?|mm\s*hs|mm\s*khg)"
+
+_DYNAMIC_HEADER = re.compile(r"动态血压|ABPM", re.I)
+
+_DYNAMIC_HEADER_PERIODS = (
+    (r"24\s*小时|全天|全日", "全天血压平均值"),
+    (r"白天|日间", "日间血压平均值"),
+    (r"夜间|睡眠", "夜间血压平均值"),
+)
+
+_DYNAMIC_HEADER_WINDOW = 300
+
+
+def dynamic_bp_type_for_position(text, position):
+    """Return the measurement type of a dynamic-BP value split across clauses.
+
+    Split averages ("收缩压平均125mmHg……舒张压平均78mmHg") have no slash pair, so
+    the period label may sit on the report header of the previous sentence
+    ("24小时动态血压监测：…。收缩压平均…"). Bind the near label first; otherwise
+    read the closest preceding dynamic-BP header. A header with no period word
+    yields 动态血压值, the category for a whole-record value that is not split by
+    period.
+    """
+    label = dynamic_bp_measurement_type_near(text, position)
+    if label:
+        return label
+    before = str(text or "")[:position]
+    headers = list(_DYNAMIC_HEADER.finditer(before))
+    if not headers:
+        return ""
+    header = headers[-1]
+    if position - header.end() > _DYNAMIC_HEADER_WINDOW:
+        return ""
+    around = before[max(0, header.start() - 12):header.end() + 20]
+    for pattern, name in _DYNAMIC_HEADER_PERIODS:
+        if re.search(pattern, around):
+            return name
+    return "动态血压值"
 
 
 def dynamic_bp_record_time_anchor(text, position):
@@ -721,10 +763,10 @@ def extract_blood_pressure_records(text):
     # Some dynamic reports write systolic and diastolic separately rather than
     # as a slash pair. Combine the matching average and range values.
     separate_dynamic = re.compile(
-        r"收缩压平均(?:值)?\s*(\d{2,3})\s*(?:mmHg|mmhg)\s*[,，;；]?\s*"
-        r"波动于\s*(\d{2,3}\s*-\s*\d{2,3})\s*(?:mmHg|mmhg)\s*[,，;；]?\s*"
-        r"舒张压平均(?:值)?\s*(\d{2,3})\s*(?:mmHg|mmhg)\s*[,，;；]?\s*"
-        r"波动于\s*(\d{2,3}\s*-\s*\d{2,3})\s*(?:mmHg|mmhg)",
+        rf"收缩压平均(?:值)?\s*(\d{{2,3}})\s*{_BP_UNIT}\s*[,，;；]?\s*"
+        rf"波动于\s*(\d{{2,3}}\s*-\s*\d{{2,3}})\s*{_BP_UNIT}\s*[,，;；]?\s*"
+        rf"舒张压平均(?:值)?\s*(\d{{2,3}})\s*{_BP_UNIT}\s*[,，;；]?\s*"
+        rf"波动于\s*(\d{{2,3}}\s*-\s*\d{{2,3}})\s*{_BP_UNIT}",
         re.I,
     )
     existing_pairs = {
@@ -754,7 +796,7 @@ def extract_blood_pressure_records(text):
             date_time = dynamic_record_time[:10] if dynamic_record_time else ""
             record_time = dynamic_record_time
             time_source = "record_date_inferred_for_dynamic_bp" if dynamic_record_time else "dynamic_bp_time_unknown"
-        average_type = dynamic_bp_measurement_type_near(text, match.start(1)) or "全天血压平均值"
+        average_type = dynamic_bp_type_for_position(text, match.start(1)) or "动态血压值"
         for pair, measurement_type in ((average, average_type), (ranges, "血压范围")):
             if pair in existing_pairs:
                 continue
@@ -781,6 +823,76 @@ def extract_blood_pressure_records(text):
                 "is_reference": False,
             })
             existing_pairs.add(pair)
+
+    # ABPM reports also print the averages as "收缩压平均125mmHg，舒张压平均
+    # 78mmHg" (no 波动于 range) or drop 平均 entirely
+    # ("动态血压：收缩压115mmHg，舒张压64mmHg"). Fuse the clause into one record,
+    # but only when the dynamic-BP wording is in the same sentence, or the values
+    # say 平均 and the report header is just before — otherwise a narrative that
+    # mentions systolic and diastolic separately would become a measurement.
+    split_dynamic = re.compile(
+        rf"收缩压(?:平均|均值|平均值)?\s*[:：]?\s*(\d{{2,3}})\s*{_BP_UNIT}"
+        rf"[^。；;]{{0,80}}?"
+        rf"舒张压(?:平均|均值|平均值)?\s*[:：]?\s*(\d{{2,3}})\s*{_BP_UNIT}",
+        re.I,
+    )
+    for match in split_dynamic.finditer(text):
+        sentence_start = max(text.rfind(mark, 0, match.start()) for mark in ("。", "；", ";", "\n"))
+        sentence_end_candidates = [
+            pos for pos in (
+                text.find("。", match.end()),
+                text.find("；", match.end()),
+                text.find(";", match.end()),
+                text.find("\n", match.end()),
+            )
+            if pos >= 0
+        ]
+        sentence_end = min(sentence_end_candidates) + 1 if sentence_end_candidates else len(text)
+        sentence = clean_value(text[sentence_start + 1:sentence_end])
+        window = text[max(0, match.start() - _DYNAMIC_HEADER_WINDOW):match.end()]
+        average_wording = "平均" in match.group(0) or "均值" in match.group(0)
+        if not is_dynamic_bp_context(sentence) and not (
+            average_wording and is_dynamic_bp_context(window)
+        ):
+            continue
+        pair = (match.group(1), match.group(2))
+        if pair in existing_pairs:
+            continue
+        if is_reference_blood_pressure(sentence):
+            continue
+        dynamic_explicit_time = extract_datetime(text[max(0, match.start() - 120):min(len(text), match.end() + 60)])
+        if dynamic_explicit_time:
+            date_time = dynamic_explicit_time
+            record_time = dynamic_explicit_time
+            time_source = "dynamic_bp_explicit_nearby_time"
+        else:
+            dynamic_record_time, _ = dynamic_bp_record_time_anchor(text, match.start())
+            date_time = dynamic_record_time[:10] if dynamic_record_time else ""
+            record_time = dynamic_record_time
+            time_source = "record_date_inferred_for_dynamic_bp" if dynamic_record_time else "dynamic_bp_time_unknown"
+        records.append({
+            "index": len(records) + 1,
+            "stage": "动态血压",
+            "stage_with_date": f"动态血压（{date_time}）" if date_time else "动态血压",
+            "date": date_time[:10] if date_time else "",
+            "date_time": date_time,
+            "record_time": record_time,
+            "time_source": time_source,
+            "section": "动态血压",
+            "department": nearest_department(text, match.start()),
+            "location_confidence": 0.85,
+            "measurement_type": dynamic_bp_type_for_position(text, match.start(1)) or "动态血压值",
+            "review_status": "待复核",
+            "confidence": 0.70,
+            "source_text": f"{pair[0]}/{pair[1]}mmHg",
+            "admission_index": nearest_admission_index(text, match.start()),
+            "blood_pressure": {"systolic": pair[0], "diastolic": pair[1], "raw": f"{pair[0]}/{pair[1]}mmHg"},
+            "context": sentence[:400],
+            "source_start": match.start(),
+            "source_end": match.end(),
+            "is_reference": False,
+        })
+        existing_pairs.add(pair)
 
     # OCR sometimes drops the slash in dynamic-BP averages, for example
     # "收缩压和舒张压均值 151 654" for roughly "151/65". Apply this only in

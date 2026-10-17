@@ -242,6 +242,17 @@
   「全天血压平均值、日间血压平均值」。**所以两层比的是数值集合，行数可以差**：
   样例病历 10 份重跑后事实表 20 行、报表 19 行，数值集合逐文件一致
   （`tests/test_bp_scope.py::SampleCorpusScopeTests` 守着这条）。
+- 值的写法不求「动态血压值」这几个字，认的是语义：`ABPM` 缩写算动态血压；
+  收缩压、舒张压分开写
+  （`收缩压平均125mmHg，波动于103-168mmHg；舒张压平均78mmHgs，波动于57-113mmHg`，
+  test1.pdf 的真实写法）会合成一条；没有 X/Y 对的 `收缩压115mmHg，舒张压64mmHg`
+  只要同一句里有动态血压字样也会合成。分句写的平均值跟报告抬头定类型
+  （`24小时动态血压监测：…。收缩压平均…` → 全天血压平均值），抬头没有时段词的写成
+  `动态血压值`。普通病程里分开提到的收缩压/舒张压不会被合成，`tests/test_bp_scope.py`
+  有反例测试。
+- test1.pdf 的 `125/78` 原先只能靠人工补录，现在抽取层也能认出来；两层都让
+  **人工确认的记录优先**（同值、同测量类型时丢弃自动抽取的那条），所以日期仍是人工核对的
+  `2024-05-09`，行数不变。
 - 报表层判重（复述副本）不受影响：它比的是原文相似度和来源优先级，同值的不同时段
   会被合成一行而不是丢弃。
 - 「同一口径」只指**数值集合**：人工修正表（`config/blood_pressure_corrections.json`）只在
@@ -253,7 +264,7 @@
 
 目前没有明显运行级 blocker，最近一次状态是：
 
-- 全部测试 100 个：`test_mysql_client` 45 / `test_terminology` 17 / `test_bp_scope` 13 / `test_privacy` 10 / `test_bp_time_resolution` 10 / `test_v5_facts` 5。
+- 全部测试 106 个：`test_mysql_client` 45 / `test_terminology` 17 / `test_bp_scope` 19 / `test_privacy` 10 / `test_bp_time_resolution` 10 / `test_v5_facts` 5。
 - 语法检查的模块已随目录拆分更新，见第 5 节的命令。
 - `tools\verify_db_save.py`：数据库写入成功。
 - 当前 CSV 已重新生成。
@@ -457,7 +468,7 @@ core/reporting/     结构化字段 → 报表
 原 `core/report.py`（1047 行）同样拆成 `reporting/` 下的 report（总装）/ bp_rows / diagnosis_rows / corrections / labels / csv_io 六个模块。改血压报表逻辑看 `bp_rows.py`，改诊断报表看 `diagnosis_rows.py`，人工修正表相关看 `corrections.py`。
 
 两处拆分都是**纯搬运，没有改过任何一行逻辑**，拆分当时 84 个测试和端到端结果与拆分前逐项一致
-（此后只有血压口径收窄（见 3.8）改过行为，当前 100 个用例）。
+（此后只有血压口径收窄（见 3.8）改过行为，当前 106 个用例）。
 
 核心代码：
 
@@ -500,7 +511,7 @@ python tools\generate_detailed_manual.py    # 详细说明书 docx
 python tools\build_project_qa_docx.py       # 项目问答 docx
 ```
 
-测试（100 个用例）：
+测试（106 个用例）：
 
 - `tests/test_privacy.py`
 - `tests/test_mysql_client.py`

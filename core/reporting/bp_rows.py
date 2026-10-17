@@ -8,7 +8,11 @@ from core.extraction.blood_pressure import (
 )
 from core.extraction.time_binding import extract_datetime
 from pathlib import Path
-from core.knowledge.manual_records import load_bp_additions
+from core.knowledge.manual_records import (
+    MANUAL_REVIEW_STATUS,
+    load_bp_additions,
+    manual_bp_keys,
+)
 from core.reporting.corrections import _apply_bp_correction, _load_bp_corrections, _resolve_duplicate_result
 from core.reporting.labels import _display_identifiers, _record_datetime, _treatment_stage
 
@@ -326,7 +330,9 @@ def result_to_bp_rows(result):
     seen = {}
     items = [item if isinstance(item, dict) else {} for item in raw.get("blood_pressure_records", []) or []]
     items.extend(_recover_bp_records_from_diagnoses(raw))
-    items.extend(load_bp_additions(rules_file_name))
+    additions = load_bp_additions(rules_file_name)
+    items.extend(additions)
+    manual_keys = manual_bp_keys(additions)
     confirmed_values = {
         (str(item.get("blood_pressure", {}).get("systolic", "")),
          str(item.get("blood_pressure", {}).get("diastolic", "")))
@@ -352,6 +358,14 @@ def result_to_bp_rows(result):
         measurement_type = _infer_bp_measurement_type(item)
         if measurement_type == "医院建议/参考值":
             continue
+        if item.get("review_status") != MANUAL_REVIEW_STATUS:
+            auto_key = (
+                str(bp.get("systolic", "")),
+                str(bp.get("diastolic", "")),
+                str(item.get("measurement_type", "")),
+            )
+            if auto_key in manual_keys:
+                continue
         if item.get("is_reference") is True:
             continue
         if _bp_is_diagnostic_threshold(item):

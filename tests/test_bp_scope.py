@@ -8,6 +8,7 @@
 import json
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from core.extraction.blood_pressure import (
     KEPT_BP_MEASUREMENT_TYPES,
@@ -173,6 +174,70 @@ class ReportedBpScopeTests(unittest.TestCase):
                 ("163", "80"): "全天血压平均值、日间血压平均值",
             },
         )
+
+    def test_abpm_abbreviation_is_a_dynamic_value(self):
+        """英文缩写 ABPM 也是动态血压的意思，不能当成普通实测值丢掉。"""
+        text = "2026-05-01 08:00 ABPM：115/64mmHg。"
+        pairs = reported_pairs(text)
+
+        self.assertEqual(pairs, {("115", "64"): "动态血压值"})
+        self.assertEqual(fact_pairs(text), pairs)
+
+    def test_split_systolic_and_diastolic_averages_are_fused(self):
+        """收缩压、舒张压分开写（没有 X/Y 对）时要合成一条动态血压记录。"""
+        text = "2026-05-01 08:00 动态血压监测结果：收缩压平均115mmHg，舒张压平均64mmHg。"
+        pairs = reported_pairs(text)
+
+        self.assertEqual(pairs, {("115", "64"): "动态血压值"})
+        self.assertEqual(fact_pairs(text), pairs)
+
+    def test_split_pair_without_average_wording_is_fused(self):
+        text = "2026-05-01 08:00 动态血压：收缩压115mmHg，舒张压64mmHg。"
+        self.assertEqual(reported_pairs(text), {("115", "64"): "动态血压值"})
+
+    def test_split_average_takes_the_period_of_the_report_header(self):
+        """分句写的平均值跟着报告抬头定类型；mmHgs 这类 OCR 单位也要认。"""
+        text = (
+            "2026-05-01 08:00 24小时动态血压监测：血压负荷22%。"
+            "收缩压平均125mmHg，波动于103-168mmHg；"
+            "舒张压平均78mmHgs，波动于57-113mmHg。"
+        )
+        pairs = reported_pairs(text)
+
+        self.assertEqual(pairs, {("125", "78"): "全天血压平均值"})
+        self.assertEqual(fact_pairs(text), pairs)
+
+    def test_narrative_systolic_and_diastolic_are_not_fused(self):
+        """普通病程里分开提到的收缩压和舒张压不是一次动态血压测量。"""
+        text = "2026-05-02 10:00 病程记录。患者诉收缩压160mmHg，服用降压药后舒张压90mmHg。"
+        self.assertEqual(reported_pairs(text), {})
+        self.assertEqual(fact_pairs(text), {})
+
+    def test_manual_addition_wins_over_the_same_extracted_value(self):
+        """抽取层新认出的值人工已经核对过时，以人工记录的日期为准，不重复入库。"""
+        text = (
+            "2026-05-01 08:00 24小时动态血压监测：血压负荷22%。"
+            "收缩压平均125mmHg，波动于103-168mmHg；"
+            "舒张压平均78mmHgs，波动于57-113mmHg。"
+        )
+        addition = {
+            "blood_pressure": {"systolic": "125", "diastolic": "78"},
+            "measurement_type": "全天血压平均值",
+            "review_status": "人工确认",
+            "date_time": "2024-05-09",
+        }
+        raw = extract_by_rules(text)
+        with patch("core.knowledge.facts.load_bp_additions", return_value=[addition]), patch(
+            "core.reporting.bp_rows.load_bp_additions", return_value=[addition]
+        ):
+            facts = build_standardized_facts(text, raw, pdf_path="case.pdf")["blood_pressures"]
+            rows = result_to_bp_rows({"file_name": "case.pdf", "raw": raw})
+
+        self.assertEqual(
+            [(f["systolic"], f["diastolic"], f["measurement_time"]) for f in facts],
+            [("125", "78", "2024-05-09")],
+        )
+        self.assertEqual([(row["收缩压"], row["舒张压"]) for row in rows], [("125", "78")])
 
     def test_report_rows_and_facts_share_the_same_scope(self):
         rows = reported_pairs(DYNAMIC_REPORT_TEXT)
