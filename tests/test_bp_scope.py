@@ -137,6 +137,14 @@ class ReportedBpScopeTests(unittest.TestCase):
             },
         )
 
+    def test_dynamic_value_without_period_label_is_kept(self):
+        """报告只给一个均值、没分时段时，类型是「动态血压值」，仍然进两层。"""
+        text = "2026-05-01 08:00 动态血压监测：血压均值115/64mmHg。"
+        pairs = reported_pairs(text)
+
+        self.assertEqual(pairs, {("115", "64"): "动态血压值"})
+        self.assertEqual(fact_pairs(text), pairs)
+
     def test_report_rows_and_facts_share_the_same_scope(self):
         rows = reported_pairs(DYNAMIC_REPORT_TEXT)
         facts = fact_pairs(DYNAMIC_REPORT_TEXT)

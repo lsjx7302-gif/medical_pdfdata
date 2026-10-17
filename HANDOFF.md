@@ -247,7 +247,7 @@
 
 目前没有明显运行级 blocker，最近一次状态是：
 
-- 全部测试 98 个：`test_mysql_client` 45 / `test_terminology` 17 / `test_bp_scope` 11 / `test_privacy` 10 / `test_bp_time_resolution` 10 / `test_v5_facts` 5。
+- 全部测试 99 个：`test_mysql_client` 45 / `test_terminology` 17 / `test_bp_scope` 12 / `test_privacy` 10 / `test_bp_time_resolution` 10 / `test_v5_facts` 5。
 - 语法检查的模块已随目录拆分更新，见第 5 节的命令。
 - `tools\verify_db_save.py`：数据库写入成功。
 - 当前 CSV 已重新生成。
@@ -451,7 +451,7 @@ core/reporting/     结构化字段 → 报表
 原 `core/report.py`（1047 行）同样拆成 `reporting/` 下的 report（总装）/ bp_rows / diagnosis_rows / corrections / labels / csv_io 六个模块。改血压报表逻辑看 `bp_rows.py`，改诊断报表看 `diagnosis_rows.py`，人工修正表相关看 `corrections.py`。
 
 两处拆分都是**纯搬运，没有改过任何一行逻辑**，拆分当时 84 个测试和端到端结果与拆分前逐项一致
-（此后只有血压口径收窄（见 3.8）改过行为，当前 98 个用例）。
+（此后只有血压口径收窄（见 3.8）改过行为，当前 99 个用例）。
 
 核心代码：
 
@@ -494,7 +494,7 @@ python tools\generate_detailed_manual.py    # 详细说明书 docx
 python tools\build_project_qa_docx.py       # 项目问答 docx
 ```
 
-测试（98 个用例）：
+测试（99 个用例）：
 
 - `tests/test_privacy.py`
 - `tests/test_mysql_client.py`
