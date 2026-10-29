@@ -79,6 +79,8 @@ class MySQLClient:
             diagnosis_id BIGINT AUTO_INCREMENT PRIMARY KEY,
             patient_id VARCHAR(100) NOT NULL,
             disease_name VARCHAR(255),
+            icd11_code VARCHAR(500),
+            icd11_title VARCHAR(500),
             department VARCHAR(100),
             diagnosis_time DATETIME NULL,
             diagnosis_type VARCHAR(50),
@@ -436,6 +438,8 @@ class MySQLClient:
             "ALTER TABLE clinical_indicator MODIFY trend_timestamp DATETIME NULL",
             "ALTER TABLE blood_pressure ADD COLUMN record_time DATETIME NULL",
             "ALTER TABLE blood_pressure ADD COLUMN record_time_text VARCHAR(100)",
+            "ALTER TABLE diagnosis_info ADD COLUMN icd11_code VARCHAR(500)",
+            "ALTER TABLE diagnosis_info ADD COLUMN icd11_title VARCHAR(500)",
             "ALTER TABLE diagnosis_info ADD COLUMN department VARCHAR(100)",
             "ALTER TABLE diagnosis_info ADD COLUMN diagnosis_type VARCHAR(50)",
             "ALTER TABLE diagnosis_info ADD COLUMN certainty VARCHAR(50)",
@@ -665,6 +669,8 @@ class MySQLClient:
                 time_source=row.get("时间来源", ""),
                 source_section=row.get("来源段落", ""),
                 event_type=row.get("事件类型", ""),
+                icd11_code=row.get("ICD-11编码", ""),
+                icd11_title=row.get("ICD-11名称", ""),
             )
 
         related_diagnosis = pick_related_diagnosis(diagnoses)
@@ -988,6 +994,41 @@ class MySQLClient:
                     "INSERT INTO terminology_review (mapping_id, status) VALUES (%s, 'pending')",
                     (mapping_id,)
                 )
+        self.supersede_stale_terminology_reviews(patient_id, seen)
+
+    def supersede_stale_terminology_reviews(self, patient_id, current_keys):
+        """Close pending reviews the latest run no longer produces.
+
+        terminology_mapping is append-only for traceability, so a rerun after a
+        normalization fix would otherwise leave the old term's review in the
+        queue forever. ``current_keys`` are the (term type, normalized term,
+        version) triples from this run; anything else is marked superseded
+        instead of deleted.
+        """
+        self.cursor.execute(
+            """SELECT r.review_id, m.term_type, m.normalized_term,
+                      m.terminology_version
+               FROM terminology_review r
+               JOIN terminology_mapping m ON m.mapping_id=r.mapping_id
+               WHERE m.patient_id=%s AND r.status='pending'""",
+            (patient_id,)
+        )
+        stale = [
+            review_id
+            for review_id, term_type, normalized_term, version in self.cursor.fetchall()
+            if (term_type, normalize_term(normalized_term), version) not in current_keys
+        ]
+        if not stale:
+            return
+        placeholders = ",".join(["%s"] * len(stale))
+        self.cursor.execute(
+            f"""UPDATE terminology_review
+                SET status='superseded', reviewer='system',
+                    comment_text='重跑后该术语不再由当前抽取结果产生或归一化结果已变化',
+                    reviewed_at=NOW()
+                WHERE review_id IN ({placeholders})""",
+            tuple(stale)
+        )
 
     def update_terminology_mapping_icd11(self, mapping_id, mapping):
         icd11 = mapping.get("icd11_selected") or {}
@@ -1215,6 +1256,112 @@ class MySQLClient:
         )
         return [dict(zip(keys, row)) for row in self.cursor.fetchall()]
 
+    def list_pending_terminology_rows(self):
+        """Return every pending review row with the evidence used to queue it."""
+        self.cursor.execute(
+            """SELECT r.review_id, m.patient_id, m.source_field, m.raw_term,
+                      m.normalized_term, m.term_type, m.confidence, m.decision,
+                      m.concept_id, m.match_evidence
+               FROM terminology_review r
+               JOIN terminology_mapping m ON m.mapping_id=r.mapping_id
+               WHERE r.status='pending'
+               ORDER BY m.term_type, m.normalized_term, m.patient_id"""
+        )
+        keys = (
+            "review_id", "patient_id", "source_field", "raw_term",
+            "normalized_term", "term_type", "confidence", "decision",
+            "concept_id", "match_evidence",
+        )
+        return [dict(zip(keys, row)) for row in self.cursor.fetchall()]
+
+    def count_terminology_mapping_decisions(self):
+        """Count mappings that are either auto-approved or still have a review.
+
+        Historical rows stay for traceability but must not inflate the current
+        auto-approval / review shares. Rows whose pending review was deleted as
+        an invalid/duplicate term are also excluded: no decision is waiting.
+        """
+        self.cursor.execute(
+            """SELECT m.decision, COUNT(*) FROM terminology_mapping m
+               WHERE m.decision='auto_approved'
+                  OR EXISTS (
+                      SELECT 1 FROM terminology_review r
+                      WHERE r.mapping_id=m.mapping_id AND r.status<>'superseded'
+                  )
+               GROUP BY m.decision"""
+        )
+        return dict(self.cursor.fetchall())
+
+    def count_terminology_mappings(self):
+        self.cursor.execute("SELECT COUNT(*) FROM terminology_mapping")
+        return self.cursor.fetchone()[0]
+
+    def count_learned_terminology_reuse(self):
+        """Mappings whose match came from a persisted human conclusion."""
+        # JSON null is not SQL NULL: every row has the key, only reused matches
+        # carry an object. Compare the JSON type, not IS NOT NULL.
+        self.cursor.execute(
+            """SELECT COUNT(*) FROM terminology_mapping
+               WHERE JSON_TYPE(JSON_EXTRACT(match_evidence, '$.learned_from')) = 'OBJECT'"""
+        )
+        return self.cursor.fetchone()[0]
+
+    def list_terminology_mapping_terms(self):
+        """Current mapping surfaces, for cross-patient rejection checks."""
+        self.cursor.execute(
+            """SELECT m.patient_id, m.normalized_term, m.raw_term, m.term_type,
+                      m.decision
+               FROM terminology_mapping m
+               WHERE NOT EXISTS (
+                   SELECT 1 FROM terminology_review r
+                   WHERE r.mapping_id=m.mapping_id AND r.status='superseded'
+               )"""
+        )
+        keys = ("patient_id", "normalized_term", "raw_term", "term_type", "decision")
+        return [dict(zip(keys, row)) for row in self.cursor.fetchall()]
+
+    def list_terminology_concept_terms(self):
+        """Active concept names and descriptions for surface-collision checks."""
+        self.cursor.execute(
+            """SELECT c.concept_id, c.term_type, c.preferred_name,
+                      d.term_text, d.normalized_term, d.description_type
+               FROM terminology_concept c
+               LEFT JOIN terminology_description d
+                 ON d.concept_id=c.concept_id
+                AND d.terminology_version=c.terminology_version
+                AND d.status='active'
+               WHERE c.active=1"""
+        )
+        items = []
+        seen = set()
+        for (
+            concept_id, term_type, preferred,
+            term_text, normalized, description_type
+        ) in self.cursor.fetchall():
+            pairs = [(preferred, normalize_term(preferred), "preferred")]
+            if term_text:
+                pairs.append((
+                    term_text,
+                    normalize_term(normalized or term_text),
+                    description_type or "",
+                ))
+            for term, surface, kind in pairs:
+                if not term or not surface:
+                    continue
+                marker = (concept_id, surface)
+                if marker in seen:
+                    continue
+                seen.add(marker)
+                items.append({
+                    "concept_id": concept_id,
+                    "term_type": term_type,
+                    "preferred_name": preferred,
+                    "term": term,
+                    "normalized_term": surface,
+                    "description_type": kind,
+                })
+        return items
+
     def search_terminology_concepts(self, keyword, limit=20):
         like = f"%{keyword}%"
         self.cursor.execute(
@@ -1256,17 +1403,21 @@ class MySQLClient:
         certainty="",
         time_source="",
         source_section="",
-        event_type=""
+        event_type="",
+        icd11_code="",
+        icd11_title=""
     ):
         sql = """
         INSERT INTO diagnosis_info
-        (patient_id, disease_name, department, diagnosis_time,
+        (patient_id, disease_name, icd11_code, icd11_title, department, diagnosis_time,
          diagnosis_type, certainty, time_source, source_section, event_type, diagnosis_basis)
-        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
         """
         self.cursor.execute(sql, (
             patient_id,
             disease_name,
+            icd11_code,
+            icd11_title,
             department,
             normalize_mysql_datetime(diagnosis_time),
             diagnosis_type,

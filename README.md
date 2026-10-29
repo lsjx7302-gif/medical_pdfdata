@@ -39,7 +39,7 @@ copy .env.example .env
 
 | 变量 | 说明 |
 |---|---|
-| `SILICONFLOW_API_KEY` | 大模型接口密钥。规则抽不到目标字段时才会用到。[申请地址](https://cloud.siliconflow.cn/account/ak) |
+| `SILICONFLOW_API_KEY` | 大模型接口密钥。规则抽不到目标字段时使用；开启动态血压兜底后也会使用。[申请地址](https://cloud.siliconflow.cn/account/ak) |
 
 **选填**（都有默认值，见 `.env.example`）：
 
@@ -53,6 +53,11 @@ copy .env.example .env
 | `TESSERACT_CMD` | 自动按候选路径查找 |
 | `MEDICAL_EXTRACT_MODE` | `fast` |
 | `MEDICAL_ARCHIVE_RETENTION_DAYS` | `7`（全文存档保留天数；`0`=不存档，负数=永久） |
+| `MEDICAL_BP_LLM` | `0`（设为 `1` 开启动态血压页级大模型兜底） |
+| `MEDICAL_BP_LLM_MAX_PAGES` | `3`（每份病历最多送几页；`0` 表示不送） |
+| `MEDICAL_BP_LLM_MAX_TOKENS` | `8192` |
+| `MEDICAL_BP_LLM_DISABLE_THINKING` | `0`（供应商不支持 thinking 参数时保持 `0`） |
+| `MEDICAL_BP_LLM_CACHE` | `1`（缓存已成功的页级响应） |
 
 > **不要把密钥写进源码。** 读取逻辑集中在 `core/settings.py`，优先级是：真实环境变量 > `.env` 文件 > 代码里的默认值。
 
@@ -65,14 +70,19 @@ python main.py data/raw/pdf/test3.pdf --output-dir output
 # 只出 JSON，不写数据库
 python main.py data/raw/pdf --output-dir output --no-db
 
+# 开启动态血压页级大模型兜底（默认关闭）
+python main.py data/raw/pdf --output-dir output_bp_llm --no-db --bp-llm
+
 # 跑测试
-python -m unittest tests.test_privacy tests.test_mysql_client tests.test_terminology tests.test_terminology_learned tests.test_v5_facts tests.test_bp_time_resolution tests.test_bp_scope
+python -m unittest tests.test_privacy tests.test_mysql_client tests.test_terminology tests.test_terminology_learned tests.test_terminology_audit tests.test_v5_facts tests.test_bp_time_resolution tests.test_bp_scope tests.test_bp_llm
 
 # 校验数据库写入结果
 python tools/verify_db_save.py
 
 # 人工审核术语映射（结论自动沉淀，后续同术语直接复用）
 python tools/review_terminology.py list
+python tools/review_terminology.py stats   # 自动通过/人工审核比例、队列构成
+python tools/review_terminology.py audit   # 「不应映射」是否误伤同形词
 
 # 预览超过保留期的全文存档 / PDF 文本缓存（默认不删除）
 python tools/prune_archives.py
@@ -82,12 +92,17 @@ python tools/prune_archives.py --apply
 
 抽取模式：`--mode fast`（默认，规则优先少调模型）/ `--mode accurate`（选诊断相关片段补充调用模型）。
 
+动态血压兜底：`--bp-llm`（或 `MEDICAL_BP_LLM=1`）只对评分最高的几页动态血压报告调用模型，
+用来补 OCR 粘连、单位损坏导致的漏值。开启后即使规则已抽到血压，也会对候选页调用模型，
+**会额外产生耗时和 API 费用**；默认关闭。模型只提供候选，数值/时段仍以规则为准；规则没抽到、
+只有模型抽到的记录会标 `LLM待复核`。
+
 ## 输出
 
 | 位置 | 内容 |
 |---|---|
 | `output/json/*.json` | 每个 PDF 的结构化结果（不含全文，长期保留） |
-| `output/tables/*.csv` | 总览表 / 血压记录表 / 诊断表 |
+| `output/tables/*.csv` | 总览表 / 血压记录表 / 诊断表（诊断表含与病名对齐的 ICD-11 编码/名称列） |
 | MySQL `medical_record` | 脱敏全文 + 完整 JSON 快照，排障用，默认只留 7 天 |
 
 原始 PDF 是**输入箱，不是系统存档**：处理完成后由上游/调用方决定是否删除。
@@ -115,6 +130,7 @@ core/
     time_binding.py        时间解析，以及血压时间归属规则
     sections.py            章节、科室、第几次入院的定位
     blood_pressure.py      血压解析、过滤、时间分类、记录抽取
+    bp_llm.py              动态血压页级大模型兜底（opt-in：选页、校验、合并）
     diagnosis.py           诊断抽取（含会诊）
     rules.py               规则抽取入口 + 大模型兜底
     fusion.py              多来源抽取结果合并

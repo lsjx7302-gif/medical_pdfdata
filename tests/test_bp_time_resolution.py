@@ -99,26 +99,83 @@ class BloodPressureTimeResolutionTests(unittest.TestCase):
 
         self.assertIn(("115", "64"), pairs)
         self.assertNotIn(("151", "65"), pairs)
-        return
-        text = (
-            "2026-04-24 动态血压监测："
-            "收缩压和舒张压均值 151 654；"
-            "夜间睡眠时段收缩压和舒张压均值105/58。"
-        )
-        records = extract_blood_pressure_records(text)
-        pairs = {
-            (item["blood_pressure"]["systolic"], item["blood_pressure"]["diastolic"])
-            for item in records
-        }
-
-        self.assertIn(("151", "65"), pairs)
         repaired = next(
             item for item in records
-            if item["blood_pressure"]["systolic"] == "151"
+            if item["blood_pressure"]["systolic"] == "115"
         )
-        self.assertEqual(repaired["time_source"], "动态血压OCR修正")
+        self.assertEqual(repaired["time_source"], "dynamic_bp_time_unknown")
         self.assertEqual(repaired["review_status"], "OCR修正待复核")
 
+    def test_dynamic_bp_uses_progress_note_header_over_completion_time(self):
+        """动态血压落在病程记录里时，取该病程记录抬头日期，不取会诊完成时间。"""
+        text = (
+            "2026-05-01 11:25 入院记录\n"
+            "记录日期：2026-05-01 11:25\n"
+            "入院情况：患儿发现血压升高。\n"
+            "完成时间：2026-05-03 15:34:11 会诊医师：主治医师鲍玉星\n"
+            "病程记录\n"
+            "2026-05-03 09:57 “ 主任医师查房记录李博副主任医师查房记录：患儿无发热。\n"
+            "24小时动态血压监测：24小时平均血压127/64mmHg，收缩压昼夜节律减弱。\n"
+        )
+        target = extract_blood_pressure_records(text)[0]
+
+        self.assertEqual(target["date_time"], "2026-05-03")
+        self.assertEqual(target["record_time"], "2026-05-03 09:57:00")
+        self.assertEqual(target["time_source"], "dynamic_bp_progress_note_time")
+        self.assertEqual(target["measurement_type"], "全天血压平均值")
+        self.assertEqual(target["review_status"], "已确认")
+
+    def test_dynamic_bp_record_header_date_is_only_estimated(self):
+        """出院记录里的动态血压只能借出院时间推定，不能标成已确认。"""
+        text = (
+            "2026-05-01 11:25 入院记录\n"
+            "记录日期：2026-05-01 11:25\n"
+            "2026-05-05 出院记录\n"
+            "入院时间：2026-05-01 11:25\n"
+            "出院时间：2026-05-05 08:00\n"
+            "辅助检查：动态血压：24小时收缩压和舒张压平均值132/64mmHg，"
+            "白天清醒时段收缩压和舒张压平均值136/65mmHg，"
+            "夜间睡眠时段收缩压和舒张压平均值112/58mmHg。\n"
+        )
+        records = extract_blood_pressure_records(text)
+
+        self.assertEqual({item["date_time"] for item in records}, {"2026-05-05"})
+        self.assertEqual(
+            {item["time_source"] for item in records},
+            {"dynamic_bp_record_header_time"},
+        )
+        self.assertEqual({item["review_status"] for item in records}, {"推定时间"})
+
+    def test_completion_time_outside_consult_note_does_not_anchor_dynamic_bp(self):
+        text = (
+            "2026-05-01 11:25 入院记录\n"
+            "记录日期：2026-05-01 11:25\n"
+            "完成时间：2026-05-02 15:00 会诊医师：主治医师鲍玉星\n"
+            "完善24小时动态血压监测：24小时平均血压127/64mmHg。\n"
+        )
+        target = extract_blood_pressure_records(text)[0]
+
+        self.assertEqual(target["date_time"], "2026-05-01")
+        self.assertEqual(target["time_source"], "dynamic_bp_record_header_time")
+
+    def test_ocr_damaged_progress_note_date_is_repaired_but_needs_review(self):
+        text = (
+            "2O26-O5-O4 1O:3O “ 主任医师查房记录李博副主任医师查房记录：患儿体温正常。\n"
+            "24小时动态血压监测：24小时平均血压127/64mmHg。\n"
+        )
+        target = extract_blood_pressure_records(text)[0]
+
+        self.assertEqual(target["date_time"], "2026-05-04")
+        self.assertEqual(target["time_source"], "dynamic_bp_progress_note_time")
+        self.assertEqual(target["review_status"], "OCR修正待复核")
+
+    def test_dynamic_bp_without_any_date_stays_time_unconfirmed(self):
+        text = "动态血压监测：24小时平均血压127/64mmHg，收缩压昼夜节律减弱。\n"
+        target = extract_blood_pressure_records(text)[0]
+
+        self.assertEqual(target["date_time"], "")
+        self.assertEqual(target["time_source"], "dynamic_bp_time_unknown")
+        self.assertEqual(target["review_status"], "时间待确认")
 
     def test_advice_threshold_bp_is_not_extracted(self):
         text = (

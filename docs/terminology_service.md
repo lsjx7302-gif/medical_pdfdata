@@ -88,6 +88,19 @@ ICD-11 接入不替代本地概念库。系统先完成本地概念映射，再�
 和 `trend` 等属性。例如“空腹血清葡萄糖定量上升”的基础概念是“葡萄糖”，
 属性为血清、空腹、定量和上升。
 
+## 诊断表里的 ICD-11 编码
+
+`normalized_terms` 里的 ICD-11 结果会同步到诊断报表行（CSV / JSON `report_rows` /
+MySQL `diagnosis_info`）：
+
+- `ICD-11编码`、`ICD-11名称` 两列与 `诊断内容` 的病名顺序一致，用 `、` 拼接；
+- 只发布**已核验**的编码：分数 ≥ 0.90，或标题/命中词与查询词完全一致；
+  低分候选仍保存在 `icd11_candidates` / `diagnosis_code_mapping` 作为审核证据；
+- 病名缺失时，报表层可用同一个 `ICDAPIClient` 直接查询一次，门槛不变；服务不可用时
+  标 `未匹配`，不阻断报表；
+- `高血压` → `高血压 2 级`、`贫血` → `中度贫血` 这类不改变疾病身份的限定词允许借用编码；
+  `肾性`、`原发性`、`2型` 等会改变疾病身份的限定词不借用。
+
 ## 数据库表
 
 - `terminology_version`：术语包及外部标准版本；
@@ -154,7 +167,10 @@ client.review_terminology_mapping(
 )
 ```
 
-审核状态只允许 `approved`、`rejected` 或 `corrected`。原始候选和评分证据不会删除。
+人工审核状态只允许 `approved`、`rejected` 或 `corrected`。原始候选和评分证据不会删除。
+另有系统状态 `superseded`：重跑后某条 pending 对应的术语不再由当前抽取结果产生，
+或归一化结果已变化时，`supersede_stale_terminology_reviews()` 把它标成失效，
+不删除记录，保留追溯。队列统计只应看 `status='pending'`。
 
 ## 人工审核成果复用
 
@@ -174,22 +190,35 @@ client.review_terminology_mapping(
 结果里会多一个 `learned_from`（审核人、备注、来源 `review_id`），
 `match_evidence` 也会保存它，便于追溯。
 
+疾病类在计算查找键前会先应用 `diagnosis_ocr_corrections`（与诊断抽取同一套规则），
+所以 `肥胖疙` / `肥胖疟` / `肥胖疳` 与 `肥胖症` 共用一条 `match_key`。
+只在疾病类应用：检验、症状的字面保持原样，避免把同形字改坏。
+如果库中已有按未纠错字面写下的 learned 行，新键不会自动命中，需要重审或迁移。
+
 `main.py` 在写数据库的模式下每次运行前读取一次 `terminology_learned`；
 `--no-db` 模式不读数据库，因此不会复用。读取失败只会打印警告，不影响抽取。
 
-**存量 pending**：这张表建立之前已经排队的审核任务不会自动消失（那是历史批次），
-需要审核员处理一次；之后的新患者、新术语不会再为同一个术语重复排队。
+**存量 pending**：仍然会产生审核任务的术语需要审核员处理一次；重跑后不再产生、
+或归一化结果已变化的 pending 会被系统标成 `superseded`，不会永远堆在队列里。
+同一术语跨患者重复排队时，审一次即可覆盖后续患者。
 
 命令行入口：
 
 ```powershell
 python tools/review_terminology.py list
+python tools/review_terminology.py stats   # 自动通过/人工审核比例、队列按原因分诊、复用情况
+python tools/review_terminology.py audit   # 「不应映射」是否误伤同形词/跨语境
 python tools/review_terminology.py approve 12 --reviewer doctor_001
 python tools/review_terminology.py correct 12 --reviewer doctor_001 --concept-id LC-DIS-000001
 python tools/review_terminology.py reject 12 --reviewer doctor_001 --comment "不是诊断"
 python tools/review_terminology.py learned
 python tools/review_terminology.py concepts 高血压
 ```
+
+`stats` 复刻自动通过门槛，按“第一条未满足的条件”给每条 pending 分类
+（`core/knowledge/terminology_audit.py`）：概念库缺词、置信度不足、候选间隔不足、
+仅模糊匹配、外部编码缺失、ICD-11 未验证。样例库当前 134 条 pending 里 102 条是
+概念库缺词，说明优先补概念库比继续加审核规则更有效。
 
 `correct` 必须给出 `--concept-id`；`approve` 省略时沿用映射已有概念；
 `reject` 不接受概念。

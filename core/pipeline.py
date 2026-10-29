@@ -11,9 +11,10 @@ from core.extraction.rules import (
 from core.extraction.text import (
     normalize_medical_text,
 )
+from core.extraction.bp_llm import enrich_dynamic_bp_records
 from core.knowledge.facts import build_standardized_facts
 from core.extraction.fusion import merge_results
-from core.ingest.pdf_parser import pdf_to_text
+from core.ingest.pdf_parser import pdf_to_document
 from core.perf import timer
 from core.knowledge.terminology import TerminologyService
 from core.rules import CHUNK_MEDICAL_KEYWORDS, SEMANTIC_KEYWORDS
@@ -86,7 +87,7 @@ def normalize_mode(mode=None):
     return value if value in {"fast", "accurate"} else "fast"
 
 
-def run(pdf_path, mode=None, learned_terms=None):
+def run(pdf_path, mode=None, learned_terms=None, bp_llm=None):
     mode = normalize_mode(mode)
     pdf_path = str(pdf_path)
 
@@ -96,7 +97,8 @@ def run(pdf_path, mode=None, learned_terms=None):
     print("====================\n")
 
     with timer("PDF parse"):
-        text = pdf_to_text(pdf_path)
+        document = pdf_to_document(pdf_path)
+        text = document.get("full_text", "")
 
     print("[PIPELINE] text length:", len(text))
     if not text or len(text) < 10:
@@ -133,6 +135,12 @@ def run(pdf_path, mode=None, learned_terms=None):
         final["normalized_terms"] = TerminologyService(
             learned_terms=learned_terms
         ).normalize_extraction(final)
+        final = enrich_dynamic_bp_records(
+            document,
+            normalized_text,
+            final,
+            enabled=bp_llm,
+        )
         final.update(build_standardized_facts(normalized_text, final, pdf_path=pdf_path))
 
     print("\n====================")
@@ -149,7 +157,7 @@ def run(pdf_path, mode=None, learned_terms=None):
     }
 
 
-def run_batch(pdf_dir="data/raw/pdf", mode=None, learned_terms=None):
+def run_batch(pdf_dir="data/raw/pdf", mode=None, learned_terms=None, bp_llm=None):
     mode = normalize_mode(mode)
     pdf_dir = Path(pdf_dir)
     pdf_files = sorted(pdf_dir.glob("*.pdf"))
@@ -171,7 +179,12 @@ def run_batch(pdf_dir="data/raw/pdf", mode=None, learned_terms=None):
     for index, pdf_path in enumerate(pdf_files, start=1):
         print(f"\n[BATCH] ({index}/{len(pdf_files)}) {pdf_path}")
         try:
-            result = run(pdf_path, mode=mode, learned_terms=learned_terms)
+            result = run(
+                pdf_path,
+                mode=mode,
+                learned_terms=learned_terms,
+                bp_llm=bp_llm,
+            )
         except Exception as exc:
             result = {
                 "status": "error",

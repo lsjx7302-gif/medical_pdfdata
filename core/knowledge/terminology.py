@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from difflib import SequenceMatcher
 from pathlib import Path
 
+from core.extraction.diagnosis import apply_ocr_corrections
 from core.knowledge.icd_api import ICDAPIClient
 from core.rules import (
     ATTRIBUTE_GROUPS,
@@ -456,7 +457,7 @@ class TerminologyService:
         return {
             "raw_term": raw_term,
             "normalized_term": preprocessing["normalized"],
-            "match_key": normalize_term(raw_term),
+            "match_key": normalize_term(preprocessing["normalized"]),
             "preprocessing": preprocessing,
             "term_type": inferred_type,
             "selected_concept": selected,
@@ -496,8 +497,16 @@ class TerminologyService:
         }
 
     def map_term(self, raw_term, context="", term_type=None):
-        preprocessing = preprocess_medical_term(raw_term)
         inferred_type = term_type or infer_term_type(raw_term, context)
+        # 诊断抽取已经按 DIAGNOSIS_OCR_CORRECTIONS 纠过错，术语匹配也必须用同一
+        # 套规则：否则「肥胖疙」「肥胖疳」会被当成不同术语各自排队，人工结论
+        # 无法复用。只在疾病类上应用，避免把检验/症状里的同形字改坏。
+        match_term = (
+            apply_ocr_corrections(raw_term) if inferred_type == "disease" else raw_term
+        )
+        preprocessing = preprocess_medical_term(match_term)
+        if match_term != raw_term:
+            preprocessing["steps"].append("diagnosis_ocr_correction")
         learned = self.learned_terms.get(
             (inferred_type, normalize_term(preprocessing["normalized"]))
         )
@@ -507,7 +516,7 @@ class TerminologyService:
             )
             if learned_result:
                 return learned_result
-        candidates, applied_rules, decomposition = self.candidates(raw_term, inferred_type, limit=10)
+        candidates, applied_rules, decomposition = self.candidates(match_term, inferred_type, limit=10)
         evaluated = []
         for candidate in candidates:
             context_score, hits, negative_hits = self._context_score(candidate.concept, context)
@@ -611,7 +620,7 @@ class TerminologyService:
         return {
             "raw_term": raw_term,
             "normalized_term": preprocessing["normalized"],
-            "match_key": normalize_term(raw_term),
+            "match_key": normalize_term(preprocessing["normalized"]),
             "preprocessing": preprocessing,
             "term_type": inferred_type,
             "selected_concept": best if decision != "unmapped" else None,

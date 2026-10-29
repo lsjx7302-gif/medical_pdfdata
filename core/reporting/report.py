@@ -86,7 +86,7 @@ def save_readable_reports(output_dir, results, prefix="\u8fd0\u884c\u7ed3\u679c"
     ])
     write_csv(paths["diagnosis"], diagnosis_rows, [
         "\u6587\u4ef6\u540d", "患者内部编号", "本次住院编号", "脱敏住院号", "脱敏姓名",
-        "\u8bca\u65ad\u79d1\u5ba4", "\u8bca\u65ad\u5185\u5bb9", "诊断类型", "确定性", "确定性触发词",
+        "\u8bca\u65ad\u79d1\u5ba4", "\u8bca\u65ad\u5185\u5bb9", "ICD-11编码", "ICD-11名称", "诊断类型", "确定性", "确定性触发词",
         "\u5177\u4f53\u65e5\u671f\u65f6\u95f4", "时间来源", "来源段落", "事件类型", "诊断依据"
     ])
     return {key: str(value) for key, value in paths.items()}

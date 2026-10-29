@@ -57,6 +57,14 @@ class LearnedTerminologyTests(unittest.TestCase):
         self.assertEqual(result["decision"], "human_corrected")
         self.assertEqual(result["selected_concept"]["local_concept_id"], "LC-DIS-000002")
 
+    def test_ocr_variant_reuses_learned_conclusion(self):
+        """同一个病的 OCR 变体也应命中上次结论，而不是重新排队。"""
+        result = self.service().map_term("肥胖疙", "", "disease")
+
+        self.assertEqual(result["normalized_term"], "肥胖症")
+        self.assertEqual(result["decision"], "human_corrected")
+        self.assertEqual(result["selected_concept"]["local_concept_id"], "LC-DIS-000002")
+
     def test_human_approval_without_concept_still_leaves_review_queue(self):
         result = self.service(concept_id=None, decision="human_approved").map_term(
             "肥胖症", "", "disease"

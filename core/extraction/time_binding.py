@@ -7,8 +7,107 @@ from core.extraction.text import clean_value
 from core.rules import PROGRESS_NOTE_HEADINGS
 
 
-def extract_datetime(text):
-    """Extract the first usable date/time and return YYYY-MM-DD HH:MM:SS."""
+_DATETIME_PATTERNS = [
+    r"(20\d{2})[-/]([01]?\d)[-/]([0-3]?\d)"
+    r"(?:\s*(\d{1,2})[:：](\d{1,2})(?::(\d{1,2}))?)?",
+    r"(20\d{2})\s*[年./-]\s*(\d{1,2})\s*[月./-]\s*(\d{1,2})\s*[日]?"
+    r"(?:\s*[时点日]?\s*(\d{1,2})\s*[:：时点]\s*(\d{1,2})\s*[分]?)?",
+    r"(?<!\d)(\d{1,2})\s*[月]\s*(\d{1,2})\s*[日]",
+]
+
+# A full date token that may contain OCR letter/digit confusions. The repair
+# only touches characters inside this token, so BP values and text are untouched.
+_OCR_DATE_TOKEN = re.compile(
+    r"(?<![\dA-Za-z])"
+    r"2[0Oo][0-9OoIl|]{2}\s*[-/.年]\s*[0-9OoIl|]{1,2}\s*[-/.月]\s*[0-9OoIl|]{1,2}\s*[日]?"
+    r"(?:\s*[0-9OoIl|]{1,2}\s*[:：时]\s*[0-9OoIl|]{1,2}"
+    r"(?:\s*[:：分]\s*[0-9OoIl|]{1,2})?\s*[分]?)?"
+)
+
+# A full date (with optional clock) used when locating dates around headings
+# and labels. It is deliberately narrower than extract_datetime: no MM月DD日.
+_FULL_DATETIME_TOKEN = re.compile(
+    r"(?<!\d)20\d{2}\s*[-/.年]\s*\d{1,2}\s*[-/.月]\s*\d{1,2}\s*[日]?"
+    r"(?:\s*\d{1,2}\s*[:：时]\s*\d{1,2}(?:\s*[:：分]\s*\d{1,2})?\s*[分]?)?"
+)
+
+_OCR_DIGIT_TRANSLATION = str.maketrans({
+    "O": "0", "o": "0", "I": "1", "l": "1", "|": "1",
+})
+
+
+def _datetime_match(text):
+    """Return the first parseable datetime match and its normalized value."""
+    for pattern in _DATETIME_PATTERNS[:2]:
+        match = re.search(pattern, text)
+        if not match:
+            continue
+        try:
+            date = f"{int(match.group(1)):04d}-{int(match.group(2)):02d}-{int(match.group(3)):02d}"
+            if not (match.group(4) and match.group(5)):
+                return match, date
+            hour = int(match.group(4) or 0)
+            minute = int(match.group(5) or 0)
+            second = int(match.group(6) or 0) if match.lastindex and match.lastindex >= 6 else 0
+            return match, f"{date} {hour:02d}:{minute:02d}:{second:02d}"
+        except ValueError:
+            continue
+    match = re.search(_DATETIME_PATTERNS[2], text)
+    if match:
+        year_match = re.search(r"20\d{2}", text)
+        if year_match:
+            return match, f"{year_match.group(0)}-{int(match.group(1)):02d}-{int(match.group(2)):02d}"
+    return None, ""
+
+
+def repair_ocr_date_text(text):
+    """Repair O/o/I/l/| inside date tokens only, preserving string length.
+
+    OCR commonly renders ``2026-05-04`` as ``2O26-O5-O4``. Rewriting only
+    date-shaped tokens (and only when the repaired token parses) keeps BP
+    values such as ``1O2/7O`` and ordinary text untouched. Length is preserved
+    so callers can map match positions back to the original text.
+    """
+    source = str(text or "")
+    if not source:
+        return "", False
+    pieces = []
+    last = 0
+    changed = False
+    for match in _OCR_DATE_TOKEN.finditer(source):
+        token = match.group(0)
+        repaired = token.translate(_OCR_DIGIT_TRANSLATION)
+        if repaired == token:
+            continue
+        repaired_match, repaired_value = _datetime_match(repaired)
+        if not repaired_match or not repaired_value:
+            continue
+        pieces.append(source[last:match.start()])
+        pieces.append(repaired)
+        last = match.end()
+        changed = True
+    if not changed:
+        return source, False
+    pieces.append(source[last:])
+    return "".join(pieces), True
+
+
+def extract_datetime_info(text):
+    """Return ``(value, ocr_repaired)`` for the first usable datetime."""
+    source = str(text or "")
+    if not source:
+        return "", False
+    repaired_text, changed = repair_ocr_date_text(source)
+    match, value = _datetime_match(repaired_text)
+    if not match or not value:
+        return "", False
+    repaired_token = repaired_text[match.start():match.end()]
+    original_token = source[match.start():match.end()]
+    return value, bool(changed and repaired_token != original_token)
+
+
+def _extract_datetime_plain(text):
+    """Extract the first usable date/time without OCR repair."""
     if not text:
         return ""
     patterns = [
@@ -37,6 +136,31 @@ def extract_datetime(text):
         if year_match:
             return f"{year_match.group(0)}-{int(match.group(1)):02d}-{int(match.group(2)):02d}"
     return ""
+
+
+def extract_datetime(text):
+    """Extract the first usable date/time and return YYYY-MM-DD HH:MM:SS."""
+    return extract_datetime_info(text)[0]
+
+
+def iter_datetime_tokens(text):
+    """Yield ``(start, end, value, ocr_repaired)`` for full dated tokens.
+
+    Positions refer to the original string because OCR repair is
+    length-preserving. Used to pick the date closest to a heading or label;
+    ``extract_datetime`` alone would always return the first one.
+    """
+    source = str(text or "")
+    if not source:
+        return
+    repaired_text, _ = repair_ocr_date_text(source)
+    for match in _FULL_DATETIME_TOKEN.finditer(repaired_text):
+        token = repaired_text[match.start():match.end()]
+        _, value = _datetime_match(token)
+        if not value:
+            continue
+        original_token = source[match.start():match.end()]
+        yield match.start(), match.end(), value, token != original_token
 
 
 def extract_relative_time_text(context):

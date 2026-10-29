@@ -12,6 +12,7 @@ from core.reporting.diagnosis_rows import result_to_diagnosis_rows
 from core.reporting.report import result_to_summary_row, save_readable_reports
 from core.extraction.identity import deidentify_medical_text, make_patient_internal_id, make_visit_internal_id
 from core.knowledge.facts import attach_fact_identifiers
+from core.knowledge.icd_api import ICDAPIClient
 from core.settings import archive_retention_days
 from db.mysql_client import MySQLClient
 
@@ -98,30 +99,30 @@ def attach_record_identifiers(result, pdf_path):
     return result
 
 
-def attach_report_rows(result):
+def attach_report_rows(result, icd_client=None):
     if result.get("status") != "success":
         return result
     result["report_rows"] = {
         "summary": [result_to_summary_row(result)],
         "blood_pressure": result_to_bp_rows(result),
-        "diagnosis": result_to_diagnosis_rows(result),
+        "diagnosis": result_to_diagnosis_rows(result, icd_client=icd_client),
     }
     return result
 
 
-def prepare_result_for_outputs(result, pdf_path):
+def prepare_result_for_outputs(result, pdf_path, icd_client=None):
     attach_record_identifiers(result, pdf_path)
-    attach_report_rows(result)
+    attach_report_rows(result, icd_client=icd_client)
     return result
 
 
-def save_to_mysql(result, pdf_path):
+def save_to_mysql(result, pdf_path, icd_client=None):
     if result.get("status") != "success":
         result["db_status"] = "skipped"
         result["db_error"] = "extract_failed"
         return result
 
-    prepare_result_for_outputs(result, pdf_path)
+    prepare_result_for_outputs(result, pdf_path, icd_client=icd_client)
     visit_id = result["visit_id"]
     patient_id = result["patient_internal_id"]
     raw_text, _ = deidentify_medical_text(result.get("raw_text", ""))
@@ -173,13 +174,19 @@ def load_learned_terminology():
             client.close()
 
 
-def run_single(pdf_path, output_dir, save_db=True, mode=None):
+def run_single(pdf_path, output_dir, save_db=True, mode=None, bp_llm=None):
     learned_terms = load_learned_terminology() if save_db else []
-    result = run(pdf_path, mode=mode, learned_terms=learned_terms)
-    prepare_result_for_outputs(result, pdf_path)
+    icd_client = ICDAPIClient()
+    result = run(
+        pdf_path,
+        mode=mode,
+        learned_terms=learned_terms,
+        bp_llm=bp_llm,
+    )
+    prepare_result_for_outputs(result, pdf_path, icd_client=icd_client)
     if save_db:
-        result = save_to_mysql(result, pdf_path)
-        attach_report_rows(result)
+        result = save_to_mysql(result, pdf_path, icd_client=icd_client)
+        attach_report_rows(result, icd_client=icd_client)
     save_json(output_path_for_pdf(output_dir, pdf_path), json_safe_result(result))
     result["table_paths"] = update_overall_blood_pressure_report(output_dir, result)
     return result
@@ -198,17 +205,23 @@ def prune_batch_summaries(output_dir, keep=BATCH_SUMMARY_KEEP):
             pass
 
 
-def run_many(pdf_dir, output_dir, save_db=True, mode=None):
+def run_many(pdf_dir, output_dir, save_db=True, mode=None, bp_llm=None):
     learned_terms = load_learned_terminology() if save_db else []
-    result = run_batch(pdf_dir, mode=mode, learned_terms=learned_terms)
+    icd_client = ICDAPIClient()
+    result = run_batch(
+        pdf_dir,
+        mode=mode,
+        learned_terms=learned_terms,
+        bp_llm=bp_llm,
+    )
 
     for item in result.get("results", []):
         pdf_path = item.get("pdf_path")
         if pdf_path:
-            prepare_result_for_outputs(item, pdf_path)
+            prepare_result_for_outputs(item, pdf_path, icd_client=icd_client)
         if save_db and pdf_path:
-            save_to_mysql(item, pdf_path)
-            attach_report_rows(item)
+            save_to_mysql(item, pdf_path, icd_client=icd_client)
+            attach_report_rows(item, icd_client=icd_client)
         if pdf_path:
             save_json(output_path_for_pdf(output_dir, pdf_path), json_safe_result(item))
 
@@ -251,6 +264,12 @@ def parse_args():
         help="fast=规则优先少调用LLM；accurate=筛选诊断相关chunk后补充LLM"
     )
     parser.add_argument(
+        "--bp-llm",
+        action="store_true",
+        default=None,
+        help="开启动态血压页级大模型兜底（默认关闭；也可用 MEDICAL_BP_LLM=1）"
+    )
+    parser.add_argument(
         "--print-full-json",
         action="store_true",
         help="在控制台打印完整JSON；默认只打印精简摘要以减少运行时间"
@@ -264,9 +283,21 @@ if __name__ == "__main__":
     output_dir = normalize_output_dir(args.output_dir)
 
     if input_path.is_file():
-        result = run_single(input_path, output_dir, save_db=not args.no_db, mode=args.mode)
+        result = run_single(
+            input_path,
+            output_dir,
+            save_db=not args.no_db,
+            mode=args.mode,
+            bp_llm=args.bp_llm,
+        )
     else:
-        result = run_many(input_path, output_dir, save_db=not args.no_db, mode=args.mode)
+        result = run_many(
+            input_path,
+            output_dir,
+            save_db=not args.no_db,
+            mode=args.mode,
+            bp_llm=args.bp_llm,
+        )
 
     print("\n====================")
     print("FINAL RESULT:")

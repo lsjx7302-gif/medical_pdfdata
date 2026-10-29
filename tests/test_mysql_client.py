@@ -18,6 +18,7 @@ from core.reporting.bp_rows import (
 )
 from core.reporting.csv_io import write_csv
 from core.reporting.diagnosis_rows import result_to_diagnosis_rows
+from core.reporting.report import save_readable_reports
 from core.extraction.blood_pressure import (
     extract_blood_pressure_records,
     is_reference_blood_pressure,
@@ -628,6 +629,8 @@ class MySQLDatetimeTests(unittest.TestCase):
                 "diagnosis": [{
                     "诊断科室": "心内科",
                     "诊断内容": "高血压",
+                    "ICD-11编码": "BA00.Z",
+                    "ICD-11名称": "原发性高血压，未特指",
                     "具体日期时间": "2026-05-01 09:30:00",
                     "诊断类型": "suspected",
                     "确定性": "suspected",
@@ -668,9 +671,11 @@ class MySQLDatetimeTests(unittest.TestCase):
             params for sql, params in client.cursor.calls
             if "INSERT INTO diagnosis_info" in sql
         ]
-        self.assertEqual(diagnosis_calls[0][4], "suspected")
-        self.assertEqual(diagnosis_calls[0][5], "suspected")
-        self.assertEqual(diagnosis_calls[0][6], "申请时间")
+        self.assertEqual(diagnosis_calls[0][2], "BA00.Z")
+        self.assertEqual(diagnosis_calls[0][3], "原发性高血压，未特指")
+        self.assertEqual(diagnosis_calls[0][6], "suspected")
+        self.assertEqual(diagnosis_calls[0][7], "suspected")
+        self.assertEqual(diagnosis_calls[0][8], "申请时间")
         self.assertEqual(len(indicator_calls), 1)
         self.assertEqual(indicator_calls[0][1], "120/80mmHg")
         self.assertEqual(indicator_calls[0][2], "2026-05-01 09:30:00")
@@ -730,6 +735,182 @@ class MySQLDatetimeTests(unittest.TestCase):
         self.assertEqual(rows[0]["诊断内容"], "胰岛素抵抗、糖耐量受损")
         self.assertNotIn("签名", rows[0]["诊断内容"])
         self.assertNotIn("7f", rows[0]["诊断内容"])
+
+    def test_diagnosis_rows_align_icd11_codes_with_disease_names(self):
+        raw = {
+            "masked_name": "张*",
+            "diagnoses": [{
+                "department": "心内科",
+                "type": "出院诊断",
+                "content": "1.高血压 2.肥胖症 3.脂肪肝",
+            }],
+            "normalized_terms": [
+                {
+                    "term_type": "disease",
+                    "raw_term": "高血压",
+                    "normalized_term": "高血压",
+                    "match_key": "高血压",
+                    "icd11_selected": {
+                        "code": "BA00.Z",
+                        "title": "原发性高血压，未特指",
+                        "score": 1.0,
+                        "matching_terms": [{"label": "高血压"}],
+                    },
+                },
+                {
+                    "term_type": "disease",
+                    "raw_term": "肥胖症",
+                    "normalized_term": "肥胖症",
+                    "match_key": "肥胖症",
+                    "icd11_selected": {
+                        "code": "5B81.Z",
+                        "title": "肥胖症、未特指",
+                        "score": 1.0,
+                    },
+                },
+            ],
+        }
+        rows = result_to_diagnosis_rows({"file_name": "case.pdf", "raw": raw})
+        row = rows[0]
+        parts = row["诊断内容"].split("、")
+        codes = dict(zip(parts, row["ICD-11编码"].split("、")))
+        titles = dict(zip(parts, row["ICD-11名称"].split("、")))
+
+        self.assertEqual(codes["高血压"], "BA00.Z")
+        self.assertEqual(codes["肥胖症"], "5B81.Z")
+        self.assertEqual(codes["脂肪肝"], "未匹配")
+        self.assertEqual(titles["高血压"], "原发性高血压，未特指")
+        # A comma inside an ICD title must not break positional alignment.
+        self.assertEqual(titles["肥胖症"], "肥胖症，未特指")
+        self.assertEqual(titles["脂肪肝"], "未匹配")
+
+    def test_diagnosis_rows_do_not_publish_low_score_icd11(self):
+        raw = {
+            "diagnoses": [{
+                "department": "心内科",
+                "type": "出院诊断",
+                "content": "1.高血压 2.脂肪肝",
+            }],
+            "normalized_terms": [
+                {
+                    "term_type": "disease",
+                    "raw_term": "高血压",
+                    "normalized_term": "高血压",
+                    "match_key": "高血压",
+                    "icd11_selected": {
+                        "code": "BA00.Z",
+                        "title": "原发性高血压，未特指",
+                        "score": 0.95,
+                    },
+                },
+                {
+                    "term_type": "disease",
+                    "raw_term": "脂肪肝",
+                    "normalized_term": "脂肪肝",
+                    "match_key": "脂肪肝",
+                    "icd11_selected": {
+                        "code": "DB92.Z",
+                        "title": "肝的其他疾病",
+                        "score": 0.55,
+                    },
+                },
+            ],
+        }
+        rows = result_to_diagnosis_rows({"file_name": "case.pdf", "raw": raw})
+        codes = dict(zip(
+            rows[0]["诊断内容"].split("、"),
+            rows[0]["ICD-11编码"].split("、"),
+        ))
+        self.assertEqual(codes["高血压"], "BA00.Z")
+        self.assertEqual(codes["脂肪肝"], "未匹配")
+
+    def test_icd11_borrowing_skips_etiological_prefixes(self):
+        def codes_for(content, terms):
+            raw = {
+                "diagnoses": [{
+                    "department": "心内科",
+                    "type": "出院诊断",
+                    "content": content,
+                }],
+                "normalized_terms": [{
+                    "term_type": "disease",
+                    "raw_term": name,
+                    "normalized_term": name,
+                    "match_key": name,
+                    "icd11_selected": {
+                        "code": code,
+                        "title": name,
+                        "score": 1.0,
+                    },
+                } for name, code in terms],
+            }
+            rows = result_to_diagnosis_rows({"file_name": "case.pdf", "raw": raw})
+            row = rows[0]
+            return dict(zip(
+                row["诊断内容"].split("、"),
+                row["ICD-11编码"].split("、"),
+            ))
+
+        # Grading does not change the disease identity; etiology does.
+        self.assertEqual(
+            codes_for("1.高血压 2.肾性高血压", [("肾性高血压", "BA01")]),
+            {"高血压": "未匹配", "肾性高血压": "BA01"},
+        )
+        self.assertEqual(
+            codes_for("1.高血压", [("高血压 2 级", "BA00.Z")]),
+            {"高血压": "BA00.Z"},
+        )
+
+    def test_missing_icd11_code_can_be_filled_by_direct_lookup(self):
+        class FakeICDClient:
+            enabled = True
+
+            def __init__(self):
+                self.calls = []
+
+            def search_diagnosis(self, term, limit=5):
+                self.calls.append(term)
+                if term == "脂肪肝":
+                    return {
+                        "selected": {
+                            "code": "DB92.Z",
+                            "title": "非酒精性脂肪性肝病",
+                            "score": 1.0,
+                        },
+                        "candidates": [],
+                    }
+                return {"selected": None, "candidates": []}
+
+        raw = {
+            "diagnoses": [{
+                "department": "心内科",
+                "type": "出院诊断",
+                "content": "1.高血压 2.脂肪肝",
+            }],
+            "normalized_terms": [{
+                "term_type": "disease",
+                "raw_term": "高血压",
+                "normalized_term": "高血压",
+                "match_key": "高血压",
+                "icd11_selected": {
+                    "code": "BA00.Z",
+                    "title": "原发性高血压，未特指",
+                    "score": 1.0,
+                },
+            }],
+        }
+        client = FakeICDClient()
+        rows = result_to_diagnosis_rows(
+            {"file_name": "case.pdf", "raw": raw}, icd_client=client
+        )
+        codes = dict(zip(
+            rows[0]["诊断内容"].split("、"),
+            rows[0]["ICD-11编码"].split("、"),
+        ))
+        self.assertEqual(codes["高血压"], "BA00.Z")
+        self.assertEqual(codes["脂肪肝"], "DB92.Z")
+        self.assertIn("脂肪肝", client.calls)
+        self.assertNotIn("高血压", client.calls)
 
     def test_consultation_exam_text_without_disease_is_not_diagnosis(self):
         raw = {
@@ -817,6 +998,48 @@ class MySQLDatetimeTests(unittest.TestCase):
 
         self.assertNotIn("肝功能异常", by_name)
         self.assertFalse(any("眼压" in row["诊断内容"] for row in rows))
+
+    def test_diagnosis_csv_contains_icd11_columns(self):
+        result = {
+            "file_name": "case.pdf",
+            "status": "success",
+            "patient_internal_id": "P-1",
+            "visit_id": "V-1",
+            "raw": {"masked_name": "张*", "masked_identifier": "12****78"},
+            "report_rows": {
+                "summary": [{
+                    "文件名": "case.pdf",
+                    "患者内部编号": "P-1",
+                    "本次住院编号": "V-1",
+                    "脱敏住院号": "12****78",
+                    "脱敏姓名": "张*",
+                }],
+                "blood_pressure": [],
+                "diagnosis": [{
+                    "文件名": "case.pdf",
+                    "患者内部编号": "P-1",
+                    "本次住院编号": "V-1",
+                    "脱敏住院号": "12****78",
+                    "脱敏姓名": "张*",
+                    "诊断科室": "心内科",
+                    "诊断内容": "高血压",
+                    "ICD-11编码": "BA00.Z",
+                    "ICD-11名称": "原发性高血压，未特指",
+                    "诊断类型": "confirmed",
+                    "确定性": "confirmed",
+                    "具体日期时间": "2026-05-01",
+                    "来源段落": "出院诊断",
+                    "诊断依据": "高血压",
+                }],
+            },
+        }
+        with tempfile.TemporaryDirectory() as scratch:
+            paths = save_readable_reports(scratch, [result])
+            content = Path(paths["diagnosis"]).read_text(encoding="utf-8-sig")
+        self.assertIn("ICD-11编码", content)
+        self.assertIn("ICD-11名称", content)
+        self.assertIn("BA00.Z", content)
+        self.assertIn("原发性高血压，未特指", content)
 
     def test_csv_display_values_are_chinese(self):
         # Write to a scratch dir so the suite leaves no artefacts in the repo.
@@ -921,6 +1144,35 @@ class TerminologyReviewPersistenceTests(unittest.TestCase):
         self.assertEqual(rows[0]["concept_id"], "LC-DIS-000001")
         self.assertEqual(rows[0]["decision"], "human_approved")
         self.assertEqual(rows[0]["reviewer"], "doctor_001")
+
+    def test_rerun_supersedes_only_reviews_it_no_longer_produces(self):
+        client = MySQLClient.__new__(MySQLClient)
+        client.cursor = QueueCursor(
+            fetchone_results=[None],
+            fetchall_result=[
+                (7, "disease", "肥胖疙", "2026.07.1"),
+                (8, "disease", "肥胖症", "2026.07.1"),
+            ],
+        )
+        mapping = {
+            "source_field": "diagnoses",
+            "raw_term": "肥胖疙",
+            "normalized_term": "肥胖症",
+            "term_type": "disease",
+            "selected_concept": {},
+            "confidence": 0.0,
+            "decision": "unmapped",
+            "terminology_version": "2026.07.1",
+        }
+
+        client.insert_terminology_mappings("P-TEST", [mapping])
+
+        updates = [
+            (sql, params) for sql, params in client.cursor.calls
+            if "superseded" in sql
+        ]
+        self.assertEqual(len(updates), 1)
+        self.assertEqual(updates[0][1], (7,))
 
 
 class ArchiveRetentionTests(unittest.TestCase):

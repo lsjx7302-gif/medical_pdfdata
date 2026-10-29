@@ -77,6 +77,8 @@ def _csv_display_value(field, value):
             "relative_time_in_history": "病史相对时间",
             "relative_time_expression": "相对时间表达",
             "dynamic_bp_explicit_nearby_time": "动态血压附近明确时间",
+            "dynamic_bp_progress_note_time": "动态血压所在病程记录日期",
+            "dynamic_bp_record_header_time": "按动态血压所在记录抬头日期推定",
             "dynamic_bp_time_unknown": "动态血压时间未识别",
             "dynamic_bp_ocr_repair_time_unknown": "动态血压OCR修正，时间未识别",
             "history_without_measurement_time": "病史未提供测量时间",
@@ -118,6 +120,7 @@ def _csv_display_value(field, value):
             "OCR修正待复核": "文字识别修正待复核",
             "OCR修正/时间待确认": "文字识别修正，时间待确认",
             "OCR修正待复核/时间未识别": "文字识别修正待复核，时间未识别",
+            "LLM待复核": "大模型辅助待复核",
         },
     }
     return field_maps.get(field, {}).get(text, text)

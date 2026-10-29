@@ -3,6 +3,10 @@ import re
 from difflib import SequenceMatcher
 from pathlib import Path
 
+from core.extraction.bp_dedupe import (
+    copy_key as bp_copy_key,
+    is_copied_narrative,
+)
 from core.extraction.blood_pressure import (
     is_kept_bp_measurement_type,
     valid_bp,
@@ -180,7 +184,7 @@ def _is_duplicate(candidate, existing, text_field):
     return SequenceMatcher(None, left, right).ratio() >= 0.85
 
 
-def _mark_duplicates(items, text_field):
+def _mark_duplicates(items, text_field, copied_field=None):
     canonical = []
     duplicate_groups = {}
     for item in items:
@@ -197,9 +201,33 @@ def _mark_duplicates(items, text_field):
             item["duplicate_group_id"] = ""
             item["is_duplicate"] = False
             canonical.append(item)
+    if copied_field:
+        # Report layer drops a copied narrative once a non-copied value with
+        # the same value + site exists. The fact layer keeps the row and marks
+        # it, so both layers answer "is this a copy?" the same way.
+        markers = {}
+        for item in items:
+            if item.get(copied_field) or item.get("is_duplicate"):
+                continue
+            markers.setdefault(item.get("_copy_key"), item)
+        for item in items:
+            if not item.get(copied_field) or item.get("is_duplicate"):
+                continue
+            duplicate_of = markers.get(item.get("_copy_key"))
+            if duplicate_of is None:
+                continue
+            group_id = duplicate_of.get("duplicate_group_id")
+            if not group_id:
+                group_id = stable_id("G", duplicate_of["_dedupe_key"], duplicate_of["id"])
+                duplicate_of["duplicate_group_id"] = group_id
+            item["duplicate_group_id"] = group_id
+            item["is_duplicate"] = True
     for item in items:
         item.pop("_dedupe_key", None)
         item.pop("id", None)
+        item.pop("_copy_key", None)
+        if copied_field:
+            item.pop(copied_field, None)
     return items
 
 
@@ -277,10 +305,14 @@ def build_blood_pressure_facts(raw, events, source_document_id="", file_name="")
                 # 163/80），它们是两个不同时段的测量，不是复述副本。
                 str(record.get("measurement_type", "")),
             ),
+            "_copied_narrative": is_copied_narrative(record),
+            "_copy_key": bp_copy_key(record),
             "id": bp_id,
         }
         facts.append(fact)
-    return _mark_duplicates(facts, "source_text")
+    return _mark_duplicates(
+        facts, "source_text", copied_field="_copied_narrative"
+    )
 
 
 def normalize_diagnosis_name(value):

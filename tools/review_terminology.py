@@ -13,6 +13,12 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
+from core.knowledge.terminology_audit import (  # noqa: E402
+    REASON_LABELS,
+    audit_learned_conflicts,
+    repeated_terms,
+    summarize_pending,
+)
 from db.mysql_client import MySQLClient  # noqa: E402
 
 
@@ -63,6 +69,115 @@ def command_list(client, args):
         print(f"  term={raw_term!r}")
         for line in candidate_lines(evidence):
             print(line)
+    return 0
+
+
+def command_stats(client, args):
+    """Report auto-approval vs review, queue composition and reuse potential."""
+    counts = client.count_terminology_mapping_decisions()
+    total = sum(counts.values())
+    all_mappings = client.count_terminology_mappings()
+    print("== 术语映射总览 ==")
+    print(f"当前有效 mapping: {total}")
+    if all_mappings > total:
+        print(f"历史/已失效 mapping: {all_mappings - total}（保留追溯，不计入比例）")
+    for decision in ("auto_approved", "needs_review", "unmapped", "human_approved",
+                     "human_corrected", "human_rejected"):
+        count = counts.get(decision, 0)
+        if not count and decision not in ("auto_approved", "needs_review", "unmapped"):
+            continue
+        share = (count / total * 100) if total else 0.0
+        print(f"  {decision:<16}{count:>5}  ({share:5.1f}%)")
+    for decision, count in sorted(counts.items()):
+        if decision not in (
+            "auto_approved", "needs_review", "unmapped",
+            "human_approved", "human_corrected", "human_rejected",
+        ):
+            print(f"  {decision:<16}{count:>5}")
+
+    pending = client.list_pending_terminology_rows()
+    summary = summarize_pending(pending)
+    print("\n== 人工审核队列 ==")
+    print(
+        f"pending: {summary['rows']} 行 / {summary['distinct_terms']} 个不同术语；"
+        f"同一术语重复排队 {summary['duplicate_rows']} 行"
+    )
+    print("按原因：")
+    for reason, count in summary["by_reason"].items():
+        distinct = summary["distinct_by_reason"].get(reason, 0)
+        print(
+            f"  {count:>4} 行 / {distinct:>4} 个术语  "
+            f"{REASON_LABELS.get(reason, reason)}"
+        )
+
+    strong = summary["strong_blocked"]
+    print(f"\n强匹配但被自动通过门槛挡住：{len(strong)} 个术语")
+    for item in strong[:args.limit]:
+        print(
+            f"  {item['term_type']}  {item['term']}  "
+            f"conf={item['confidence']:.3f}  {item['patient_count']} 个患者  "
+            f"{REASON_LABELS.get(item['reason'], item['reason'])}"
+        )
+    if len(strong) > args.limit:
+        print(f"  ……另有 {len(strong) - args.limit} 个术语，见 list / audit")
+
+    if summary["unexpected"]:
+        print("\n警告：以下术语已满足自动通过条件却仍在队列中：")
+        for item in summary["unexpected"]:
+            print(f"  {item['term_type']}  {item['term']}  conf={item['confidence']:.3f}")
+
+    print("\n== 重复最多的待审术语 ==")
+    for item in repeated_terms(pending, limit=args.limit):
+        print(
+            f"  {item['term_type']}  {item['term']}  "
+            f"{item['patient_count']} 个患者 / {item['rows']} 行  "
+            f"({REASON_LABELS.get(item['reason'], item['reason'])})"
+        )
+
+    learned = client.list_learned_terminology()
+    reused = client.count_learned_terminology_reuse()
+    by_decision = {}
+    for row in learned:
+        by_decision[row.get("decision", "")] = by_decision.get(row.get("decision", ""), 0) + 1
+    print("\n== 人工结论复用 ==")
+    print(f"terminology_learned: {len(learned)} 条")
+    for decision, count in sorted(by_decision.items()):
+        print(f"  {decision:<16}{count:>5}")
+    print(f"已按人工结论复用的 mapping: {reused} 条")
+    if not learned:
+        print(
+            "说明：队列里还没有人工结论，复用率暂时为 0；"
+            f"按术语去重后，处理 {summary['distinct_terms']} 个术语即可覆盖当前 "
+            f"{summary['rows']} 行。"
+        )
+    return 0
+
+
+def command_audit(client, args):
+    """Check human rejections for homograph / cross-context damage."""
+    learned = client.list_learned_terminology()
+    rejected = [row for row in learned if row.get("decision") == "human_rejected"]
+    findings = audit_learned_conflicts(
+        learned,
+        client.list_terminology_concept_terms(),
+        client.list_terminology_mapping_terms(),
+    )
+    print(f"人工结论 {len(learned)} 条，其中「不应映射」{len(rejected)} 条。")
+    if not rejected:
+        print("还没有「不应映射」结论，暂无同形异义冲突可查。")
+        return 0
+    if not findings:
+        print("未发现同形异义或结论冲突。")
+        return 0
+    counts = {}
+    for finding in findings:
+        counts[finding["kind"]] = counts.get(finding["kind"], 0) + 1
+    print("发现：")
+    for kind, count in sorted(counts.items()):
+        print(f"  {kind:<32}{count:>4}")
+    print()
+    for finding in findings:
+        print(f"[{finding['kind']}] {finding['detail']}")
     return 0
 
 
@@ -125,6 +240,17 @@ def build_parser():
     list_parser = subparsers.add_parser("list", help="列出 pending 审核项及候选")
     list_parser.add_argument("--limit", type=int, default=50)
     list_parser.set_defaults(handler=command_list)
+
+    stats_parser = subparsers.add_parser(
+        "stats", help="统计自动通过/人工审核比例、队列构成与复用潜力"
+    )
+    stats_parser.add_argument("--limit", type=int, default=10)
+    stats_parser.set_defaults(handler=command_stats)
+
+    audit_parser = subparsers.add_parser(
+        "audit", help="检查「不应映射」结论是否误伤同名概念或跨语境术语"
+    )
+    audit_parser.set_defaults(handler=command_audit)
 
     for name, status in (
         ("approve", "approved"),

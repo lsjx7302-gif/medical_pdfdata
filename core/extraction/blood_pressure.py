@@ -4,7 +4,8 @@ import re
 
 from core.extraction.sections import bp_stage_context, classify_bp_stage, locate_bp_section, nearest_admission_index, nearest_department
 from core.extraction.text import clean_value
-from core.extraction.time_binding import _historical_admission_anchor, event_type_from_relative_time, extract_bp_datetime, extract_datetime, extract_relative_time_text, nearest_labeled_datetime, resolve_history_bp_time
+from core.extraction.time_binding import _historical_admission_anchor, event_type_from_relative_time, extract_bp_datetime, extract_datetime, extract_datetime_info, extract_relative_time_text, iter_datetime_tokens, nearest_labeled_datetime, resolve_history_bp_time
+from core.rules import PROGRESS_NOTE_HEADINGS
 
 
 # 报表层（CSV、clinical_indicator）和事实表（blood_pressure）只保留动态血压报告
@@ -308,24 +309,53 @@ _DYNAMIC_HEADER_WINDOW = 300
 
 _RECORD_HEADER_AFTER_DATE = re.compile(
     r"^\s*(?:\d{1,2}\s*[:：]\s*\d{2}(?:\s*[:：]\s*\d{2})?\s*)?"
-    r"(?:入院记录|入院|住院|记录|病史)"
+    r"(?:再次?入院记录|出院记录|转入记录|转出记录|会诊记录|手术记录|死亡记录|"
+    r"主任医师查房记录|主治医师查房记录|首次病程记录|查房记录|病程记录|"
+    r"入院|住院|记录|病史)"
 )
 _SENTENCE_END_MARKS = "。；;"
 
+# 记录文书标题。动态血压值只在这些文书内部，日期也只能从当前文书里取。
+_SECTION_TITLES = (
+    "再次入院记录", "入院记录", "出院记录", "转入记录",
+    "转出记录", "会诊记录", "手术记录", "死亡记录",
+)
+_PROGRESS_HEADING_CANDIDATES = tuple(sorted(PROGRESS_NOTE_HEADINGS, key=len, reverse=True))
 
-def nearest_datetime(text, position, before=200, after=60):
-    """Return the date closest before ``position`` inside the report sentence.
+# 文书抬头字段。它们描述的是整份记录的入院/出院/记录时间，不是动态血压的
+# 测量时间，只能作为推定日期。完成时间只在会诊记录里才属于当前文书。
+_RECORD_DATE_LABELS = (
+    "记录日期", "记录时间", "出院时间", "出院日期",
+    "入院时间", "入院日期", "检查时间", "检查日期",
+    "报告时间", "报告日期",
+)
+_CONSULTATION_DATE_LABELS = ("会诊时间", "会诊日期", "完成时间")
+
+# A date that is the value of one of these labels is a record-header field, not
+# an examination date printed beside the report. ``完成时间`` is included here
+# because outside a consultation it belongs to a quoted consultation record.
+_ADMIN_TIME_LABEL_BEFORE_DATE = re.compile(
+    r"(?:记录日期|记录时间|出院时间|出院日期|入院时间|入院日期|"
+    r"检查时间|检查日期|报告时间|报告日期|会诊时间|会诊日期|完成时间)"
+    r"\s*[:：]?\s*$"
+)
+
+
+def nearest_datetime_info(text, position, before=200, after=60):
+    """Return ``(value, ocr_repaired)`` for the date closest to ``position``.
 
     ``extract_datetime`` returns the first date it sees. In a dynamic-BP
     sentence that follows another dated line ("2026-05-11 入院记录 …（2026-05-04
     赞皇县中医院）…") the first one is the wrong anchor; the nearest preceding
     date is the examination date printed next to the report.
 
-    A date bound to the record header ("2026-05-11 入院记录") is the record's own
-    date, not an examination date, and a date past a sentence-ending mark belongs
-    to another sentence. The window is wide enough to reach the printed date from
-    every value in a report that lists the whole-day, daytime and nighttime
-    averages in one sentence (test9.pdf: up to 148 characters).
+    A date bound to a record/progress-note header ("2026-05-0110:40 主任医师
+    查房记录") is the note's own date, not an examination date, and a date past a
+    sentence-ending mark belongs to another sentence. The window is wide enough
+    to reach the printed date from every value in a report that lists the
+    whole-day, daytime and nighttime averages in one sentence (test9.pdf: up to
+    148 characters). OCR-damaged dates ("2O26-O5-O4") are repaired inside date
+    tokens only.
     """
     source = str(text or "")
     window_start = max(0, position - before)
@@ -333,26 +363,33 @@ def nearest_datetime(text, position, before=200, after=60):
     local_position = position - window_start
     preceding = []
     following = []
-    for match in re.finditer(r"20\d{2}[-/年]\d{1,2}[-/月]\d{1,2}日?", window):
-        parsed = extract_datetime(match.group(0))
-        if not parsed:
-            continue
-        if match.start() < local_position:
-            trailing = window[match.end():match.end() + 16]
+    for start, end, parsed, repaired in iter_datetime_tokens(window):
+        if end <= local_position:
+            trailing = window[end:end + 32]
+            trailing = re.sub(r"^[\s\"'“”‘’·、,，:：\-—]+", "", trailing)
             if _RECORD_HEADER_AFTER_DATE.match(trailing):
                 continue
-            if any(mark in window[match.end():local_position] for mark in _SENTENCE_END_MARKS):
+            if _ADMIN_TIME_LABEL_BEFORE_DATE.search(window[max(0, start - 16):start]):
                 continue
-            preceding.append((match.start(), parsed))
-        else:
-            if any(mark in window[local_position:match.start()] for mark in _SENTENCE_END_MARKS):
+            if any(mark in window[end:local_position] for mark in _SENTENCE_END_MARKS):
                 continue
-            following.append((match.start(), parsed))
+            preceding.append((start, parsed, repaired))
+        elif start >= local_position:
+            if any(mark in window[local_position:start] for mark in _SENTENCE_END_MARKS):
+                continue
+            following.append((start, parsed, repaired))
     if preceding:
-        return max(preceding)[1]
+        _, parsed, repaired = max(preceding)
+        return parsed, repaired
     if following:
-        return min(following)[1]
-    return ""
+        _, parsed, repaired = min(following)
+        return parsed, repaired
+    return "", False
+
+
+def nearest_datetime(text, position, before=200, after=60):
+    """Return the date closest to ``position`` inside the report sentence."""
+    return nearest_datetime_info(text, position, before, after)[0]
 
 
 def dynamic_bp_type_for_position(text, position):
@@ -382,21 +419,205 @@ def dynamic_bp_type_for_position(text, position):
     return "动态血压值"
 
 
-def dynamic_bp_record_time_anchor(text, position):
-    """Return the enclosing record time for a dynamic-BP report, if present."""
-    before = str(text or "")[max(0, position - 6000):position]
+def _is_progress_note_header(text, start, heading):
+    """True for a repeated page banner such as '病程记录姓名：…'."""
+    trailing = text[start + len(heading):start + len(heading) + 12]
+    return bool(re.match(r"^\s*(?:姓\s*名|性\s*别)", trailing))
+
+
+def _heading_datetime(text, start, end):
+    """Return ``(value, ocr_repaired)`` for the date printed with a heading.
+
+    Most notes print "2026-05-03 09:57 主任医师查房记录" — date before the
+    heading. 首次病程记录 prints it after ("首次病程记录\\n2026-05-01 11:25").
+    """
+    left = max(0, start - 40)
+    before = text[left:start]
+    best = None
+    for token_start, token_end, value, repaired in iter_datetime_tokens(before):
+        if start - (left + token_end) <= 24:
+            best = (token_start, token_end, value, repaired)
+    if best:
+        return best[2], best[3]
+    after = text[end:min(len(text), end + 40)]
+    for token_start, _token_end, value, repaired in iter_datetime_tokens(after):
+        if token_start <= 24:
+            return value, repaired
+    return "", False
+
+
+def _record_title_hits(text, position):
+    """Return ``(start, title)`` for record-document titles before ``position``."""
+    hits = []
+    for title in _SECTION_TITLES:
+        start = 0
+        while True:
+            index = text.find(title, start, position)
+            if index < 0:
+                break
+            start = index + 1
+            if title == "入院记录" and text[max(0, index - 2):index] == "再次":
+                continue
+            hits.append((index, title))
+    hits.sort()
+    return hits
+
+
+def _nearest_record_title_start(text, position):
+    hits = _record_title_hits(text, position)
+    return hits[-1][0] if hits else -1
+
+
+def _enclosing_record_section(text, position):
+    """Return ``(section_start, title)`` of the record that encloses ``position``.
+
+    A long 出院记录 repeats its title as a page banner ("出院记录\\n(一式两份…")
+    and its 入院时间/出院时间 fields sit on the first page, before the last
+    banner. Walking back past repeated banners of the same title keeps those
+    fields inside the section.
+    """
+    hits = _record_title_hits(text, position)
+    if not hits:
+        return -1, ""
+    title = hits[-1][1]
+    section_start = 0
+    for index, hit_title in reversed(hits[:-1]):
+        if hit_title != title:
+            section_start = index + len(hit_title)
+            break
+    return section_start, title
+
+
+def _progress_note_date(text, position):
+    """Return ``(value, ocr_repaired)`` for the progress note enclosing ``position``.
+
+    The enclosing note is the latest date-bearing progress heading before the
+    value, provided no record-document title (入院记录/出院记录/…) has started
+    after it. Page banners and headings without a nearby date (a heading quoted
+    in narrative text) are skipped.
+    """
+    record_title_start = _nearest_record_title_start(text, position)
+    best = None
+    for heading in _PROGRESS_HEADING_CANDIDATES:
+        start = 0
+        while True:
+            index = text.find(heading, start, position)
+            if index < 0:
+                break
+            start = index + 1
+            if index < record_title_start:
+                continue
+            if _is_progress_note_header(text, index, heading):
+                continue
+            value, repaired = _heading_datetime(text, index, index + len(heading))
+            if not value:
+                continue
+            if best is None or index > best[0]:
+                best = (index, value, repaired)
+    if not best:
+        return "", False
+    return best[1], best[2]
+
+
+def _record_header_date(text, position):
+    """Return ``(value, ocr_repaired, title)`` for a labeled date in the record.
+
+    Only labels before the value and inside the enclosing record are considered;
+    the closest one wins. ``完成时间`` belongs to the enclosing record only for
+    会诊记录 (other documents use it for a consultation quoted in the text).
+    """
+    section_start, title = _enclosing_record_section(text, position)
+    if section_start < 0:
+        return "", False, ""
+    window = text[section_start:position]
+    labels = list(_RECORD_DATE_LABELS)
+    if title == "会诊记录":
+        labels.extend(_CONSULTATION_DATE_LABELS)
     candidates = []
-    for label in ("记录时间", "记录日期", "出院时间", "完成时间", "报告时间", "检查时间"):
-        pattern = rf"{label}\s*[:：]?\s*(.{{0,80}})"
-        matches = list(re.finditer(pattern, before, re.S))
-        for match in matches:
-            value = extract_datetime(match.group(1))
-            if value:
-                candidates.append((match.start(), label, value))
+    for label in labels:
+        for match in re.finditer(rf"{label}\s*[:：]?\s*", window):
+            segment_start = match.end()
+            value, repaired = extract_datetime_info(window[segment_start:segment_start + 60])
+            if not value:
+                continue
+            absolute = section_start + match.start()
+            candidates.append((position - absolute, absolute, label, value, repaired))
     if not candidates:
-        return "", ""
-    _, label, value = max(candidates, key=lambda item: item[0])
-    return value, f"{label}_record_anchor"
+        return "", False, title
+    _, _, label, value, repaired = min(candidates, key=lambda item: item[0])
+    return value, repaired, title
+
+
+def dynamic_bp_date_resolution(text, position):
+    """Resolve the measurement date of one dynamic-BP value.
+
+    Priority, following what the paper record actually supports:
+
+    1. the examination date printed beside the report ("(2026-05-04 赞皇县中医院)");
+    2. the enclosing progress-note header ("2026-05-03 09:57 主任医师查房记录");
+    3. a labeled date of the enclosing record (记录日期/入院时间/出院时间/…);
+    4. unknown.
+
+    Repeated page-header dates ("病程记录姓名：…") never anchor a measurement.
+    ``date_time`` is a day for sources 2–3 because a 24-hour report shares one
+    date across all periods; ``record_time`` keeps the clock for provenance.
+    """
+    source = str(text or "")
+    value, repaired = nearest_datetime_info(source, position)
+    if value:
+        return {
+            "date_time": value,
+            "record_time": value,
+            "time_source": "dynamic_bp_explicit_nearby_time",
+            "ocr_repaired": repaired,
+        }
+    value, repaired = _progress_note_date(source, position)
+    if value:
+        return {
+            "date_time": value[:10],
+            "record_time": value,
+            "time_source": "dynamic_bp_progress_note_time",
+            "ocr_repaired": repaired,
+        }
+    value, repaired, _title = _record_header_date(source, position)
+    if value:
+        return {
+            "date_time": value[:10],
+            "record_time": value,
+            "time_source": "dynamic_bp_record_header_time",
+            "ocr_repaired": repaired,
+        }
+    return {
+        "date_time": "",
+        "record_time": "",
+        "time_source": "dynamic_bp_time_unknown",
+        "ocr_repaired": False,
+    }
+
+
+def _dynamic_bp_review_tier(resolution, measurement_type="", value_repaired=False):
+    """Return ``(review_status, confidence)`` for one dynamic-BP record.
+
+    "足够确定" means both the period label and the date are known: a report date
+    beside the value or a dated progress note that encloses it. A date taken
+    from the record header only bounds the measurement to the admission, so it
+    stays 推定时间. OCR damage to the date or the value needs manual review.
+    """
+    source = resolution.get("time_source", "")
+    if source == "dynamic_bp_explicit_nearby_time":
+        status, confidence = "已确认", 0.95
+    elif source == "dynamic_bp_progress_note_time":
+        status, confidence = "已确认", 0.90
+    elif source == "dynamic_bp_record_header_time":
+        status, confidence = "推定时间", 0.75
+    else:
+        status, confidence = "时间待确认", 0.55
+    if not is_kept_bp_measurement_type(measurement_type):
+        status, confidence = "待复核", min(confidence, 0.60)
+    if resolution.get("ocr_repaired") or value_repaired:
+        status = "OCR修正待复核"
+        confidence = min(confidence, 0.70)
+    return status, confidence
 
 
 def _dynamic_bp_record_key(record):
@@ -657,27 +878,19 @@ def extract_blood_pressure_records(text):
                 if heading in extended_note_text
             ]
             time_source = max(heading_hits)[1]
+        dynamic_resolution = {}
         if dynamic_context:
             stage = "动态血压"
             section = "动态血压"
-            dynamic_explicit_time = nearest_datetime(text, match.start())
-            if dynamic_explicit_time:
-                date_time = dynamic_explicit_time
-                date = date_time[:10]
-                record_time = dynamic_explicit_time
-                time_source = "dynamic_bp_explicit_nearby_time"
-            else:
-                dynamic_record_time, dynamic_record_source = dynamic_bp_record_time_anchor(text, match.start())
-                if dynamic_record_time:
-                    date_time = dynamic_record_time[:10]
-                    date = date_time
-                    record_time = dynamic_record_time
-                    time_source = "record_date_inferred_for_dynamic_bp"
-                else:
-                    date_time = ""
-                    date = ""
-                    record_time = ""
-                    time_source = "dynamic_bp_time_unknown"
+            dynamic_resolution = dynamic_bp_date_resolution(text, match.start())
+            date_time = dynamic_resolution["date_time"]
+            date = date_time[:10] if date_time else ""
+            record_time = dynamic_resolution["record_time"]
+            time_source = dynamic_resolution["time_source"]
+            review_status, confidence = _dynamic_bp_review_tier(
+                dynamic_resolution,
+                measurement_type,
+            )
         history_time = resolve_history_bp_time(
             text,
             match.start(),
@@ -688,9 +901,10 @@ def extract_blood_pressure_records(text):
         )
         history_relative_time = ""
         history_time_text = ""
-        # 动态血压报告旁边印着的检查日期（"(2026-05-04 赞皇县中医院)"）比所在段落
-        # 的入院日期更准，不能再被 resolve_history_bp_time 推定的记录日期覆盖。
-        if history_time and time_source != "dynamic_bp_explicit_nearby_time":
+        # 动态血压的日期由 dynamic_bp_date_resolution 按“报告旁检查日期 > 病程
+        # 记录抬头 > 文书抬头字段”定好了，不能再被 resolve_history_bp_time
+        # 按所在段落推定的记录日期覆盖。
+        if history_time and not dynamic_context:
             date_time = history_time["date_time"]
             date = date_time[:10] if date_time else ""
             time_source = history_time["time_source"]
@@ -841,20 +1055,18 @@ def extract_blood_pressure_records(text):
         context = clean_value(text[max(0, match.start() - 160):context_end])
         if is_reference_blood_pressure(context):
             continue
-        dynamic_explicit_time = nearest_datetime(text, match.start())
-        if dynamic_explicit_time:
-            date_time = dynamic_explicit_time
-            record_time = dynamic_explicit_time
-            time_source = "dynamic_bp_explicit_nearby_time"
-        else:
-            dynamic_record_time, _ = dynamic_bp_record_time_anchor(text, match.start())
-            date_time = dynamic_record_time[:10] if dynamic_record_time else ""
-            record_time = dynamic_record_time
-            time_source = "record_date_inferred_for_dynamic_bp" if dynamic_record_time else "dynamic_bp_time_unknown"
+        dynamic_resolution = dynamic_bp_date_resolution(text, match.start())
+        date_time = dynamic_resolution["date_time"]
+        record_time = dynamic_resolution["record_time"]
+        time_source = dynamic_resolution["time_source"]
         average_type = dynamic_bp_type_for_position(text, match.start(1)) or "动态血压值"
         for pair, measurement_type in ((average, average_type), (ranges, "血压范围")):
             if pair in existing_pairs:
                 continue
+            review_status, confidence = _dynamic_bp_review_tier(
+                dynamic_resolution,
+                measurement_type,
+            )
             records.append({
                 "index": len(records) + 1,
                 "stage": "动态血压",
@@ -867,8 +1079,8 @@ def extract_blood_pressure_records(text):
                 "department": nearest_department(text, match.start()),
                 "location_confidence": 0.95,
                 "measurement_type": measurement_type,
-                "review_status": "已确认",
-                "confidence": 0.95,
+                "review_status": review_status,
+                "confidence": confidence,
                 "source_text": f"{pair[0]}/{pair[1]}mmHg",
                 "admission_index": nearest_admission_index(text, match.start()),
                 "blood_pressure": {"systolic": pair[0], "diastolic": pair[1], "raw": f"{pair[0]}/{pair[1]}mmHg"},
@@ -915,16 +1127,15 @@ def extract_blood_pressure_records(text):
             continue
         if is_reference_blood_pressure(sentence):
             continue
-        dynamic_explicit_time = nearest_datetime(text, match.start())
-        if dynamic_explicit_time:
-            date_time = dynamic_explicit_time
-            record_time = dynamic_explicit_time
-            time_source = "dynamic_bp_explicit_nearby_time"
-        else:
-            dynamic_record_time, _ = dynamic_bp_record_time_anchor(text, match.start())
-            date_time = dynamic_record_time[:10] if dynamic_record_time else ""
-            record_time = dynamic_record_time
-            time_source = "record_date_inferred_for_dynamic_bp" if dynamic_record_time else "dynamic_bp_time_unknown"
+        dynamic_resolution = dynamic_bp_date_resolution(text, match.start())
+        date_time = dynamic_resolution["date_time"]
+        record_time = dynamic_resolution["record_time"]
+        time_source = dynamic_resolution["time_source"]
+        measurement_type = dynamic_bp_type_for_position(text, match.start(1)) or "动态血压值"
+        review_status, confidence = _dynamic_bp_review_tier(
+            dynamic_resolution,
+            measurement_type,
+        )
         records.append({
             "index": len(records) + 1,
             "stage": "动态血压",
@@ -936,9 +1147,9 @@ def extract_blood_pressure_records(text):
             "section": "动态血压",
             "department": nearest_department(text, match.start()),
             "location_confidence": 0.85,
-            "measurement_type": dynamic_bp_type_for_position(text, match.start(1)) or "动态血压值",
-            "review_status": "待复核",
-            "confidence": 0.70,
+            "measurement_type": measurement_type,
+            "review_status": review_status,
+            "confidence": confidence,
             "source_text": f"{pair[0]}/{pair[1]}mmHg",
             "admission_index": nearest_admission_index(text, match.start()),
             "blood_pressure": {"systolic": pair[0], "diastolic": pair[1], "raw": f"{pair[0]}/{pair[1]}mmHg"},
@@ -975,16 +1186,16 @@ def extract_blood_pressure_records(text):
         context = clean_value(text[max(0, match.start() - 160):context_end])
         if is_reference_blood_pressure(context):
             continue
-        dynamic_explicit_time = nearest_datetime(text, match.start())
-        if dynamic_explicit_time:
-            date_time = dynamic_explicit_time
-            record_time = dynamic_explicit_time
-            time_source = "dynamic_bp_explicit_nearby_time"
-        else:
-            dynamic_record_time, _ = dynamic_bp_record_time_anchor(text, match.start())
-            date_time = dynamic_record_time[:10] if dynamic_record_time else ""
-            record_time = dynamic_record_time
-            time_source = "record_date_inferred_for_dynamic_bp" if dynamic_record_time else "dynamic_bp_time_unknown"
+        dynamic_resolution = dynamic_bp_date_resolution(text, match.start())
+        date_time = dynamic_resolution["date_time"]
+        record_time = dynamic_resolution["record_time"]
+        time_source = dynamic_resolution["time_source"]
+        measurement_type = dynamic_bp_measurement_type_near(text, match.start(1)) or "全天血压平均值"
+        review_status, confidence = _dynamic_bp_review_tier(
+            dynamic_resolution,
+            measurement_type,
+            value_repaired=True,
+        )
         records.append({
             "index": len(records) + 1,
             "stage": "动态血压",
@@ -992,13 +1203,13 @@ def extract_blood_pressure_records(text):
             "date": date_time[:10] if date_time else "",
             "date_time": date_time,
             "record_time": record_time,
-            "time_source": time_source if date_time else "动态血压OCR修正/时间未识别",
+            "time_source": time_source,
             "section": "动态血压",
             "department": nearest_department(text, match.start()),
             "location_confidence": 0.80,
-            "measurement_type": dynamic_bp_measurement_type_near(text, match.start(1)) or "全天血压平均值",
-            "review_status": "OCR修正待复核",
-            "confidence": 0.70,
+            "measurement_type": measurement_type,
+            "review_status": review_status,
+            "confidence": confidence,
             "source_text": match.group(0),
             "admission_index": nearest_admission_index(text, match.start()),
             "blood_pressure": bp,

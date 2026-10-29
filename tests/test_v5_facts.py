@@ -1,6 +1,7 @@
 import unittest
 
 from core.knowledge.facts import attach_fact_identifiers, build_standardized_facts
+from core.reporting.bp_rows import result_to_bp_rows
 from db.mysql_client import MySQLClient
 
 
@@ -74,6 +75,73 @@ class V5FactsTests(unittest.TestCase):
         self.assertEqual(len(facts["blood_pressures"]), 3)
         self.assertEqual(duplicate_flags.count(True), 1)
         self.assertEqual(duplicate_flags.count(False), 2)
+
+    def _copied_dynamic_bp_raw(self, include_original=True):
+        records = []
+        if include_original:
+            records.append({
+                "date_time": "2026-05-04 08:00:00",
+                "time_precision": "minute",
+                "time_source": "dynamic_bp_explicit_nearby_time",
+                "event_type": "progress_note",
+                "measurement_type": "全天血压平均值",
+                "section": "动态血压",
+                "stage": "动态血压",
+                "blood_pressure": {"systolic": "141", "diastolic": "77", "raw": "141/77mmHg"},
+                "source_text": "全天血压平均值141/77mmHg",
+                "context": "动态血压报告：全天血压平均值141/77mmHg",
+                "source_start": 10,
+                "confidence": 0.95,
+            })
+        records.append({
+            "date_time": "2026-05-05 09:00:00",
+            "time_precision": "minute",
+            "time_source": "dynamic_bp_progress_note_time",
+            "event_type": "progress_note",
+            "measurement_type": "全天血压平均值",
+            "section": "出院诊断",
+            "stage": "",
+            "blood_pressure": {"systolic": "141", "diastolic": "77", "raw": "141/77mmHg"},
+            "source_text": "全天血压平均值141/77mmHg",
+            "context": "出院诊断：动态血压提示全天血压平均值141/77mmHg",
+            "source_start": 300,
+            "confidence": 0.90,
+        })
+        return {"blood_pressure_records": records, "diagnoses": []}
+
+    def test_copied_dynamic_bp_is_marked_but_kept_in_facts(self):
+        """复述副本：事实层保留并标记，报表层丢弃。两层用同一判据。"""
+        raw = self._copied_dynamic_bp_raw()
+        facts = build_standardized_facts(
+            "动态血压报告 出院诊断", raw, pdf_path="case.pdf"
+        )
+        bp_facts = facts["blood_pressures"]
+
+        self.assertEqual(len(bp_facts), 2)
+        self.assertEqual([item["is_duplicate"] for item in bp_facts], [False, True])
+        self.assertTrue(bp_facts[0]["duplicate_group_id"])
+        self.assertEqual(
+            bp_facts[0]["duplicate_group_id"], bp_facts[1]["duplicate_group_id"]
+        )
+        # 副本行本身和它的时间都还在，方便追溯。
+        self.assertEqual(bp_facts[1]["measurement_time"], "2026-05-05 09:00:00")
+
+        rows = result_to_bp_rows({"file_name": "case.pdf", "raw": raw})
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["血压值"], "141/77mmHg")
+
+    def test_copied_dynamic_bp_without_original_is_not_duplicate(self):
+        """只有复述、没有非复述正本时，报表和事实层都保留它。"""
+        raw = self._copied_dynamic_bp_raw(include_original=False)
+        facts = build_standardized_facts("出院诊断", raw, pdf_path="case.pdf")
+        bp_facts = facts["blood_pressures"]
+
+        self.assertEqual(len(bp_facts), 1)
+        self.assertFalse(bp_facts[0]["is_duplicate"])
+        self.assertEqual(bp_facts[0]["duplicate_group_id"], "")
+
+        rows = result_to_bp_rows({"file_name": "case.pdf", "raw": raw})
+        self.assertEqual(len(rows), 1)
 
     def test_systolic_only_bp_candidate_is_not_preserved_as_fact(self):
         raw = {

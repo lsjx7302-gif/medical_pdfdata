@@ -3,10 +3,174 @@
 import re
 from core.extraction.diagnosis import apply_ocr_corrections, clean_disease_name, is_valid_disease_name
 from core.extraction.time_binding import extract_datetime
+from core.knowledge.terminology import ICD11_MATCH_MIN_SCORE, normalize_term
 from pathlib import Path
 from core.reporting.corrections import _resolve_duplicate_result
 from core.reporting.labels import _display_identifiers, _normalize_department
 from core.rules import DIAGNOSIS_TERMS
+
+
+ICD11_CODE_COLUMN = "ICD-11编码"
+ICD11_TITLE_COLUMN = "ICD-11名称"
+ICD11_UNMATCHED = "未匹配"
+
+
+def _term_keys(*values):
+    keys = {normalize_term(value) for value in values if value}
+    keys.discard("")
+    return keys
+
+
+def _without_parenthetical(key):
+    return re.sub(r"[\(（〔\[【].*?[\)）〕\]】]", "", key or "")
+
+
+# A report row can merge "高血压" while the terminology layer only kept the
+# graded form "高血压 2 级". These qualifiers do not change the disease
+# identity, so borrowing the code is safe. Etiological prefixes such as
+# "肾性" / "原发性" are deliberately not in this list.
+_SAFE_SUFFIX = re.compile(
+    r"^(?:病|症|[0-9一二三四五六七八九十]+(?:级|期|度)|轻度|中度|重度)$"
+)
+_SAFE_PREFIX = re.compile(r"^(?:轻度|中度|重度|双|双眼|左|右|左侧|右侧)$")
+
+
+def _safe_qualifier_match(part_key, term_key):
+    if not part_key or not term_key:
+        return False
+    if term_key.startswith(part_key):
+        return bool(_SAFE_SUFFIX.fullmatch(term_key[len(part_key):]))
+    if term_key.endswith(part_key):
+        return bool(_SAFE_PREFIX.fullmatch(term_key[:-len(part_key)]))
+    if part_key.startswith(term_key):
+        return bool(_SAFE_SUFFIX.fullmatch(part_key[len(term_key):]))
+    if part_key.endswith(term_key):
+        return bool(_SAFE_PREFIX.fullmatch(part_key[:-len(term_key)]))
+    return False
+
+
+def _verified_icd11(keys, selected):
+    """Return (code, title) only when the ICD-11 hit is safe to publish.
+
+    Mirrors ``TerminologyService._attach_icd11``: a local score of 0.90+ or an
+    exact title/matching label. Low-score results stay in the JSON/database
+    evidence but must not be presented as the diagnosis's code.
+    """
+    selected = selected or {}
+    code = str(selected.get("code") or "").strip()
+    if not code:
+        return None
+    try:
+        score = float(selected.get("score") or 0)
+    except (TypeError, ValueError):
+        score = 0.0
+    labels = {normalize_term(selected.get("title", ""))}
+    labels.update(
+        normalize_term(item.get("label", ""))
+        for item in selected.get("matching_terms") or []
+    )
+    labels.discard("")
+    if score >= ICD11_MATCH_MIN_SCORE or (keys & labels):
+        return code, str(selected.get("title") or "")
+    return None
+
+
+def _icd11_code_index(raw):
+    """Map normalized disease names to verified ICD-11 codes.
+
+    ``normalized_terms`` is produced by the terminology service and already
+    carries the ICD-11 lookup performed during extraction. The report layer
+    only reuses verified hits here; it never invents a code.
+    """
+    index = {}
+    for term in raw.get("normalized_terms") or []:
+        if not isinstance(term, dict) or term.get("term_type") != "disease":
+            continue
+        keys = _term_keys(
+            term.get("raw_term"),
+            term.get("normalized_term"),
+            term.get("match_key"),
+        )
+        selected = term.get("icd11_selected") or {}
+        verified = _verified_icd11(keys, selected)
+        if not verified:
+            concept = term.get("selected_concept") or {}
+            if concept.get("icd11_match_verified") and concept.get("icd11_code"):
+                verified = (
+                    concept.get("icd11_code"),
+                    concept.get("icd11_title") or concept.get("preferred_name", ""),
+                )
+                selected = {
+                    "score": concept.get("icd11_match_score"),
+                }
+        if not verified or not verified[0]:
+            continue
+        try:
+            score = float(selected.get("score") or 0)
+        except (TypeError, ValueError):
+            score = 0.0
+        for key in keys | {_without_parenthetical(key) for key in keys}:
+            if not key:
+                continue
+            existing = index.get(key)
+            if existing is None or score > existing[2]:
+                index[key] = (verified[0], verified[1], score)
+    return index
+
+
+def _lookup_icd11(part, index, icd_client=None):
+    keys = _term_keys(apply_ocr_corrections(part))
+    keys |= {_without_parenthetical(key) for key in keys}
+    keys.discard("")
+    for key in sorted(keys, key=lambda item: (-len(item), item)):
+        hit = index.get(key)
+        if hit:
+            return hit[0], hit[1]
+    part_key = _without_parenthetical(normalize_term(apply_ocr_corrections(part)))
+    qualifier_hits = [
+        (len(key), key, hit)
+        for key, hit in index.items()
+        if _safe_qualifier_match(part_key, key)
+    ]
+    if qualifier_hits:
+        qualifier_hits.sort(key=lambda item: (-item[0], item[1], item[2][0]))
+        return qualifier_hits[0][2][0], qualifier_hits[0][2][1]
+    if not icd_client or not getattr(icd_client, "enabled", True) or len(part) < 2:
+        return None
+    try:
+        result = icd_client.search_diagnosis(part, limit=5)
+    except Exception:
+        return None
+    candidates = list(result.get("candidates") or [])
+    if result.get("selected") and result["selected"] not in candidates:
+        candidates.insert(0, result["selected"])
+    for candidate in candidates:
+        verified = _verified_icd11(keys, candidate)
+        if verified:
+            return verified
+    return None
+
+
+def _icd11_columns(content, index, icd_client=None):
+    """Build aligned code/title strings for a merged diagnosis row list."""
+    parts = [part.strip() for part in str(content or "").split("、") if part.strip()]
+    if not parts:
+        return "", ""
+    codes = []
+    titles = []
+    for part in parts:
+        hit = _lookup_icd11(part, index, icd_client)
+        if hit:
+            codes.append(hit[0])
+            # ICD titles may themselves contain the enumeration comma; replace
+            # it so the title column stays positionally aligned with the codes.
+            titles.append((hit[1] or ICD11_UNMATCHED).replace("、", "，"))
+        else:
+            codes.append(ICD11_UNMATCHED)
+            titles.append(ICD11_UNMATCHED)
+    if not any(code != ICD11_UNMATCHED for code in codes):
+        return "", ""
+    return "、".join(codes), "、".join(titles)
 
 
 def _doctor_diagnoses(content):
@@ -115,10 +279,11 @@ def _is_non_diagnostic_consultation_item(item):
     return False
 
 
-def result_to_diagnosis_rows(result):
+def result_to_diagnosis_rows(result, icd_client=None):
     result = _resolve_duplicate_result(result)
     raw = result.get("raw", {}) or {}
     patient_id, visit_id = _display_identifiers(result, raw)
+    icd_index = _icd11_code_index(raw)
     candidates_by_department = {}
     for item in raw.get("diagnoses", []) or []:
         item = item if isinstance(item, dict) else {}
@@ -187,6 +352,9 @@ def result_to_diagnosis_rows(result):
         )
         for field in ("诊断类型", "确定性", "确定性触发词", "时间来源", "来源段落", "诊断依据", "事件类型"):
             merged[field] = next((item.get(field, "") for item in bucket if item.get(field, "")), "")
+        merged[ICD11_CODE_COLUMN], merged[ICD11_TITLE_COLUMN] = _icd11_columns(
+            merged["诊断内容"], icd_index, icd_client
+        )
         merged.pop("_score", None)
         rows.append(merged)
     return rows
