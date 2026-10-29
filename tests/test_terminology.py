@@ -2,6 +2,7 @@ import unittest
 
 from core.knowledge.terminology import TerminologyService, normalize_term, preprocess_medical_term
 from core.knowledge.terminology import clean_term_candidate, is_plausible_unmapped_term
+from core.knowledge.terminology import preferred_name_for_surface
 
 
 class FakeICDClient:
@@ -343,6 +344,16 @@ class TerminologyServiceTests(unittest.TestCase):
         self.assertTrue(is_plausible_unmapped_term("甲状腺炎", "disease"))
         self.assertFalse(is_plausible_unmapped_term("患者情况稳定", "disease"))
         self.assertFalse(is_plausible_unmapped_term("请继续观察并定期复查", "disease"))
+
+    def test_high_frequency_aliases_resolve_to_preferred_names(self):
+        # The report layer uses this to query ICD-11 with a standard name when
+        # the raw report fragment was dropped from normalized_terms.
+        self.assertEqual(preferred_name_for_surface("肥胖"), "肥胖症")
+        self.assertEqual(preferred_name_for_surface("胰岛素抵抗"), "代谢综合征")
+        self.assertEqual(preferred_name_for_surface("双眼屈光不正"), "屈光不正")
+        self.assertEqual(preferred_name_for_surface("短阵室性心动过速"), "室性心动过速")
+        self.assertEqual(preferred_name_for_surface("肾性贫血"), "慢性肾脏病引起的贫血")
+        self.assertIsNone(preferred_name_for_surface("完全未知的术语XYZ"))
 
 
 if __name__ == "__main__":

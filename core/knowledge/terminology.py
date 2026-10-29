@@ -848,3 +848,31 @@ def term_ngrams(value, size=2):
     if len(value) <= size:
         return {value} if value else set()
     return {value[index:index + size] for index in range(len(value) - size + 1)}
+
+
+_SURFACE_PREFERRED_INDEX = {}
+
+
+def preferred_name_for_surface(value, term_type="disease"):
+    """Resolve an alias/surface form to the local concept's preferred name.
+
+    The report layer uses this when a diagnosis name was dropped from
+    ``normalized_terms`` but still exists in the concept library. Querying
+    ICD-11 with the preferred name (for example ``肥胖`` -> ``肥胖症``) is
+    more reliable than querying the raw fragment.
+    """
+    if term_type not in _SURFACE_PREFERRED_INDEX:
+        service = TerminologyService(icd_client=False)
+        index = {}
+        for concept in service.concepts:
+            if concept.get("term_type") != term_type:
+                continue
+            preferred = str(concept.get("preferred_name") or "")
+            if not preferred:
+                continue
+            for description in service.concept_descriptions(concept):
+                key = normalize_term(description.get("term", ""))
+                if key:
+                    index.setdefault(key, preferred)
+        _SURFACE_PREFERRED_INDEX[term_type] = index
+    return _SURFACE_PREFERRED_INDEX[term_type].get(normalize_term(value))

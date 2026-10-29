@@ -933,28 +933,8 @@ class MySQLClient:
             if decision == "unmapped" and not is_plausible_unmapped_term(raw_term, term_type):
                 continue
             seen.add(marker)
-
-            self.cursor.execute(
-                """SELECT mapping_id FROM terminology_mapping
-                   WHERE patient_id=%s AND term_type=%s AND normalized_term=%s
-                     AND terminology_version=%s
-                   LIMIT 1""",
-                (
-                    patient_id, term_type, normalized_term,
-                    mapping.get("terminology_version", "")
-                )
-            )
-            existing_mapping = self.cursor.fetchone()
-            if existing_mapping:
-                icd11 = mapping.get("icd11_selected") or {}
-                if term_type == "disease" and icd11.get("code"):
-                    self.update_terminology_mapping_icd11(existing_mapping[0], mapping)
-                    self.insert_diagnosis_code_mapping(
-                        patient_id, mapping, existing_mapping[0]
-                    )
-                continue
-
             selected = mapping.get("selected_concept") or {}
+            icd11 = mapping.get("icd11_selected") or {}
             evidence = {
                 "candidates": mapping.get("candidates", []),
                 "applied_rules": mapping.get("applied_rules", []),
@@ -965,7 +945,43 @@ class MySQLClient:
                 "icd11_match_score": selected.get("icd11_match_score"),
                 "learned_from": mapping.get("learned_from"),
             }
-            icd11 = mapping.get("icd11_selected") or {}
+
+            self.cursor.execute(
+                """SELECT mapping_id, decision FROM terminology_mapping
+                   WHERE patient_id=%s AND term_type=%s AND normalized_term=%s
+                     AND terminology_version=%s
+                   ORDER BY mapping_id DESC LIMIT 1""",
+                (
+                    patient_id, term_type, normalized_term,
+                    mapping.get("terminology_version", "")
+                )
+            )
+            existing_mapping = self.cursor.fetchone()
+            if existing_mapping:
+                mapping_id, existing_decision = existing_mapping
+                # A rerun after the concept library grows can upgrade an old
+                # needs_review/unmapped row to auto_approved. Refresh that row
+                # and close its stale pending review; never overwrite a human
+                # decision.
+                if (
+                    not str(existing_decision or "").startswith("human_")
+                    and decision == "auto_approved"
+                    and existing_decision != "auto_approved"
+                ):
+                    self.update_terminology_mapping_result(
+                        mapping_id, mapping, raw_term, evidence
+                    )
+                    self.supersede_pending_reviews_for_mapping(
+                        mapping_id, "重跑后该术语已满足自动通过条件"
+                    )
+                elif term_type == "disease" and icd11.get("code"):
+                    self.update_terminology_mapping_icd11(mapping_id, mapping)
+                if term_type == "disease" and icd11.get("code"):
+                    self.insert_diagnosis_code_mapping(
+                        patient_id, mapping, mapping_id
+                    )
+                continue
+
             self.cursor.execute(
                 """INSERT INTO terminology_mapping
                    (patient_id, source_field, raw_term, normalized_term, term_type,
@@ -1028,6 +1044,51 @@ class MySQLClient:
                     reviewed_at=NOW()
                 WHERE review_id IN ({placeholders})""",
             tuple(stale)
+        )
+
+    def update_terminology_mapping_result(
+        self, mapping_id, mapping, raw_term, evidence
+    ):
+        """Refresh an existing mapping after a rerun upgrades its decision.
+
+        ``terminology_mapping`` keeps one row per patient/term/version. When a
+        concept-library update makes the same term auto-approvable, updating
+        that row is preferable to appending a second row for the same key.
+        Human decisions are never overwritten by the caller.
+        """
+        selected = mapping.get("selected_concept") or {}
+        icd11 = mapping.get("icd11_selected") or {}
+        self.cursor.execute(
+            """UPDATE terminology_mapping
+               SET source_field=%s, raw_term=%s, concept_id=%s,
+                   confidence=%s, decision=%s, match_evidence=%s,
+                   icd11_code=%s, icd11_title=%s, icd11_uri=%s,
+                   icd11_release_id=%s
+               WHERE mapping_id=%s""",
+            (
+                mapping.get("source_field"),
+                raw_term,
+                selected.get("local_concept_id") or selected.get("concept_id"),
+                mapping.get("confidence", 0),
+                mapping.get("decision", "unmapped"),
+                json.dumps(evidence, ensure_ascii=False),
+                icd11.get("code"),
+                icd11.get("title"),
+                icd11.get("linearization_uri"),
+                (mapping.get("icd11_lookup") or {}).get("release_id", ""),
+                mapping_id,
+            )
+        )
+
+    def supersede_pending_reviews_for_mapping(self, mapping_id, comment):
+        if not mapping_id:
+            return
+        self.cursor.execute(
+            """UPDATE terminology_review
+               SET status='superseded', reviewer='system',
+                   comment_text=%s, reviewed_at=NOW()
+               WHERE mapping_id=%s AND status='pending'""",
+            (comment, mapping_id)
         )
 
     def update_terminology_mapping_icd11(self, mapping_id, mapping):

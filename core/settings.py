@@ -84,15 +84,14 @@ def _env_int(name, default, minimum=None):
 
 
 def bp_llm_enabled(cli_flag=None):
-    """Whether the opt-in LLM BP assist is enabled.
+    """Whether the BP LLM assist is enabled.
 
-    The CLI flag wins only when explicitly true; otherwise the environment
-    variable decides. A false CLI value is treated as "not requested" so the
-    environment can still turn the feature on.
+    The assist is on by default. ``--no-bp-llm`` (``cli_flag=False``) or
+    ``MEDICAL_BP_LLM=0`` turns it off; ``--bp-llm`` (``True``) forces it on.
     """
-    if cli_flag is True:
-        return True
-    return _env_flag("MEDICAL_BP_LLM", False)
+    if cli_flag is not None:
+        return bool(cli_flag)
+    return _env_flag("MEDICAL_BP_LLM", True)
 
 
 def bp_llm_max_pages():

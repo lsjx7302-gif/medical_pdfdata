@@ -21,6 +21,7 @@ from core.extraction.bp_llm import (
 from core.extraction.text import normalize_medical_text
 from core.knowledge.facts import build_standardized_facts
 from core.reporting.bp_rows import result_to_bp_rows
+from core.settings import bp_llm_enabled
 
 
 def _response(payload):
@@ -48,6 +49,17 @@ def _record(measurement_type, systolic, diastolic, source_text, date_text="", da
 
 
 class BpLlmTests(unittest.TestCase):
+    def test_bp_llm_is_enabled_by_default_and_can_be_disabled(self):
+        with patch("core.settings.get_env", return_value=None):
+            self.assertTrue(bp_llm_enabled())
+            self.assertTrue(bp_llm_enabled(True))
+            self.assertFalse(bp_llm_enabled(False))
+        with patch("core.settings.get_env", return_value="0"):
+            self.assertFalse(bp_llm_enabled())
+            self.assertTrue(bp_llm_enabled(True))
+        with patch("core.settings.get_env", return_value="1"):
+            self.assertTrue(bp_llm_enabled())
+
     def test_prompt_has_page_scope_and_date_rules(self):
         prompt = build_bp_prompt(
             "24小时动态血压：全天130/84mmHg，日间132/84mmHg，夜间123/84mmHg。",

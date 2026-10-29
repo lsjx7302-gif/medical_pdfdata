@@ -21,42 +21,148 @@
       "preferred_name": "原发性高血压",
       "definition": "无明确继发原因，以体循环动脉血压持续升高为主要表现的疾病概念。",
       "descriptions": [
-        {"description_id": "LC-DIS-000001-D001", "term": "原发性高血压", "description_type": "preferred", "language": "zh-CN", "source": "local_standard", "status": "active"},
-        {"description_id": "LC-DIS-000001-D002", "term": "高血压病", "description_type": "synonym", "language": "zh-CN", "source": "clinical_dictionary", "status": "active"},
-        {"description_id": "LC-DIS-000001-D003", "term": "高血压", "description_type": "common_name", "language": "zh-CN", "source": "clinical_dictionary", "status": "active"},
-        {"description_id": "LC-DIS-000001-D004", "term": "HTN", "description_type": "abbreviation", "language": "en", "source": "clinical_abbreviation", "status": "active"},
-        {"description_id": "LC-DIS-000001-D005", "term": "EH", "description_type": "abbreviation", "language": "en", "source": "clinical_abbreviation", "status": "active"},
-        {"description_id": "LC-DIS-000001-D006", "term": "血压高", "description_type": "colloquial", "language": "zh-CN", "source": "clinical_corpus", "status": "active"},
-        {"description_id": "LC-DIS-000001-D007", "term": "essential hypertension", "description_type": "synonym", "language": "en", "source": "external_dictionary", "status": "active"}
+        {
+          "description_id": "LC-DIS-000001-D001",
+          "term": "原发性高血压",
+          "description_type": "preferred",
+          "language": "zh-CN",
+          "source": "local_standard",
+          "status": "active"
+        },
+        {
+          "description_id": "LC-DIS-000001-D002",
+          "term": "高血压病",
+          "description_type": "synonym",
+          "language": "zh-CN",
+          "source": "clinical_dictionary",
+          "status": "active"
+        },
+        {
+          "description_id": "LC-DIS-000001-D003",
+          "term": "高血压",
+          "description_type": "common_name",
+          "language": "zh-CN",
+          "source": "clinical_dictionary",
+          "status": "active"
+        },
+        {
+          "description_id": "LC-DIS-000001-D004",
+          "term": "HTN",
+          "description_type": "abbreviation",
+          "language": "en",
+          "source": "clinical_abbreviation",
+          "status": "active"
+        },
+        {
+          "description_id": "LC-DIS-000001-D005",
+          "term": "EH",
+          "description_type": "abbreviation",
+          "language": "en",
+          "source": "clinical_abbreviation",
+          "status": "active"
+        },
+        {
+          "description_id": "LC-DIS-000001-D006",
+          "term": "血压高",
+          "description_type": "colloquial",
+          "language": "zh-CN",
+          "source": "clinical_corpus",
+          "status": "active"
+        },
+        {
+          "description_id": "LC-DIS-000001-D007",
+          "term": "essential hypertension",
+          "description_type": "synonym",
+          "language": "en",
+          "source": "external_dictionary",
+          "status": "active"
+        }
       ],
       "external_mappings": [
-        {"system": "ICD-10-CM", "code": "I10", "version": "2026", "equivalence": "equivalent", "preferred": true}
+        {
+          "system": "ICD-10-CM",
+          "code": "I10",
+          "version": "2026",
+          "equivalence": "equivalent",
+          "preferred": true
+        }
       ],
-      "context_keywords": ["血压", "收缩压", "舒张压", "降压"],
-      "negative_keywords": ["妊娠", "继发性"]
+      "context_keywords": [
+        "血压",
+        "收缩压",
+        "舒张压",
+        "降压",
+        "原发性高血压"
+      ],
+      "negative_keywords": [
+        "妊娠",
+        "继发性"
+      ]
     },
     {
       "local_concept_id": "LC-DIS-000002",
       "term_type": "disease",
       "preferred_name": "2型糖尿病",
       "definition": "以胰岛素抵抗和相对胰岛素分泌不足为特征的糖尿病概念。",
-      "synonyms": ["II型糖尿病", "二型糖尿病", "T2DM", "type 2 diabetes"],
-      "external_mappings": [
-        {"system": "ICD-10-CM", "code": "E11.9", "version": "2026", "equivalence": "broader", "preferred": true}
+      "synonyms": [
+        "II型糖尿病",
+        "二型糖尿病",
+        "T2DM",
+        "type 2 diabetes"
       ],
-      "context_keywords": ["血糖", "糖化血红蛋白", "胰岛素", "二甲双胍"],
-      "negative_keywords": ["1型", "妊娠"]
+      "external_mappings": [
+        {
+          "system": "ICD-10-CM",
+          "code": "E11.9",
+          "version": "2026",
+          "equivalence": "broader",
+          "preferred": true
+        }
+      ],
+      "context_keywords": [
+        "血糖",
+        "糖化血红蛋白",
+        "胰岛素",
+        "二甲双胍",
+        "2型糖尿病",
+        "II型糖尿病",
+        "二型糖尿病",
+        "T2DM",
+        "type 2 diabetes"
+      ],
+      "negative_keywords": [
+        "1型",
+        "妊娠"
+      ]
     },
     {
       "local_concept_id": "LC-DIS-000003",
       "term_type": "disease",
       "preferred_name": "冠状动脉粥样硬化性心脏病",
       "definition": "冠状动脉粥样硬化导致管腔狭窄或阻塞而形成的缺血性心脏病概念。",
-      "synonyms": ["冠心病", "冠状动脉粥样硬化性心脏病", "CAD"],
-      "external_mappings": [
-        {"system": "ICD-10-CM", "code": "I25.10", "version": "2026", "equivalence": "equivalent", "preferred": true}
+      "synonyms": [
+        "冠心病",
+        "冠状动脉粥样硬化性心脏病",
+        "CAD"
       ],
-      "context_keywords": ["冠脉", "心绞痛", "造影", "支架"],
+      "external_mappings": [
+        {
+          "system": "ICD-10-CM",
+          "code": "I25.10",
+          "version": "2026",
+          "equivalence": "equivalent",
+          "preferred": true
+        }
+      ],
+      "context_keywords": [
+        "冠脉",
+        "心绞痛",
+        "造影",
+        "支架",
+        "冠状动脉粥样硬化性心脏病",
+        "冠心病",
+        "CAD"
+      ],
       "negative_keywords": []
     },
     {
@@ -64,11 +170,26 @@
       "term_type": "symptom",
       "preferred_name": "恶心",
       "definition": "产生呕吐冲动但不一定发生呕吐的主观不适症状。",
-      "synonyms": ["恶心感", "欲吐", "反胃", "作呕", "恶 心"],
-      "external_mappings": [
-        {"system": "SNOMED-CT", "code": "422587007", "version": "2026-03", "equivalence": "equivalent", "preferred": true}
+      "synonyms": [
+        "恶心感",
+        "欲吐",
+        "反胃",
+        "作呕",
+        "恶 心"
       ],
-      "context_keywords": ["呕吐", "消化道"],
+      "external_mappings": [
+        {
+          "system": "SNOMED-CT",
+          "code": "422587007",
+          "version": "2026-03",
+          "equivalence": "equivalent",
+          "preferred": true
+        }
+      ],
+      "context_keywords": [
+        "呕吐",
+        "消化道"
+      ],
       "negative_keywords": []
     },
     {
@@ -76,11 +197,27 @@
       "term_type": "symptom",
       "preferred_name": "胸痛",
       "definition": "发生于胸部区域的疼痛症状概念。",
-      "synonyms": ["胸部疼痛", "胸口痛", "胸疼", "胸部痛", "胸 痛"],
-      "external_mappings": [
-        {"system": "SNOMED-CT", "code": "29857009", "version": "2026-03", "equivalence": "equivalent", "preferred": true}
+      "synonyms": [
+        "胸部疼痛",
+        "胸口痛",
+        "胸疼",
+        "胸部痛",
+        "胸 痛"
       ],
-      "context_keywords": ["心前区", "胸骨后", "放射痛"],
+      "external_mappings": [
+        {
+          "system": "SNOMED-CT",
+          "code": "29857009",
+          "version": "2026-03",
+          "equivalence": "equivalent",
+          "preferred": true
+        }
+      ],
+      "context_keywords": [
+        "心前区",
+        "胸骨后",
+        "放射痛"
+      ],
       "negative_keywords": []
     },
     {
@@ -88,23 +225,1095 @@
       "term_type": "laboratory",
       "preferred_name": "葡萄糖",
       "definition": "血液样本中葡萄糖浓度测量项目概念。",
-      "synonyms": ["血糖", "血葡萄糖", "GLU", "glucose"],
-      "external_mappings": [
-        {"system": "LOINC", "code": "2345-7", "version": "2.80", "equivalence": "related", "preferred": true}
+      "synonyms": [
+        "血糖",
+        "血葡萄糖",
+        "GLU",
+        "glucose"
       ],
-      "context_keywords": ["mmol/L", "空腹", "餐后", "血清", "血浆"],
-      "negative_keywords": ["尿"]
+      "external_mappings": [
+        {
+          "system": "LOINC",
+          "code": "2345-7",
+          "version": "2.80",
+          "equivalence": "related",
+          "preferred": true
+        }
+      ],
+      "context_keywords": [
+        "mmol/L",
+        "空腹",
+        "餐后",
+        "血清",
+        "血浆"
+      ],
+      "negative_keywords": [
+        "尿"
+      ]
     },
     {
       "local_concept_id": "LC-LAB-000002",
       "term_type": "laboratory",
       "preferred_name": "糖化血红蛋白",
       "definition": "反映一段时期平均血糖水平的糖化血红蛋白测量项目概念。",
-      "synonyms": ["糖化血红蛋白A1c", "HbA1c", "A1C", "GHb", "糖 化 血 红 蛋 白"],
-      "external_mappings": [
-        {"system": "LOINC", "code": "4548-4", "version": "2.80", "equivalence": "related", "preferred": true}
+      "synonyms": [
+        "糖化血红蛋白A1c",
+        "HbA1c",
+        "A1C",
+        "GHb",
+        "糖 化 血 红 蛋 白"
       ],
-      "context_keywords": ["%", "糖尿病"],
+      "external_mappings": [
+        {
+          "system": "LOINC",
+          "code": "4548-4",
+          "version": "2.80",
+          "equivalence": "related",
+          "preferred": true
+        }
+      ],
+      "context_keywords": [
+        "%",
+        "糖尿病"
+      ],
+      "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-DIS-000008",
+      "term_type": "disease",
+      "preferred_name": "肥胖症",
+      "definition": "体内脂肪过度蓄积导致体重超过正常范围的疾病概念。",
+      "aliases": [
+        "肥胖",
+        "单纯性肥胖",
+        "肥胖病",
+        "obesity"
+      ],
+      "external_mappings": [
+        {
+          "system": "ICD-10-CM",
+          "code": "E66.9",
+          "version": "2026",
+          "equivalence": "equivalent",
+          "preferred": true
+        },
+        {
+          "system": "ICD-11-MMS",
+          "code": "5B81.Z",
+          "version": "2026-01",
+          "equivalence": "equivalent",
+          "preferred": false
+        }
+      ],
+      "context_keywords": [
+        "体重",
+        "BMI",
+        "减重",
+        "脂肪",
+        "肥胖症",
+        "肥胖",
+        "单纯性肥胖",
+        "肥胖病",
+        "obesity"
+      ],
+      "negative_keywords": [
+        "消瘦",
+        "体重下降"
+      ]
+    },
+    {
+      "local_concept_id": "LC-DIS-000009",
+      "term_type": "disease",
+      "preferred_name": "脂肪肝",
+      "definition": "肝细胞内脂肪蓄积过多的一类肝脏疾病概念。",
+      "aliases": [
+        "脂肪肝病",
+        "肝脂肪变性",
+        "非酒精性脂肪肝",
+        "非酒精性脂肪性肝病",
+        "fatty liver"
+      ],
+      "external_mappings": [
+        {
+          "system": "ICD-10-CM",
+          "code": "K76.0",
+          "version": "2026",
+          "equivalence": "equivalent",
+          "preferred": true
+        },
+        {
+          "system": "ICD-11-MMS",
+          "code": "DB92.Z",
+          "version": "2026-01",
+          "equivalence": "broader",
+          "preferred": false
+        }
+      ],
+      "context_keywords": [
+        "肝脏",
+        "超声",
+        "转氨酶",
+        "脂肪",
+        "脂肪肝",
+        "脂肪肝病",
+        "肝脂肪变性",
+        "非酒精性脂肪肝",
+        "非酒精性脂肪性肝病",
+        "fatty liver"
+      ],
+      "negative_keywords": [
+        "肝硬化"
+      ]
+    },
+    {
+      "local_concept_id": "LC-DIS-000010",
+      "term_type": "disease",
+      "preferred_name": "代谢综合征",
+      "definition": "以胰岛素抵抗、中心性肥胖、糖脂代谢异常和高血压等聚集为特征的临床综合征。",
+      "aliases": [
+        "胰岛素抵抗综合征",
+        "胰岛素抵抗",
+        "儿童青少年代谢综合征",
+        "青少年代谢综合征",
+        "metabolic syndrome"
+      ],
+      "external_mappings": [
+        {
+          "system": "ICD-10-CM",
+          "code": "E88.81",
+          "version": "2026",
+          "equivalence": "equivalent",
+          "preferred": true
+        },
+        {
+          "system": "ICD-11-MMS",
+          "code": "5A44",
+          "version": "2026-01",
+          "equivalence": "equivalent",
+          "preferred": false
+        }
+      ],
+      "context_keywords": [
+        "肥胖",
+        "胰岛素",
+        "血糖",
+        "血脂",
+        "血压",
+        "代谢综合征",
+        "胰岛素抵抗综合征",
+        "胰岛素抵抗",
+        "儿童青少年代谢综合征",
+        "青少年代谢综合征",
+        "metabolic syndrome"
+      ],
+      "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-DIS-000011",
+      "term_type": "disease",
+      "preferred_name": "糖耐量受损",
+      "definition": "口服葡萄糖耐量试验提示介于正常与糖尿病之间的糖代谢异常概念。",
+      "aliases": [
+        "糖耐量减低",
+        "糖耐量异常",
+        "IGT",
+        "impaired glucose tolerance"
+      ],
+      "external_mappings": [
+        {
+          "system": "ICD-11-MMS",
+          "code": "5A40.1",
+          "version": "2026-01",
+          "equivalence": "equivalent",
+          "preferred": true
+        }
+      ],
+      "context_keywords": [
+        "血糖",
+        "糖耐量",
+        "OGTT",
+        "糖尿病",
+        "糖耐量受损",
+        "糖耐量减低",
+        "糖耐量异常",
+        "IGT",
+        "impaired glucose tolerance"
+      ],
+      "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-DIS-000012",
+      "term_type": "disease",
+      "preferred_name": "屈光不正",
+      "definition": "眼屈光系统异常导致视物模糊的眼科概念。",
+      "aliases": [
+        "屈光异常",
+        "双眼屈光不正",
+        "视力屈光不正",
+        "refractive error"
+      ],
+      "external_mappings": [
+        {
+          "system": "ICD-11-MMS",
+          "code": "9D00.Z",
+          "version": "2026-01",
+          "equivalence": "equivalent",
+          "preferred": true
+        },
+        {
+          "system": "ICD-10-CM",
+          "code": "H52.7",
+          "version": "2026",
+          "equivalence": "equivalent",
+          "preferred": false
+        }
+      ],
+      "context_keywords": [
+        "视力",
+        "眼科",
+        "验光",
+        "屈光不正",
+        "屈光异常",
+        "双眼屈光不正",
+        "视力屈光不正",
+        "refractive error"
+      ],
+      "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-DIS-000013",
+      "term_type": "disease",
+      "preferred_name": "室性心动过速",
+      "definition": "起源于心室的快速性心律失常概念。",
+      "aliases": [
+        "短阵室性心动过速",
+        "阵发性室性心动过速",
+        "室速",
+        "VT",
+        "ventricular tachycardia"
+      ],
+      "external_mappings": [
+        {
+          "system": "ICD-11-MMS",
+          "code": "BC71.0Z",
+          "version": "2026-01",
+          "equivalence": "equivalent",
+          "preferred": true
+        },
+        {
+          "system": "ICD-10-CM",
+          "code": "I47.2",
+          "version": "2026",
+          "equivalence": "equivalent",
+          "preferred": false
+        }
+      ],
+      "context_keywords": [
+        "心电图",
+        "心率",
+        "心律失常",
+        "室性心动过速",
+        "短阵室性心动过速",
+        "阵发性室性心动过速",
+        "室速",
+        "VT",
+        "ventricular tachycardia"
+      ],
+      "negative_keywords": [
+        "室上性"
+      ]
+    },
+    {
+      "local_concept_id": "LC-DIS-000014",
+      "term_type": "disease",
+      "preferred_name": "慢性肾脏病引起的贫血",
+      "definition": "慢性肾脏病导致的贫血概念。",
+      "aliases": [
+        "肾性贫血",
+        "肾性贫血症",
+        "CKD贫血",
+        "anemia of chronic kidney disease"
+      ],
+      "external_mappings": [
+        {
+          "system": "ICD-11-MMS",
+          "code": "3A71.2",
+          "version": "2026-01",
+          "equivalence": "equivalent",
+          "preferred": true
+        },
+        {
+          "system": "ICD-10-CM",
+          "code": "D63.1",
+          "version": "2026",
+          "equivalence": "equivalent",
+          "preferred": false
+        }
+      ],
+      "context_keywords": [
+        "贫血",
+        "血红蛋白",
+        "慢性肾脏病",
+        "肾",
+        "慢性肾脏病引起的贫血",
+        "肾性贫血",
+        "肾性贫血症",
+        "CKD贫血",
+        "anemia of chronic kidney disease"
+      ],
+      "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-DIS-000015",
+      "term_type": "disease",
+      "preferred_name": "贫血",
+      "definition": "外周血血红蛋白或红细胞容量低于正常范围的概念。",
+      "aliases": [
+        "轻度贫血",
+        "中度贫血",
+        "重度贫血",
+        "anemia"
+      ],
+      "external_mappings": [
+        {
+          "system": "ICD-11-MMS",
+          "code": "3A9Z",
+          "version": "2026-01",
+          "equivalence": "equivalent",
+          "preferred": true
+        },
+        {
+          "system": "ICD-10-CM",
+          "code": "D64.9",
+          "version": "2026",
+          "equivalence": "equivalent",
+          "preferred": false
+        }
+      ],
+      "context_keywords": [
+        "血红蛋白",
+        "红细胞",
+        "贫血",
+        "轻度贫血",
+        "中度贫血",
+        "重度贫血",
+        "anemia"
+      ],
+      "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-DIS-000016",
+      "term_type": "disease",
+      "preferred_name": "胸腔积液",
+      "definition": "胸膜腔内液体异常积聚的概念。",
+      "aliases": [
+        "胸水",
+        "胸膜腔积液",
+        "胸腔积液症",
+        "pleural effusion"
+      ],
+      "external_mappings": [
+        {
+          "system": "ICD-11-MMS",
+          "code": "CB27",
+          "version": "2026-01",
+          "equivalence": "equivalent",
+          "preferred": true
+        },
+        {
+          "system": "ICD-10-CM",
+          "code": "J90",
+          "version": "2026",
+          "equivalence": "equivalent",
+          "preferred": false
+        }
+      ],
+      "context_keywords": [
+        "胸腔",
+        "胸水",
+        "超声",
+        "CT",
+        "胸腔积液",
+        "胸膜腔积液",
+        "胸腔积液症",
+        "pleural effusion"
+      ],
+      "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-DIS-000017",
+      "term_type": "disease",
+      "preferred_name": "高尿酸血症",
+      "definition": "血尿酸水平超过正常范围的代谢异常概念。",
+      "aliases": [
+        "高尿酸",
+        "尿酸升高",
+        "血尿酸升高",
+        "hyperuricemia"
+      ],
+      "external_mappings": [
+        {
+          "system": "ICD-10-CM",
+          "code": "E79.0",
+          "version": "2026",
+          "equivalence": "equivalent",
+          "preferred": true
+        },
+        {
+          "system": "ICD-11-MMS",
+          "code": "5C55.Y",
+          "version": "2026-01",
+          "equivalence": "related",
+          "preferred": false
+        }
+      ],
+      "context_keywords": [
+        "尿酸",
+        "痛风",
+        "代谢",
+        "高尿酸血症",
+        "高尿酸",
+        "尿酸升高",
+        "血尿酸升高",
+        "hyperuricemia"
+      ],
+      "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-DIS-000018",
+      "term_type": "disease",
+      "preferred_name": "黑棘皮病",
+      "definition": "以皮肤皱褶部位色素沉着和天鹅绒样增厚为特征的皮肤病概念。",
+      "aliases": [
+        "黑棘皮症",
+        "良性黑棘皮病",
+        "色素性黑棘皮病",
+        "acanthosis nigricans"
+      ],
+      "external_mappings": [
+        {
+          "system": "ICD-11-MMS",
+          "code": "ED51.0Z",
+          "version": "2026-01",
+          "equivalence": "equivalent",
+          "preferred": true
+        },
+        {
+          "system": "ICD-10-CM",
+          "code": "L83",
+          "version": "2026",
+          "equivalence": "equivalent",
+          "preferred": false
+        }
+      ],
+      "context_keywords": [
+        "皮肤",
+        "颈部",
+        "腋下",
+        "肥胖",
+        "黑棘皮病",
+        "黑棘皮症",
+        "良性黑棘皮病",
+        "色素性黑棘皮病",
+        "acanthosis nigricans"
+      ],
+      "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-DIS-000019",
+      "term_type": "disease",
+      "preferred_name": "维生素D缺乏",
+      "definition": "体内维生素D水平不足的营养缺乏概念。",
+      "aliases": [
+        "维生素 D 缺乏",
+        "25-羟基维生素D缺乏",
+        "维生素D不足",
+        "vitamin D deficiency"
+      ],
+      "external_mappings": [
+        {
+          "system": "ICD-11-MMS",
+          "code": "5B57.Z",
+          "version": "2026-01",
+          "equivalence": "equivalent",
+          "preferred": true
+        },
+        {
+          "system": "ICD-10-CM",
+          "code": "E55.9",
+          "version": "2026",
+          "equivalence": "equivalent",
+          "preferred": false
+        }
+      ],
+      "context_keywords": [
+        "维生素D",
+        "25-羟基维生素D",
+        "钙",
+        "维生素D缺乏",
+        "维生素 D 缺乏",
+        "25-羟基维生素D缺乏",
+        "维生素D不足",
+        "vitamin D deficiency"
+      ],
+      "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-DIS-000020",
+      "term_type": "disease",
+      "preferred_name": "上呼吸道感染",
+      "definition": "鼻、咽、喉等上呼吸道部位的感染概念。",
+      "aliases": [
+        "上感",
+        "急性上呼吸道感染",
+        "上呼吸道感染",
+        "upper respiratory infection"
+      ],
+      "external_mappings": [
+        {
+          "system": "ICD-11-MMS",
+          "code": "CA07.0",
+          "version": "2026-01",
+          "equivalence": "equivalent",
+          "preferred": true
+        },
+        {
+          "system": "ICD-10-CM",
+          "code": "J06.9",
+          "version": "2026",
+          "equivalence": "equivalent",
+          "preferred": false
+        }
+      ],
+      "context_keywords": [
+        "咳嗽",
+        "流涕",
+        "咽痛",
+        "发热",
+        "上呼吸道感染",
+        "上感",
+        "急性上呼吸道感染",
+        "upper respiratory infection"
+      ],
+      "negative_keywords": [
+        "下呼吸道",
+        "肺炎"
+      ]
+    },
+    {
+      "local_concept_id": "LC-DIS-000021",
+      "term_type": "disease",
+      "preferred_name": "泌尿道感染",
+      "definition": "泌尿系统任何部位的感染概念。",
+      "aliases": [
+        "尿路感染",
+        "泌尿系感染",
+        "UTI",
+        "urinary tract infection"
+      ],
+      "external_mappings": [
+        {
+          "system": "ICD-11-MMS",
+          "code": "GC08.Z",
+          "version": "2026-01",
+          "equivalence": "equivalent",
+          "preferred": true
+        },
+        {
+          "system": "ICD-10-CM",
+          "code": "N39.0",
+          "version": "2026",
+          "equivalence": "equivalent",
+          "preferred": false
+        }
+      ],
+      "context_keywords": [
+        "尿频",
+        "尿急",
+        "尿痛",
+        "尿",
+        "泌尿道感染",
+        "尿路感染",
+        "泌尿系感染",
+        "UTI",
+        "urinary tract infection"
+      ],
+      "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-DIS-000022",
+      "term_type": "disease",
+      "preferred_name": "疱疹性咽峡炎",
+      "definition": "肠道病毒感染引起的咽峡部疱疹性炎症概念。",
+      "aliases": [
+        "疱疹性咽炎",
+        "咽峡疱疹",
+        "herpangina",
+        "疱疹性咽峡炎"
+      ],
+      "external_mappings": [
+        {
+          "system": "ICD-11-MMS",
+          "code": "1F05.1",
+          "version": "2026-01",
+          "equivalence": "equivalent",
+          "preferred": true
+        },
+        {
+          "system": "ICD-10-CM",
+          "code": "B08.5",
+          "version": "2026",
+          "equivalence": "equivalent",
+          "preferred": false
+        }
+      ],
+      "context_keywords": [
+        "发热",
+        "咽痛",
+        "疱疹",
+        "儿童",
+        "疱疹性咽峡炎",
+        "疱疹性咽炎",
+        "咽峡疱疹",
+        "herpangina"
+      ],
+      "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-DIS-000023",
+      "term_type": "disease",
+      "preferred_name": "呼吸衰竭",
+      "definition": "肺通气或换气功能严重障碍导致低氧血症或二氧化碳潴留的概念。",
+      "aliases": [
+        "呼衰",
+        "呼吸功能衰竭",
+        "呼吸衰竭症",
+        "respiratory failure"
+      ],
+      "external_mappings": [
+        {
+          "system": "ICD-11-MMS",
+          "code": "CB41.2Z",
+          "version": "2026-01",
+          "equivalence": "equivalent",
+          "preferred": true
+        },
+        {
+          "system": "ICD-10-CM",
+          "code": "J96.9",
+          "version": "2026",
+          "equivalence": "equivalent",
+          "preferred": false
+        }
+      ],
+      "context_keywords": [
+        "血氧",
+        "呼吸困难",
+        "氧疗",
+        "呼吸",
+        "呼吸衰竭",
+        "呼衰",
+        "呼吸功能衰竭",
+        "呼吸衰竭症",
+        "respiratory failure"
+      ],
+      "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-DIS-000024",
+      "term_type": "disease",
+      "preferred_name": "低钙血症",
+      "definition": "血清钙浓度低于正常范围的概念。",
+      "aliases": [
+        "低血钙",
+        "低钙",
+        "血钙降低",
+        "hypocalcemia"
+      ],
+      "external_mappings": [
+        {
+          "system": "ICD-10-CM",
+          "code": "E83.51",
+          "version": "2026",
+          "equivalence": "equivalent",
+          "preferred": true
+        },
+        {
+          "system": "ICD-11-MMS",
+          "code": "5B5K.1Z",
+          "version": "2026-01",
+          "equivalence": "related",
+          "preferred": false
+        }
+      ],
+      "context_keywords": [
+        "血钙",
+        "抽搐",
+        "钙",
+        "低钙血症",
+        "低血钙",
+        "低钙",
+        "血钙降低",
+        "hypocalcemia"
+      ],
+      "negative_keywords": [
+        "高钙血症"
+      ]
+    },
+    {
+      "local_concept_id": "LC-DIS-000025",
+      "term_type": "disease",
+      "preferred_name": "多囊肾",
+      "definition": "肾脏多发囊肿形成的一类遗传性肾脏疾病概念。",
+      "aliases": [
+        "多囊肾病",
+        "多囊性肾病",
+        "PKD",
+        "polycystic kidney"
+      ],
+      "external_mappings": [
+        {
+          "system": "ICD-10-CM",
+          "code": "Q61.3",
+          "version": "2026",
+          "equivalence": "equivalent",
+          "preferred": true
+        },
+        {
+          "system": "ICD-11-MMS",
+          "code": "GB8Y",
+          "version": "2026-01",
+          "equivalence": "related",
+          "preferred": false
+        }
+      ],
+      "context_keywords": [
+        "肾脏",
+        "囊肿",
+        "超声",
+        "遗传",
+        "多囊肾",
+        "多囊肾病",
+        "多囊性肾病",
+        "PKD",
+        "polycystic kidney"
+      ],
+      "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-DIS-000026",
+      "term_type": "disease",
+      "preferred_name": "急性肺水肿",
+      "definition": "肺间质和肺泡内液体急性积聚的概念。",
+      "aliases": [
+        "急性心源性肺水肿",
+        "acute pulmonary edema",
+        "肺水肿急性",
+        "alveolar edema"
+      ],
+      "external_mappings": [
+        {
+          "system": "ICD-11-MMS",
+          "code": "CB01&XT5R",
+          "version": "2026-01",
+          "equivalence": "equivalent",
+          "preferred": true
+        },
+        {
+          "system": "ICD-10-CM",
+          "code": "J81.0",
+          "version": "2026",
+          "equivalence": "equivalent",
+          "preferred": false
+        }
+      ],
+      "context_keywords": [
+        "呼吸困难",
+        "端坐呼吸",
+        "粉红色泡沫痰",
+        "肺",
+        "急性肺水肿",
+        "急性心源性肺水肿",
+        "acute pulmonary edema",
+        "肺水肿急性",
+        "alveolar edema"
+      ],
+      "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-DIS-000027",
+      "term_type": "disease",
+      "preferred_name": "窦性心动过速",
+      "definition": "窦房结起搏频率超过正常范围的心律失常概念。",
+      "aliases": [
+        "窦速",
+        "窦性心率过快",
+        "sinus tachycardia",
+        "sinus tach"
+      ],
+      "external_mappings": [
+        {
+          "system": "ICD-11-MMS",
+          "code": "MC81.0",
+          "version": "2026-01",
+          "equivalence": "related",
+          "preferred": true
+        },
+        {
+          "system": "ICD-10-CM",
+          "code": "R00.0",
+          "version": "2026",
+          "equivalence": "related",
+          "preferred": false
+        }
+      ],
+      "context_keywords": [
+        "心率",
+        "心电图",
+        "心动过速",
+        "窦性心动过速",
+        "窦速",
+        "窦性心率过快",
+        "sinus tachycardia",
+        "sinus tach"
+      ],
+      "negative_keywords": [
+        "心动过缓",
+        "房颤"
+      ]
+    },
+    {
+      "local_concept_id": "LC-DIS-000028",
+      "term_type": "disease",
+      "preferred_name": "高胰岛素血症",
+      "definition": "血胰岛素水平异常升高的代谢异常概念。",
+      "aliases": [
+        "高胰岛素",
+        "胰岛素升高",
+        "血胰岛素升高",
+        "hyperinsulinemia"
+      ],
+      "external_mappings": [
+        {
+          "system": "ICD-11-MMS",
+          "code": "5A4Y",
+          "version": "2026-01",
+          "equivalence": "related",
+          "preferred": true
+        }
+      ],
+      "context_keywords": [
+        "胰岛素",
+        "血糖",
+        "肥胖",
+        "高胰岛素血症",
+        "高胰岛素",
+        "胰岛素升高",
+        "血胰岛素升高",
+        "hyperinsulinemia"
+      ],
+      "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-DIS-000029",
+      "term_type": "disease",
+      "preferred_name": "左心室肥厚",
+      "definition": "左心室心肌肥厚导致心室壁增厚的概念。",
+      "aliases": [
+        "左室肥厚",
+        "左心室肥大",
+        "LVH",
+        "left ventricular hypertrophy"
+      ],
+      "external_mappings": [
+        {
+          "system": "ICD-11-MMS",
+          "code": "BC45",
+          "version": "2026-01",
+          "equivalence": "related",
+          "preferred": true
+        },
+        {
+          "system": "ICD-10-CM",
+          "code": "I51.7",
+          "version": "2026",
+          "equivalence": "related",
+          "preferred": false
+        }
+      ],
+      "context_keywords": [
+        "心脏超声",
+        "心电图",
+        "高血压",
+        "心室",
+        "左心室肥厚",
+        "左室肥厚",
+        "左心室肥大",
+        "LVH",
+        "left ventricular hypertrophy"
+      ],
+      "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-DIS-000030",
+      "term_type": "disease",
+      "preferred_name": "鼻窦炎",
+      "definition": "鼻窦黏膜炎症的概念。",
+      "aliases": [
+        "鼻旁窦炎",
+        "鼻窦感染",
+        "慢性鼻窦炎",
+        "sinusitis"
+      ],
+      "external_mappings": [
+        {
+          "system": "ICD-11-MMS",
+          "code": "CA0A.Z",
+          "version": "2026-01",
+          "equivalence": "broader",
+          "preferred": true
+        },
+        {
+          "system": "ICD-10-CM",
+          "code": "J32.9",
+          "version": "2026",
+          "equivalence": "broader",
+          "preferred": false
+        }
+      ],
+      "context_keywords": [
+        "鼻塞",
+        "流涕",
+        "头痛",
+        "鼻窦",
+        "鼻窦炎",
+        "鼻旁窦炎",
+        "鼻窦感染",
+        "慢性鼻窦炎",
+        "sinusitis"
+      ],
+      "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-DIS-000031",
+      "term_type": "disease",
+      "preferred_name": "代谢性酸中毒",
+      "definition": "体内酸性代谢产物蓄积导致的血浆碳酸氢根降低状态。",
+      "aliases": [
+        "代酸",
+        "代谢性酸血症",
+        "代谢性酸中毒症",
+        "metabolic acidosis"
+      ],
+      "external_mappings": [
+        {
+          "system": "ICD-11-MMS",
+          "code": "5C73.Z",
+          "version": "2026-01",
+          "equivalence": "related",
+          "preferred": true
+        },
+        {
+          "system": "ICD-10-CM",
+          "code": "E87.2",
+          "version": "2026",
+          "equivalence": "related",
+          "preferred": false
+        }
+      ],
+      "context_keywords": [
+        "血气",
+        "碳酸氢根",
+        "pH",
+        "酸中毒",
+        "代谢性酸中毒",
+        "代酸",
+        "代谢性酸血症",
+        "代谢性酸中毒症",
+        "metabolic acidosis"
+      ],
+      "negative_keywords": [
+        "呼吸性碱中毒"
+      ]
+    },
+    {
+      "local_concept_id": "LC-DIS-000032",
+      "term_type": "disease",
+      "preferred_name": "肾动脉狭窄",
+      "definition": "肾动脉管腔狭窄导致肾血流减少的血管疾病概念。",
+      "aliases": [
+        "肾动脉狭窄症",
+        "肾动脉粥样硬化",
+        "RAS",
+        "renal artery stenosis"
+      ],
+      "external_mappings": [
+        {
+          "system": "ICD-11-MMS",
+          "code": "BD40.2",
+          "version": "2026-01",
+          "equivalence": "related",
+          "preferred": true
+        },
+        {
+          "system": "ICD-10-CM",
+          "code": "I77.1",
+          "version": "2026",
+          "equivalence": "related",
+          "preferred": false
+        }
+      ],
+      "context_keywords": [
+        "肾动脉",
+        "高血压",
+        "超声",
+        "造影",
+        "肾动脉狭窄",
+        "肾动脉狭窄症",
+        "肾动脉粥样硬化",
+        "RAS",
+        "renal artery stenosis"
+      ],
+      "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-DIS-000033",
+      "term_type": "disease",
+      "preferred_name": "高血压肾损害",
+      "definition": "长期高血压导致肾脏损害的概念。",
+      "aliases": [
+        "高血压性肾病",
+        "高血压肾病",
+        "高血压肾脏损害",
+        "hypertensive nephropathy"
+      ],
+      "external_mappings": [
+        {
+          "system": "ICD-11-MMS",
+          "code": "GB61.Z/BA00.Z",
+          "version": "2026-01",
+          "equivalence": "related",
+          "preferred": true
+        },
+        {
+          "system": "ICD-10-CM",
+          "code": "I12.9",
+          "version": "2026",
+          "equivalence": "related",
+          "preferred": false
+        }
+      ],
+      "context_keywords": [
+        "高血压",
+        "肾脏",
+        "蛋白尿",
+        "肌酐",
+        "高血压肾损害",
+        "高血压性肾病",
+        "高血压肾病",
+        "高血压肾脏损害",
+        "hypertensive nephropathy"
+      ],
       "negative_keywords": []
     }
   ]

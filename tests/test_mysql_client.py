@@ -912,6 +912,85 @@ class MySQLDatetimeTests(unittest.TestCase):
         self.assertIn("脂肪肝", client.calls)
         self.assertNotIn("高血压", client.calls)
 
+    def test_report_uses_preferred_name_when_raw_fragment_has_no_icd_hit(self):
+        class FakeICDClient:
+            enabled = True
+
+            def __init__(self):
+                self.calls = []
+
+            def search_diagnosis(self, term, limit=5):
+                self.calls.append(term)
+                if term == "代谢综合征":
+                    return {
+                        "selected": {
+                            "code": "5A44",
+                            "title": "胰岛素抵抗综合征",
+                            "score": 1.0,
+                        },
+                        "candidates": [],
+                    }
+                return {"selected": None, "candidates": []}
+
+        raw = {
+            "diagnoses": [{
+                "department": "心内科",
+                "type": "出院诊断",
+                "content": "1.胰岛素抵抗",
+            }],
+            "normalized_terms": [],
+        }
+        client = FakeICDClient()
+        rows = result_to_diagnosis_rows(
+            {"file_name": "case.pdf", "raw": raw}, icd_client=client
+        )
+        self.assertEqual(rows[0]["ICD-11编码"], "5A44")
+        self.assertIn("代谢综合征", client.calls)
+
+    def test_rerun_upgrades_existing_mapping_and_closes_pending_review(self):
+        client = MySQLClient.__new__(MySQLClient)
+        client.cursor = QueueCursor(
+            fetchone_results=[(7, "needs_review"), None]
+        )
+        client.conn = type("DummyConn", (), {"commit": lambda self: None})()
+        mapping = {
+            "source_field": "diagnoses",
+            "raw_term": "肥胖症",
+            "normalized_term": "肥胖症",
+            "term_type": "disease",
+            "selected_concept": {"local_concept_id": "LC-DIS-000008"},
+            "confidence": 0.95,
+            "decision": "auto_approved",
+            "terminology_version": "2026.07.1",
+            "icd11_lookup": {"release_id": "2026-01"},
+            "icd11_selected": {
+                "code": "5B81.Z",
+                "title": "肥胖症，未特指",
+                "score": 1.0,
+            },
+            "icd11_candidates": [],
+            "candidates": [],
+            "applied_rules": [],
+        }
+        client.insert_terminology_mappings("P-TEST", [mapping])
+
+        updates = [
+            params for sql, params in client.cursor.calls
+            if "UPDATE terminology_mapping" in sql and "source_field" in sql
+        ]
+        self.assertEqual(len(updates), 1)
+        self.assertEqual(updates[0][2], "LC-DIS-000008")
+        self.assertEqual(updates[0][4], "auto_approved")
+
+        superseded = [
+            params for sql, params in client.cursor.calls
+            if "UPDATE terminology_review" in sql
+            and "status='superseded'" in sql
+            and params
+            and "已满足自动通过条件" in params[0]
+        ]
+        self.assertEqual(len(superseded), 1)
+
     def test_consultation_exam_text_without_disease_is_not_diagnosis(self):
         raw = {
             "diagnoses": [{

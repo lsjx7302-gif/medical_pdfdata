@@ -53,7 +53,7 @@ copy .env.example .env
 | `TESSERACT_CMD` | 自动按候选路径查找 |
 | `MEDICAL_EXTRACT_MODE` | `fast` |
 | `MEDICAL_ARCHIVE_RETENTION_DAYS` | `7`（全文存档保留天数；`0`=不存档，负数=永久） |
-| `MEDICAL_BP_LLM` | `0`（设为 `1` 开启动态血压页级大模型兜底） |
+| `MEDICAL_BP_LLM` | `1`（默认开启动态血压页级大模型兜底；设为 `0` 或运行时加 `--no-bp-llm` 关闭） |
 | `MEDICAL_BP_LLM_MAX_PAGES` | `3`（每份病历最多送几页；`0` 表示不送） |
 | `MEDICAL_BP_LLM_MAX_TOKENS` | `8192` |
 | `MEDICAL_BP_LLM_DISABLE_THINKING` | `0`（供应商不支持 thinking 参数时保持 `0`） |
@@ -70,8 +70,8 @@ python main.py data/raw/pdf/test3.pdf --output-dir output
 # 只出 JSON，不写数据库
 python main.py data/raw/pdf --output-dir output --no-db
 
-# 开启动态血压页级大模型兜底（默认关闭）
-python main.py data/raw/pdf --output-dir output_bp_llm --no-db --bp-llm
+# 关闭动态血压页级大模型兜底（默认开启）
+python main.py data/raw/pdf --output-dir output --no-db --no-bp-llm
 
 # 跑测试
 python -m unittest tests.test_privacy tests.test_mysql_client tests.test_terminology tests.test_terminology_learned tests.test_terminology_audit tests.test_v5_facts tests.test_bp_time_resolution tests.test_bp_scope tests.test_bp_llm
@@ -92,10 +92,10 @@ python tools/prune_archives.py --apply
 
 抽取模式：`--mode fast`（默认，规则优先少调模型）/ `--mode accurate`（选诊断相关片段补充调用模型）。
 
-动态血压兜底：`--bp-llm`（或 `MEDICAL_BP_LLM=1`）只对评分最高的几页动态血压报告调用模型，
-用来补 OCR 粘连、单位损坏导致的漏值。开启后即使规则已抽到血压，也会对候选页调用模型，
-**会额外产生耗时和 API 费用**；默认关闭。模型只提供候选，数值/时段仍以规则为准；规则没抽到、
-只有模型抽到的记录会标 `LLM待复核`。
+动态血压兜底：**默认开启**，只对评分最高的几页动态血压报告调用模型，用来补 OCR 粘连、
+单位损坏导致的漏值。即使规则已抽到血压，也会对候选页调用模型，**会额外产生耗时和 API
+费用**；用 `--no-bp-llm` 或 `MEDICAL_BP_LLM=0` 关闭。模型只提供候选，数值/时段仍以规则
+为准；规则没抽到、只有模型抽到的记录会标 `LLM待复核`。
 
 ## 输出
 
@@ -130,7 +130,7 @@ core/
     time_binding.py        时间解析，以及血压时间归属规则
     sections.py            章节、科室、第几次入院的定位
     blood_pressure.py      血压解析、过滤、时间分类、记录抽取
-    bp_llm.py              动态血压页级大模型兜底（opt-in：选页、校验、合并）
+    bp_llm.py              动态血压页级大模型兜底（默认开启，可关闭：选页、校验、合并）
     diagnosis.py           诊断抽取（含会诊）
     rules.py               规则抽取入口 + 大模型兜底
     fusion.py              多来源抽取结果合并

@@ -263,11 +263,20 @@ def parse_args():
         default=None,
         help="fast=规则优先少调用LLM；accurate=筛选诊断相关chunk后补充LLM"
     )
-    parser.add_argument(
+    bp_group = parser.add_mutually_exclusive_group()
+    bp_group.add_argument(
         "--bp-llm",
+        dest="bp_llm",
         action="store_true",
         default=None,
-        help="开启动态血压页级大模型兜底（默认关闭；也可用 MEDICAL_BP_LLM=1）"
+        help="强制开启动态血压页级大模型兜底（默认已开启）"
+    )
+    bp_group.add_argument(
+        "--no-bp-llm",
+        dest="bp_llm",
+        action="store_false",
+        default=None,
+        help="关闭动态血压页级大模型兜底（默认开启；也可用 MEDICAL_BP_LLM=0）"
     )
     parser.add_argument(
         "--print-full-json",

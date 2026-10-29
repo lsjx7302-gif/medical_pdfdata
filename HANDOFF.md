@@ -296,7 +296,7 @@
 
 清理入口是 `tools/prune_archives.py`，默认 dry-run，只有加 `--apply` 才删除。
 原始 PDF 需要显式 `--include-pdfs`，且默认跳过 `test*.pdf`。
-存量 240 行是旧策略留下的，下一次跑批或 `--apply` 后按新策略收敛。
+旧策略曾留下 240 行；2026-10-29 跑批后已收敛为 10 行（每个 visit 1 行）。
 
 ### 3.11 诊断自动通过必须带 ICD-11 相符（2026-10-17）
 
@@ -378,7 +378,8 @@ test7 3、test8 3、test9 3），5 行标成 `推定时间`（test3 3、test.pdf
    `diagnosis_ocr_corrections`，`肥胖疙/肥胖疟/肥胖疳` 归一成 `肥胖症`，
    `terminology_learned` 的查表键也用归一后的字面。已有人工结论时这些变体直接命中
    `human_corrected`，不再各自排队。只在疾病类应用，检验/症状的字面不改。
-3. **重跑不把失效项留在队列里**。`terminology_mapping` 仍然只追加以保留追溯；
+3. **重跑不把失效项留在队列里**。`terminology_mapping` 默认保留历史行；概念库扩充后
+   同一术语从 `needs_review` 升级为 `auto_approved` 时会刷新该行并关闭旧 pending（见 3.16）；
    每次 `insert_terminology_mappings()` 结束时由
    `supersede_stale_terminology_reviews()` 把本轮不再产生、或归一化结果已变化的
    pending 审核标成 `superseded`（`reviewer='system'`），不删除 mapping。
@@ -419,13 +420,14 @@ test7 3、test8 3、test9 3），5 行标成 `推定时间`（test3 3、test.pdf
 目前 0 条（收窄后的四类值里没有“有正本的复述副本”）。新增 2 条口径测试：
 有正本时事实标记 / 报表丢弃，只有复述时两层都保留。
 
-### 3.15 动态血压 LLM 兜底（opt-in，2026-10-23）
+### 3.15 动态血压 LLM 兜底（2026-10-23 引入，2026-10-29 起默认开启）
 
 OCR 会把数字粘连（`151 654`）、单位写坏（`mmHgs`/`mmkHg`）、把收缩压/舒张压拆成两句，
-规则会漏值或抽错。这一轮加了一条**默认关闭**的页级模型兜底，不改默认输出：
+规则会漏值或抽错。这一轮加了一条页级模型兜底；最初是 opt-in，2026-10-29 起**默认开启**，
+用 `--no-bp-llm` 或 `MEDICAL_BP_LLM=0` 关闭：
 
 - 入口：`core/extraction/bp_llm.py::enrich_dynamic_bp_records()`，在术语归一之后、
-  `build_standardized_facts()` 之前注入；只有 `--bp-llm` 或 `MEDICAL_BP_LLM=1` 才运行。
+  `build_standardized_facts()` 之前注入；默认运行，`--no-bp-llm` / `MEDICAL_BP_LLM=0` 关闭。
 - 选页：按 `动态血压/ABPM`、四类时段标签、血压对数、拆分式收缩压/舒张压、邻近完整日期
   打分，最多前 3 页，同文本去重；不按“OCR 质量差”选页。
 - 校验：模型只提供候选。数值必须是页内原文出现的 2–3 位数字（`source_text` 必须能定位），
@@ -442,7 +444,7 @@ OCR 会把数字粘连（`151 654`）、单位写坏（`mmHgs`/`mmkHg`）、把�
   `sha256(版本 + 模型 + 脱敏页文本)`；每份病历最多 3 页，失败只记
   `raw["llm_bp_extraction"]["errors"]`，不中断主流程。
 
-已验证：
+已验证（2026-10-23，当时默认关闭）：
 
 - 默认关闭：10 份样例仍是血压事实 20 行、报表 19 行，状态分布
   `13 已确认 / 6 推定时间 / 1 人工确认`，JSON 无 `llm_bp_extraction` 键，`chunks` 仍为 0。
@@ -456,6 +458,13 @@ OCR 会把数字粘连（`151 654`）、单位写坏（`mmHgs`/`mmkHg`）、把�
   事实仍 20 行、报表仍 19 行，值/日期/状态与默认关闭基线逐项一致。19 条事实补齐了
   `page_number`；test1 的人工确认行不走 LLM，页码仍为空。
 - 新增 `tests/test_bp_llm.py` 19 个用例（全部 mock，不跑真实 API）；当时全套 170 个用例。
+  2026-10-29 默认开启后增加 1 个开关语义测试，当前 20 个。
+
+2026-10-29 默认开启验证：10 份样例全部走该兜底（JSON 都有 `llm_bp_extraction`），
+selected_pages 共 16 页、cache_hits 16、api_calls 0、records_matched 20、added 0、
+date_overrides 0、errors 0；血压事实仍 20 行、报表仍 19 行，19 条事实补了 `page_number`
+（test1 人工确认行不走 LLM）。`--no-bp-llm` 冒烟测试确认 JSON 不再出现
+`llm_bp_extraction`。
 
 配置见 `.env.example` 的 `MEDICAL_BP_LLM*`。全量试点输出在 `output_bp_llm/`（未写库）。
 
@@ -479,38 +488,52 @@ OCR 会把数字粘连（`151 654`）、单位写坏（`mmHgs`/`mmkHg`）、把�
 - 病名是 `高血压`、而术语层只留下 `高血压 2 级` 时，允许借用编码；`贫血` → `中度贫血`、
   `屈光不正` → `双眼屈光不正` 同理。会改变疾病身份的限定前缀（`肾性`、`原发性`、`2型`）
   不借用，避免把肾性高血压编成原发性高血压。
-- 术语层没有留下该病名时，报表层会用同一个 `ICDAPIClient` 直接查一次 ICD-11，
+- 术语层没有留下该病名时，报表层会先用同一个 `ICDAPIClient` 直接查一次 ICD-11；
+  仍无核验结果时，再用本地概念库把别名换成标准名查一次（`肥胖` → `肥胖症`、
+  `胰岛素抵抗` → `代谢综合征`、`双眼屈光不正` → `屈光不正`），
   仍按上面的 0.90/完全一致门槛校验；服务不可用时返回 `未匹配`，不中断报表生成。
   `main.py` 在单文件/批量运行中各创建一个客户端，供同一批病历复用缓存。
+- 概念库扩充后重跑，同一患者/术语/版本若从 `needs_review` 升级为 `auto_approved`，
+  `insert_terminology_mappings()` 会刷新该 mapping 的决策/概念/证据，并把旧 pending
+  审核标成 `superseded`（不覆盖人工结论）。
 
 实现位置：
 
 - `core/reporting/diagnosis_rows.py`：`_icd11_code_index()` / `_lookup_icd11()` /
   `_icd11_columns()`；
+- `core/knowledge/terminology.py`：`preferred_name_for_surface()`；
 - `core/reporting/report.py`：诊断 CSV 列；
 - `db/mysql_client.py`：`diagnosis_info.icd11_code` / `icd11_title` 建表、迁移和写入；
+  `update_terminology_mapping_result()` / `supersede_pending_reviews_for_mapping()`；
 - `main.py`：把 ICD 客户端传给 `attach_report_rows()`。
 
-样例 10 份完整跑批（MySQL 与 ICD 服务均启动，2026-10-29）：诊断表仍 47 行，
-180 个病名片段中 145 个有编码（80.6%）；47 行里 43 行至少有一个编码。直接兜底把
-`肥胖症` 等术语层没留下结果的词补了回来。未匹配共 35 个片段 / 9 个病名，集中在
-`胰岛素抵抗`（16）、`心肌损害`（5）、`肝功能异常`（3）、`急性感染相关性脑病`（3）、
-`儿童青少年代谢综合征`（3）、`肾性贫血`（2），以及各 1 次的 `双眼屈光不正`、
-`肥胖`、`短阵室性心动过速`；**不能保证 100%**，缺词仍应优先补
-`assets/terminology/concepts.json`。
+样例 10 份完整跑批（MySQL 与 ICD 服务均启动，2026-10-29）：诊断表 47 行，
+180 个病名片段中 169 个有编码（93.9%）；47 行**全部**至少有一个编码。
+未匹配只剩 11 个片段 / 3 个病名：`心肌损害`（5）、`肝功能异常`（3）、
+`急性感染相关性脑病`（3）。这三个在 ICD-11 里没有可靠的高分/完全一致命中，
+没有硬塞低分码。
 
-数据库已写入并核对：`diagnosis_info` 47 行、其中 43 行 `icd11_code` 非空，
-CSV / JSON `report_rows` / MySQL 逐行比对 0 处不一致；`diagnosis_code_mapping` 143 行，
-`clinical_indicator` 19 行与血压 CSV 一致。全套 175 个测试在项目 `.venv` 下通过。
+概念库从 46 扩到 72 个（疾病 33 个），`auto_approved` 从 6 条升到 61 条（35.3%），
+pending 从 134 行 / 111 个术语降到 112 行 / 104 个术语。剩余 pending 主要是
+置信度不足（59 行）、概念库仍缺词（40 行）和外部编码非 equivalent（9 行）。
 
-测试新增 4 个（`test_mysql_client` 62 → 67）：编码与病名对齐、低分候选不发布、
-直接兜底补码、诊断 CSV 含两列。全套当前 175 个用例。
+> 概念库版本仍保持 `2026.07.1`：这次是纯追加（新增概念、别名和外部映射，没有改动
+> 既有概念的身份），且 `terminology_learned` 为 0，不存在按旧版本沉淀的人工结论。
+> 以后如果要在有人工审核结论之后再改概念库，应升版本并处理 `learned` 键迁移。
+
+数据库已写入并核对：`diagnosis_info` 47 行、47 行 `icd11_code` 均非空，
+CSV / JSON `report_rows` / MySQL 逐行比对 0 处不一致；`diagnosis_code_mapping` 176 行，
+`clinical_indicator` 19 行与血压 CSV 一致。`terminology_mapping` 190 行
+（173 当前有效 + 17 历史），`terminology_review` 176 行（112 pending + 64 superseded）。
+
+测试新增 3 个（别名→标准名、报表层用标准名补 ICD、重跑升级 mapping 并关闭 pending）。
+全套当前 179 个用例（`test_mysql_client` 69 / `test_terminology` 23 / `test_bp_llm` 20），在项目 `.venv` 下通过。
 
 ## 4. 当前卡在哪
 
 目前没有明显运行级 blocker，最近一次状态是：
 
-- 全部测试 175 个：`test_mysql_client` 67 / `test_terminology` 22 / `test_bp_llm` 19 / `test_bp_scope` 19 / `test_bp_time_resolution` 16 / `test_terminology_learned` 10 / `test_privacy` 10 / `test_v5_facts` 7 / `test_terminology_audit` 5。
+- 全部测试 179 个：`test_mysql_client` 69 / `test_terminology` 23 / `test_bp_llm` 20 / `test_bp_scope` 19 / `test_bp_time_resolution` 16 / `test_terminology_learned` 10 / `test_privacy` 10 / `test_v5_facts` 7 / `test_terminology_audit` 5。
 - 语法检查的模块已随目录拆分更新，见第 5 节的命令。
 - `tools\verify_db_save.py`：数据库写入成功。
 - 当前 CSV 已重新生成。
@@ -521,9 +544,10 @@ CSV / JSON `report_rows` / MySQL 逐行比对 0 处不一致；`diagnosis_code_m
    > 补词种改 `assets/rules/domain_rules.json` 的 `diagnosis_terms`；
    > **OCR 错字不要加到词表里**，加到 `diagnosis_ocr_corrections`。
 2. 检验项目结构化还没有像血压一样被系统化打磨。用户之前说“检验项目中所有病历，有错误的更正”，后续要重点做检验指标、单位、时间、样本类型。
-3. 术语审核队列 pending 134 行（111 个术语），其中 102 行是概念库缺词（见 3.13）。
-   下一步优先补 `assets/terminology/concepts.json`，而不是继续加审核规则；
-   补完重跑，pending 会随自动通过或概念命中自然下降。
+3. 术语审核队列 pending 112 行（104 个术语）：59 行置信度不足、40 行概念库缺词、
+   9 行外部编码非 equivalent、4 行概念库缺词但 ICD-11 有命中。高频词已补过一轮
+   （见 3.16）；剩余优先过滤“化验未见异常”类描述、补同义词/上下文，而不是继续
+   把低分候选硬塞成标准概念。
 4. MySQL 已改为 Docker 容器（`docker-compose.yml` 里的 `mysql` 服务）：host `localhost`，port `3306`，user `root`，password `root`，database `medical`。启动命令：
 
    ```powershell
@@ -719,7 +743,7 @@ core/reporting/     结构化字段 → 报表
 （此后只有血压口径收窄（见 3.8）、审核结论复用（见 3.9）、存档保留策略（见 3.10）、
 ICD-11 自动通过条件（见 3.11）、动态血压日期/复核状态（见 3.12）、术语审核队列
 （见 3.13）、两层判重口径（见 3.14）、动态血压 LLM 兜底（见 3.15）和诊断表
-ICD-11 编码列（见 3.16）改过行为，当前 175 个用例）。
+ICD-11 编码列（见 3.16）改过行为，当前 179 个用例）。
 
 核心代码：
 
@@ -762,7 +786,7 @@ python tools\generate_detailed_manual.py    # 详细说明书 docx
 python tools\build_project_qa_docx.py       # 项目问答 docx
 ```
 
-测试（175 个用例）：
+测试（179 个用例）：
 
 - `tests/test_privacy.py`
 - `tests/test_mysql_client.py`

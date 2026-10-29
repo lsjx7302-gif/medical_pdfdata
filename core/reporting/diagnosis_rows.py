@@ -3,7 +3,11 @@
 import re
 from core.extraction.diagnosis import apply_ocr_corrections, clean_disease_name, is_valid_disease_name
 from core.extraction.time_binding import extract_datetime
-from core.knowledge.terminology import ICD11_MATCH_MIN_SCORE, normalize_term
+from core.knowledge.terminology import (
+    ICD11_MATCH_MIN_SCORE,
+    normalize_term,
+    preferred_name_for_surface,
+)
 from pathlib import Path
 from core.reporting.corrections import _resolve_duplicate_result
 from core.reporting.labels import _display_identifiers, _normalize_department
@@ -148,6 +152,20 @@ def _lookup_icd11(part, index, icd_client=None):
         verified = _verified_icd11(keys, candidate)
         if verified:
             return verified
+    preferred = preferred_name_for_surface(part)
+    if preferred and normalize_term(preferred) not in keys:
+        preferred_keys = _term_keys(preferred)
+        try:
+            result = icd_client.search_diagnosis(preferred, limit=5)
+        except Exception:
+            return None
+        candidates = list(result.get("candidates") or [])
+        if result.get("selected") and result["selected"] not in candidates:
+            candidates.insert(0, result["selected"])
+        for candidate in candidates:
+            verified = _verified_icd11(preferred_keys, candidate)
+            if verified:
+                return verified
     return None
 
 
