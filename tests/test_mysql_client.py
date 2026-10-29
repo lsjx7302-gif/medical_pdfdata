@@ -1001,6 +1001,27 @@ class MySQLDatetimeTests(unittest.TestCase):
         }
         self.assertEqual(result_to_diagnosis_rows({"file_name": "case.pdf", "raw": raw}), [])
 
+    def test_consent_form_is_not_a_diagnosis_row(self):
+        raw = {
+            "diagnoses": [{
+                "department": "心内科",
+                "type": "诊断",
+                "content": "居光不正主治医师签名日期:2026年05月08日 使用自费、贵重药品、检查和医用耗材告知同意书",
+            }],
+        }
+        self.assertEqual(result_to_diagnosis_rows({"file_name": "case.pdf", "raw": raw}), [])
+
+    def test_critical_illness_notice_after_diagnosis_keeps_diagnosis(self):
+        raw = {
+            "diagnoses": [{
+                "department": "心内科",
+                "type": "诊断",
+                "content": "高血压主治医师签名日期:2026年05月25日 病危 / 病重通知书 姓名:某患者",
+            }],
+        }
+        rows = result_to_diagnosis_rows({"file_name": "case.pdf", "raw": raw})
+        self.assertEqual(rows[0]["诊断内容"], "高血压")
+
     def test_diagnosis_fragments_are_not_reported(self):
         # Every fragment here reached the diagnosis table while the fallback
         # path only rejected known junk and never required the text to read

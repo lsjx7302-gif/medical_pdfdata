@@ -504,6 +504,12 @@ class TerminologyService:
         match_term = (
             apply_ocr_corrections(raw_term) if inferred_type == "disease" else raw_term
         )
+        # Context keywords should see the corrected disease surface too;
+        # otherwise "上吐吸道感染" cannot hit the "上呼吸道感染" concept's
+        # context keyword even though the term itself was corrected.
+        context_for_score = (
+            apply_ocr_corrections(context) if inferred_type == "disease" else context
+        )
         preprocessing = preprocess_medical_term(match_term)
         if match_term != raw_term:
             preprocessing["steps"].append("diagnosis_ocr_correction")
@@ -519,7 +525,7 @@ class TerminologyService:
         candidates, applied_rules, decomposition = self.candidates(match_term, inferred_type, limit=10)
         evaluated = []
         for candidate in candidates:
-            context_score, hits, negative_hits = self._context_score(candidate.concept, context)
+            context_score, hits, negative_hits = self._context_score(candidate.concept, context_for_score)
             type_score = 1.0 if inferred_type == candidate.concept["term_type"] else 0.5
             external_mappings = list(candidate.concept.get("external_mappings", []))
             primary_mapping = next(
@@ -597,15 +603,22 @@ class TerminologyService:
             best["confidence"] if best else 0
         )
         fuzzy_only = bool(best and best["match_level"] >= 5)
-        # ICD-11 only classifies diseases. Non-disease terms keep the existing
-        # external-code gate; disease terms additionally need a verified
-        # ICD-11 code, otherwise they go to human review.
+        # 2026-10-29 business decision: ICD-11 is the sole external admission
+        # criterion for disease/diagnosis terms. Non-disease terms keep the
+        # existing external-code conditions.
         icd11_verified = bool(best and best.get("icd11_match_verified"))
+        external_ok = False
+        if best:
+            if inferred_type == "disease":
+                external_ok = icd11_verified
+            else:
+                external_ok = (
+                    best["external_codes_verified"]
+                    and best["external_mapping_exact"]
+                )
         if (
             best and best["confidence"] >= 0.90 and margin >= 0.08
-            and not fuzzy_only and best["external_codes_verified"]
-            and best["external_mapping_exact"]
-            and (inferred_type != "disease" or icd11_verified)
+            and not fuzzy_only and external_ok
         ):
             decision = "auto_approved"
         elif best and best["confidence"] >= 0.72:
@@ -791,6 +804,13 @@ def split_terms(content):
 
 def clean_term_candidate(value):
     term = preprocess_medical_term(value)["normalized"].strip()
+    # Term fragments often arrive as "病名 。 处理：..." or "4 鼻窦炎".
+    # Cut at a sentence end and drop leading list numbers before matching.
+    term = re.split(r"[。]", term, maxsplit=1)[0]
+    term = re.sub(r"^\s*\d{1,3}\s+", "", term)
+    # OCR often leaves a stray Latin letter or bracket before the disease
+    # name ("l高血压", "@)心源性高血压", "g@)内分泌疾病").
+    term = re.sub(r"^[A-Za-z@()（）「」『』“”'.\s]+(?=[一-鿿])", "", term)
     numbering = r"^(?:\s*(?:\d{1,3}|[一二三四五六七八九十]+)\s*[.．、:：)）]\s*)+"
     previous = None
     while previous != term:
@@ -801,7 +821,34 @@ def clean_term_candidate(value):
         "",
         term
     )
-    return term.strip(" \t\r\n,，。；;:：、()（）[]【】")
+    # A field separator usually ends the disease name; treatment/lab prose
+    # follows after it.
+    term = re.split(r"[:：]", term, maxsplit=1)[0]
+    # Strip a trailing action/role word that often follows the disease name.
+    term = re.sub(r"(?:主治|补充|上级|转入诊疗计划|处理|住)\s*$", "", term)
+    term = re.sub(r"^为\s*\d+\s*[,，:：]?\s*", "", term)
+    # Signature blocks and admission headers are common OCR tails.
+    term = re.split(
+        r"(?:主治医师|上级医师|医师签名|医师简名|医师|签名日期|签名|入院记录)",
+        term,
+        maxsplit=1,
+    )[0]
+    term = term.split("*", 1)[0]
+    # Trailing Latin/OCR debris after a Chinese disease name, e.g.
+    # "高血压 1 级 2 FA ok..." or "高血压肾损害 samme ad".
+    term = re.sub(r"\s+[A-Za-z0-9@#$%^&*_=+|\\/<>{}\[\].'\"-]{2,}.*$", "", term)
+    term = re.sub(r"\s+\d{1,2}\s*$", "", term)
+    # An unmatched opening bracket means the OCR fragment was cut mid-way;
+    # keep the disease name before it. Balanced brackets are retained.
+    for left, right in (
+        ("(", ")"), ("（", "）"), ("〔", "〕"), ("[", "]"), ("【", "】"),
+        ("《", "》"), ("〈", "〉"), ("「", "」"), ("『", "』"),
+    ):
+        if term.count(left) > term.count(right):
+            term = term.split(left, 1)[0]
+        elif term.count(right) > term.count(left):
+            term = term.split(right, 1)[0]
+    return term.strip(" \t\r\n,，。；;：、.?？′″")
 
 
 def is_clean_term_candidate(value, term_type="disease"):
@@ -812,6 +859,16 @@ def is_clean_term_candidate(value, term_type="disease"):
     if len(term) > maximum:
         return False
     if "\ufffd" in term or term.count("?") >= 2:
+        return False
+    # Bare lab/panel words are not disease concepts.
+    if term_type == "disease" and term in {
+        "\u809d\u529f\u80fd", "\u80be\u529f\u80fd", "\u7535\u89e3\u8d28", "\u80f0\u5c9b\u7d20", "\u8840\u8102", "\u8840\u7cd6",
+        "\u75c5\u6bd2", "\u7ef4\u751f\u7d20",
+    }:
+        return False
+    # Enumeration fragments are usually lab panels or multiple diagnoses;
+    # the report layer splits disease names separately.
+    if "\u3001" in term:
         return False
     if any(phrase in term for phrase in NON_TERM_PHRASES):
         return False

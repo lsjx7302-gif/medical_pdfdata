@@ -39,29 +39,30 @@
 `map_term` 当前的自动通过实际条件是：
 
 ```python
+external_ok = (
+    best["icd11_match_verified"]                 # 疾病类：ICD-11 是唯一外部准入
+    if inferred_type == "disease"
+    else best["external_codes_verified"]         # 非疾病类：仍要求外部编码
+         and best["external_mapping_exact"]      # 且必须是 equivalent
+)
 best["confidence"] >= 0.90 and margin >= 0.08
-    and not fuzzy_only                       # 第五级模糊匹配不能独立触发
-    and best["external_codes_verified"]      # 必须有外部编码
-    and best["external_mapping_exact"]       # 且必须是 equivalent
-    and (inferred_type != "disease"
-         or best["icd11_match_verified"])    # 诊断类还必须有 ICD-11 相符
+    and not fuzzy_only and external_ok           # 第五级模糊匹配不能独立触发
 ```
 
-`icd11_match_verified` 的判定只针对诊断类：
+`icd11_match_verified` 的判定只针对疾病类：
 
 - 先按原词查 ICD-11；原词得分不足时，再用命中的本地概念标准名查一次，取更高分；
 - 选中编码的 `score >= 0.90`，或候选标题 / 命中词与查询词、本地标准名完全一致；
 - ICD-11 服务不可用、返回空、或得分不足时该字段为 `false`。
 
-因此诊断类必须**同时**满足本地置信度、原有外部编码条件和 ICD-11 相符。
-检验、症状等非诊断类型不做 ICD-11 查询，仍沿用原有外部编码条件。
-`ICD_API_ENABLED=false` 或本地 ICD 服务不可用时，诊断类不会自动通过，
+因此疾病类只需本地置信度 + ICD-11 相符，不再要求本地外部编码 equivalent；
+检验、症状等非疾病类型不做 ICD-11 查询，仍沿用原有外部编码条件。
+`ICD_API_ENABLED=false` 或本地 ICD 服务不可用时，疾病类不会自动通过，
 而是进入人工审核（fail-closed）。
 
-> ⚠️ **原有外部编码条件仍然保留**：2026-10-29 补高频词后为 72 个概念、66 条外部编码，
-> `auto_approved` 61/173（35.3%）；仍有 9 行 pending 是“外部编码不是 equivalent”。
-> 这是 2026-10-17 的业务要求，不是遗漏；相关背景和后续选择见
-> [`待办事项.md`](待办事项.md) P1-1。
+> **2026-10-29 业务定稿**：ICD-11 是诊断类唯一外部准入。补高频词和队列清理后为
+> 81 个概念、77 条外部编码，`auto_approved` 105/121（86.8%），pending 仅 16 行 /
+> 15 个术语；外部编码非 equivalent 已清零。背景见 [`待办事项.md`](待办事项.md) P1-1。
 
 ## 六级匹配
 

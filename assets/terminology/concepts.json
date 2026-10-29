@@ -1123,7 +1123,11 @@
         "左室肥厚",
         "左心室肥大",
         "LVH",
-        "left ventricular hypertrophy"
+        "left ventricular hypertrophy",
+        "左心室肥厚(向心性)",
+        "左心室肥厚〔向心性〕",
+        "左心室肥厚(向心性重塑)",
+        "左心室肥厚〔向心性重塑〕"
       ],
       "external_mappings": [
         {
@@ -1150,7 +1154,11 @@
         "左室肥厚",
         "左心室肥大",
         "LVH",
-        "left ventricular hypertrophy"
+        "left ventricular hypertrophy",
+        "左心室肥厚(向心性)",
+        "左心室肥厚〔向心性〕",
+        "左心室肥厚(向心性重塑)",
+        "左心室肥厚〔向心性重塑〕"
       ],
       "negative_keywords": []
     },
@@ -1279,28 +1287,28 @@
     {
       "local_concept_id": "LC-DIS-000033",
       "term_type": "disease",
-      "preferred_name": "高血压肾损害",
+      "preferred_name": "高血压性肾病",
       "definition": "长期高血压导致肾脏损害的概念。",
       "aliases": [
         "高血压性肾病",
         "高血压肾病",
         "高血压肾脏损害",
-        "hypertensive nephropathy"
+        "hypertensive nephropathy",
+        "高血压肾损害"
       ],
       "external_mappings": [
         {
           "system": "ICD-11-MMS",
-          "code": "GB61.Z/BA00.Z",
+          "code": "BA02",
           "version": "2026-01",
-          "equivalence": "related",
+          "equivalence": "equivalent",
           "preferred": true
         },
         {
           "system": "ICD-10-CM",
           "code": "I12.9",
           "version": "2026",
-          "equivalence": "related",
-          "preferred": false
+          "equivalence": "equivalent"
         }
       ],
       "context_keywords": [
@@ -1313,6 +1321,295 @@
         "高血压肾病",
         "高血压肾脏损害",
         "hypertensive nephropathy"
+      ],
+      "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-DIS-000034",
+      "term_type": "disease",
+      "preferred_name": "继发性高血压",
+      "definition": "继发于肾脏、心血管、内分泌或神经系统疾病的高血压概念。",
+      "aliases": [
+        "肾性高血压",
+        "心源性高血压",
+        "内分泌性高血压",
+        "中枢神经系统疾病致血压升高",
+        "secondary hypertension"
+      ],
+      "external_mappings": [
+        {
+          "system": "ICD-11-MMS",
+          "code": "BA04.Z",
+          "version": "2026-01",
+          "equivalence": "equivalent",
+          "preferred": true
+        },
+        {
+          "system": "ICD-10-CM",
+          "code": "I15.9",
+          "version": "2026",
+          "equivalence": "equivalent"
+        }
+      ],
+      "context_keywords": [
+        "高血压",
+        "肾性",
+        "心源性",
+        "内分泌",
+        "继发性",
+        "血压升高",
+        "中枢神经系统",
+        "脑血管",
+        "继发性高血压",
+        "肾性高血压",
+        "心源性高血压",
+        "内分泌性高血压",
+        "中枢神经系统疾病致血压升高",
+        "secondary hypertension"
+      ],
+      "negative_keywords": [
+        "妊娠"
+      ]
+    },
+    {
+      "local_concept_id": "LC-DIS-000035",
+      "term_type": "disease",
+      "preferred_name": "内分泌疾病",
+      "definition": "内分泌腺体或激素调节异常的一类疾病概念。",
+      "aliases": [
+        "内分泌系统疾病",
+        "内分泌紊乱",
+        "endocrinopathy"
+      ],
+      "external_mappings": [
+        {
+          "system": "ICD-11-MMS",
+          "code": "5B3Z",
+          "version": "2026-01",
+          "equivalence": "equivalent",
+          "preferred": true
+        }
+      ],
+      "context_keywords": [
+        "内分泌",
+        "激素",
+        "甲状腺",
+        "肾上腺",
+        "内分泌疾病",
+        "内分泌系统疾病",
+        "内分泌紊乱",
+        "endocrinopathy"
+      ],
+      "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-DIS-000036",
+      "term_type": "disease",
+      "preferred_name": "心包积液",
+      "definition": "心包腔内液体异常积聚的概念。",
+      "aliases": [
+        "心包腔积液",
+        "心包渗液",
+        "pericardial effusion"
+      ],
+      "external_mappings": [
+        {
+          "system": "ICD-11-MMS",
+          "code": "BB25",
+          "version": "2026-01",
+          "equivalence": "equivalent",
+          "preferred": true
+        }
+      ],
+      "context_keywords": [
+        "心包",
+        "积液",
+        "超声",
+        "心包积液",
+        "心包腔积液",
+        "心包渗液",
+        "pericardial effusion"
+      ],
+      "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-DIS-000037",
+      "term_type": "disease",
+      "preferred_name": "高甘油三酯血症",
+      "definition": "血甘油三酯水平升高的血脂异常概念。",
+      "aliases": [
+        "高甘油三酯",
+        "甘油三酯升高",
+        "hypertriglyceridemia"
+      ],
+      "external_mappings": [
+        {
+          "system": "ICD-11-MMS",
+          "code": "5C80.1",
+          "version": "2026-01",
+          "equivalence": "equivalent",
+          "preferred": true
+        }
+      ],
+      "context_keywords": [
+        "甘油三酯",
+        "血脂",
+        "胆固醇",
+        "高甘油三酯血症",
+        "高甘油三酯",
+        "甘油三酯升高",
+        "hypertriglyceridemia"
+      ],
+      "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-DIS-000038",
+      "term_type": "disease",
+      "preferred_name": "假性甲状旁腺功能减退症",
+      "definition": "靶器官对甲状旁腺激素反应低下导致低钙血症的疾病概念。",
+      "aliases": [
+        "假性甲旁减",
+        "PHP",
+        "pseudohypoparathyroidism",
+        "假性甲状旁腺功能减退"
+      ],
+      "external_mappings": [
+        {
+          "system": "ICD-11-MMS",
+          "code": "5A50.1",
+          "version": "2026-01",
+          "equivalence": "equivalent",
+          "preferred": true
+        }
+      ],
+      "context_keywords": [
+        "甲状旁腺",
+        "低钙",
+        "PTH",
+        "假性甲状旁腺功能减退症",
+        "假性甲旁减",
+        "PHP",
+        "pseudohypoparathyroidism",
+        "假性甲状旁腺功能减退"
+      ],
+      "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-DIS-000039",
+      "term_type": "disease",
+      "preferred_name": "缺铁性贫血",
+      "definition": "铁缺乏导致血红蛋白合成不足的贫血概念。",
+      "aliases": [
+        "铁缺乏性贫血",
+        "IDA",
+        "iron deficiency anemia"
+      ],
+      "external_mappings": [
+        {
+          "system": "ICD-11-MMS",
+          "code": "3A00.Z",
+          "version": "2026-01",
+          "equivalence": "equivalent",
+          "preferred": true
+        }
+      ],
+      "context_keywords": [
+        "贫血",
+        "铁蛋白",
+        "血红蛋白",
+        "缺铁性贫血",
+        "铁缺乏性贫血",
+        "IDA",
+        "iron deficiency anemia"
+      ],
+      "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-DIS-000040",
+      "term_type": "disease",
+      "preferred_name": "包皮囊肿",
+      "definition": "包皮部位囊性病变的概念。",
+      "aliases": [
+        "阴茎囊肿",
+        "penile cyst"
+      ],
+      "external_mappings": [
+        {
+          "system": "ICD-11-MMS",
+          "code": "GB06.Y",
+          "version": "2026-01",
+          "equivalence": "related",
+          "preferred": true
+        }
+      ],
+      "context_keywords": [
+        "包皮",
+        "囊肿",
+        "阴茎",
+        "包皮囊肿",
+        "阴茎囊肿",
+        "penile cyst"
+      ],
+      "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-DIS-000041",
+      "term_type": "disease",
+      "preferred_name": "支原体感染",
+      "definition": "支原体病原体引起的感染概念。",
+      "aliases": [
+        "支原体",
+        "mycoplasma infection",
+        "支原体肺炎"
+      ],
+      "external_mappings": [
+        {
+          "system": "ICD-11-MMS",
+          "code": "1C41",
+          "version": "2026-01",
+          "equivalence": "related",
+          "preferred": true
+        }
+      ],
+      "context_keywords": [
+        "支原体",
+        "感染",
+        "咳嗽",
+        "支原体感染",
+        "mycoplasma infection",
+        "支原体肺炎"
+      ],
+      "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-DIS-000042",
+      "term_type": "disease",
+      "preferred_name": "高脂血症",
+      "definition": "血浆脂质或脂蛋白水平异常升高的概念。",
+      "aliases": [
+        "高血脂",
+        "血脂异常",
+        "高脂蛋白血症",
+        "hyperlipidemia"
+      ],
+      "external_mappings": [
+        {
+          "system": "ICD-11-MMS",
+          "code": "5C80.Z",
+          "version": "2026-01",
+          "equivalence": "equivalent",
+          "preferred": true
+        }
+      ],
+      "context_keywords": [
+        "血脂",
+        "胆固醇",
+        "甘油三酯",
+        "高脂血症",
+        "高血脂",
+        "血脂异常",
+        "高脂蛋白血症",
+        "hyperlipidemia"
       ],
       "negative_keywords": []
     }

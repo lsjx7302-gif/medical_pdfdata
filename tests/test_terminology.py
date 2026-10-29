@@ -1,7 +1,7 @@
 import unittest
 
 from core.knowledge.terminology import TerminologyService, normalize_term, preprocess_medical_term
-from core.knowledge.terminology import clean_term_candidate, is_plausible_unmapped_term
+from core.knowledge.terminology import clean_term_candidate, is_clean_term_candidate, is_plausible_unmapped_term
 from core.knowledge.terminology import preferred_name_for_surface
 
 
@@ -228,6 +228,48 @@ class TerminologyServiceTests(unittest.TestCase):
         self.assertEqual(result["decision"], "auto_approved")
         self.assertFalse(result["selected_concept"]["icd11_match_verified"])
 
+    def test_disease_auto_approval_uses_icd11_as_sole_external_gate(self):
+        knowledge_base = {
+            "version": "test-1",
+            "system_versions": {"ICD-11-MMS": "2026-01"},
+            "mapping_rules": [],
+            "concepts": [{
+                "local_concept_id": "LC-DIS-TEST",
+                "term_type": "disease",
+                "preferred_name": "测试病",
+                "definition": "",
+                "descriptions": [{
+                    "description_id": "LC-DIS-TEST-D001",
+                    "term": "测试病",
+                    "description_type": "preferred",
+                    "language": "zh-CN",
+                    "source": "local",
+                    "status": "active"
+                }],
+                "external_mappings": [],
+                "context_keywords": ["测试病", "症状", "检查"],
+                "negative_keywords": []
+            }]
+        }
+        service = TerminologyService(
+            knowledge_base=knowledge_base,
+            catalog_paths=[],
+            icd_client=FakeICDClient({
+                "测试病": [{
+                    "system": "ICD-11-MMS",
+                    "code": "5A00",
+                    "title": "测试病",
+                    "linearization_uri": "http://id.who.int/icd/release/11/2026-01/mms/test",
+                    "foundation_uri": "http://id.who.int/icd/entity/test",
+                    "score": 1.0,
+                }]
+            }),
+        )
+        result = service.map_term("测试病", "测试病 症状 检查", "disease")
+        self.assertFalse(result["selected_concept"]["external_codes_verified"])
+        self.assertTrue(result["selected_concept"]["icd11_match_verified"])
+        self.assertEqual(result["decision"], "auto_approved")
+
     def test_disease_mapping_is_enriched_with_icd11(self):
         service = TerminologyService(icd_client=FakeICDClient({
             "冠心病": [{
@@ -353,7 +395,29 @@ class TerminologyServiceTests(unittest.TestCase):
         self.assertEqual(preferred_name_for_surface("双眼屈光不正"), "屈光不正")
         self.assertEqual(preferred_name_for_surface("短阵室性心动过速"), "室性心动过速")
         self.assertEqual(preferred_name_for_surface("肾性贫血"), "慢性肾脏病引起的贫血")
+        self.assertEqual(preferred_name_for_surface("高血压肾损害"), "高血压性肾病")
+        self.assertEqual(preferred_name_for_surface("肾性高血压"), "继发性高血压")
+        self.assertEqual(preferred_name_for_surface("高血脂"), "高脂血症")
         self.assertIsNone(preferred_name_for_surface("完全未知的术语XYZ"))
+
+    def test_queue_cleanup_strips_signature_and_lab_fragments(self):
+        self.assertEqual(clean_term_candidate("屈光不正主治医师茎」仨名"), "屈光不正")
+        self.assertEqual(
+            clean_term_candidate("左心室肥厚 ( 向心性重塑 ) 医师简名"),
+            "左心室肥厚 ( 向心性重塑 )",
+        )
+        self.assertEqual(
+            clean_term_candidate("高血压 1 级 2 FA ok PZ FA ek"),
+            "高血压 1 级",
+        )
+        self.assertEqual(
+            clean_term_candidate("上呼吸道感染转入诊疗计划 : 1. 儿内科护理常规"),
+            "上呼吸道感染",
+        )
+        self.assertEqual(clean_term_candidate("为 1, 肝功能异常"), "肝功能异常")
+        self.assertFalse(is_clean_term_candidate("高血压三项 : 未见异常", "disease"))
+        self.assertFalse(is_clean_term_candidate("乙肝、丙肝、梅毒、HIV", "disease"))
+        self.assertFalse(is_clean_term_candidate("肝功能", "disease"))
 
 
 if __name__ == "__main__":

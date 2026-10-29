@@ -220,6 +220,11 @@ def _complete_diagnosis_content(content):
     text = " ".join(str(content or "").split()).strip(" ：:；;，,")
     if not text:
         return ""
+    # Consent/economics forms are not diagnosis sections. Keep this narrow:
+    # critical-illness notices can follow a real diagnosis and must not drop
+    # the whole item.
+    if re.search(r"(告知同意书|自费药品|医用耗材)", text):
+        return ""
     if re.search(r"(敬阅病史|眼部检查|视力|眼压|眼底照相|屈光筛查)", text) and not _doctor_diagnoses(text):
         return ""
     if _looks_like_ocr_noise(text) and not _doctor_diagnoses(text):

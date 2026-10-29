@@ -298,21 +298,26 @@
 原始 PDF 需要显式 `--include-pdfs`，且默认跳过 `test*.pdf`。
 旧策略曾留下 240 行；2026-10-29 跑批后已收敛为 10 行（每个 visit 1 行）。
 
-### 3.11 诊断自动通过必须带 ICD-11 相符（2026-10-17）
+### 3.11 诊断自动通过：ICD-11 是疾病类唯一外部准入（2026-10-17 引入，2026-10-29 定稿）
 
-`auto_approved` 原有条件（置信度 ≥ 0.90、与第二候选间隔 ≥ 0.08、非模糊匹配、
-外部编码 verified + equivalent）全部保留，诊断类再叠加 `icd11_match_verified`：
+`auto_approved` 现在分两类判定：
+
+- 通用条件：置信度 ≥ 0.90、与第二候选间隔 ≥ 0.08、非模糊匹配；
+- **疾病类只要求 `icd11_match_verified`**，不再要求本地外部编码 verified/equivalent；
+- 非疾病类（检验、症状等）仍要求外部编码 verified + equivalent，且不查 ICD-11。
+
+ICD-11 查询逻辑：
 
 - 先按原词查 ICD-11；原词得分不足时，回退到命中的本地概念标准名再查一次，取更高分；
 - 选中编码非空，且 `score >= 0.90`，或候选标题/命中词与查询词、本地标准名完全一致；
-- 非诊断类型（检验、症状等）不查 ICD-11，规则不变；
 - ICD-11 服务关闭或不可用时，诊断类不会自动通过，进入人工审核（fail-closed）；
-- `selected_concept` 新增 `icd11_match_verified` / `icd11_match_score`，
+- `selected_concept` 保留 `icd11_match_verified` / `icd11_match_score`，
   可直接看出某条诊断为什么没自动通过。
 
-注意：原有两个外部编码条件**没有删除**。像 `2型糖尿病` 的 ICD-11 能匹配到 5A11（score 1.0），
-但本地 ICD-10 映射是 `broader`，仍会进入审核。如果业务确认「ICD-11 是诊断类唯一外部准入」，
-再把旧条件改为仅对非诊断类型生效。
+2026-10-29 业务确认「ICD-11 是诊断类唯一外部准入」后落地：旧的两个外部编码条件只对
+非疾病类型生效。叠加后面的术语队列清理后，最终 `auto_approved` 105/121（86.8%），pending 16 行 /
+15 个术语；没有术语再因“外部编码非 equivalent”留在队列。`2型糖尿病` 这类本地
+ICD-10 映射是 `broader` 的诊断，现在只要 ICD-11 通过且置信度/间隔达标也会自动通过。
 
 ### 3.12 动态血压日期认准与复核状态分层（2026-10-21）
 
@@ -508,32 +513,35 @@ date_overrides 0、errors 0；血压事实仍 20 行、报表仍 19 行，19 条
 - `main.py`：把 ICD 客户端传给 `attach_report_rows()`。
 
 样例 10 份完整跑批（MySQL 与 ICD 服务均启动，2026-10-29）：诊断表 47 行，
-180 个病名片段中 169 个有编码（93.9%）；47 行**全部**至少有一个编码。
+182 个病名片段中 171 个有编码（94.0%）；47 行**全部**至少有一个编码。
 未匹配只剩 11 个片段 / 3 个病名：`心肌损害`（5）、`肝功能异常`（3）、
 `急性感染相关性脑病`（3）。这三个在 ICD-11 里没有可靠的高分/完全一致命中，
 没有硬塞低分码。
 
-概念库从 46 扩到 72 个（疾病 33 个），`auto_approved` 从 6 条升到 61 条（35.3%），
-pending 从 134 行 / 111 个术语降到 112 行 / 104 个术语。剩余 pending 主要是
-置信度不足（59 行）、概念库仍缺词（40 行）和外部编码非 equivalent（9 行）。
+概念库从 46 扩到 81 个（疾病 42 个）；叠加“ICD-11 唯一准入”和术语队列清理后，
+`auto_approved` 从 6 条升到 105 条（86.8%），pending 从 134 行 / 111 个术语降到
+16 行 / 15 个术语。剩余 pending：11 行置信度不足、3 行概念库缺词但 ICD-11 有命中、
+2 行概念库缺词且 ICD-11 无可靠命中；外部编码非 equivalent 已清零。
 
 > 概念库版本仍保持 `2026.07.1`：这次是纯追加（新增概念、别名和外部映射，没有改动
 > 既有概念的身份），且 `terminology_learned` 为 0，不存在按旧版本沉淀的人工结论。
 > 以后如果要在有人工审核结论之后再改概念库，应升版本并处理 `learned` 键迁移。
 
 数据库已写入并核对：`diagnosis_info` 47 行、47 行 `icd11_code` 均非空，
-CSV / JSON `report_rows` / MySQL 逐行比对 0 处不一致；`diagnosis_code_mapping` 176 行，
-`clinical_indicator` 19 行与血压 CSV 一致。`terminology_mapping` 190 行
-（173 当前有效 + 17 历史），`terminology_review` 176 行（112 pending + 64 superseded）。
+CSV / JSON `report_rows` / MySQL 逐行比对 0 处不一致；`diagnosis_code_mapping` 124 行，
+`clinical_indicator` 19 行与血压 CSV 一致。`terminology_mapping` 275 行
+（121 当前有效 + 154 历史），`terminology_review` 178 行（16 pending + 162 superseded）。
 
-测试新增 3 个（别名→标准名、报表层用标准名补 ICD、重跑升级 mapping 并关闭 pending）。
-全套当前 179 个用例（`test_mysql_client` 69 / `test_terminology` 23 / `test_bp_llm` 20），在项目 `.venv` 下通过。
+测试新增 7 个（别名→标准名、报表层用标准名补 ICD、重跑升级 mapping 并关闭 pending、
+ICD-11 作为疾病类唯一外部准入、队列清洗、同意书过滤、关键通知保留）。
+全套当前 183 个用例（`test_mysql_client` 71 / `test_terminology` 25 / `test_bp_llm` 20），
+在项目 `.venv` 下通过。
 
 ## 4. 当前卡在哪
 
 目前没有明显运行级 blocker，最近一次状态是：
 
-- 全部测试 179 个：`test_mysql_client` 69 / `test_terminology` 23 / `test_bp_llm` 20 / `test_bp_scope` 19 / `test_bp_time_resolution` 16 / `test_terminology_learned` 10 / `test_privacy` 10 / `test_v5_facts` 7 / `test_terminology_audit` 5。
+- 全部测试 183 个：`test_mysql_client` 71 / `test_terminology` 25 / `test_bp_llm` 20 / `test_bp_scope` 19 / `test_bp_time_resolution` 16 / `test_terminology_learned` 10 / `test_privacy` 10 / `test_v5_facts` 7 / `test_terminology_audit` 5。
 - 语法检查的模块已随目录拆分更新，见第 5 节的命令。
 - `tools\verify_db_save.py`：数据库写入成功。
 - 当前 CSV 已重新生成。
@@ -544,10 +552,10 @@ CSV / JSON `report_rows` / MySQL 逐行比对 0 处不一致；`diagnosis_code_m
    > 补词种改 `assets/rules/domain_rules.json` 的 `diagnosis_terms`；
    > **OCR 错字不要加到词表里**，加到 `diagnosis_ocr_corrections`。
 2. 检验项目结构化还没有像血压一样被系统化打磨。用户之前说“检验项目中所有病历，有错误的更正”，后续要重点做检验指标、单位、时间、样本类型。
-3. 术语审核队列 pending 112 行（104 个术语）：59 行置信度不足、40 行概念库缺词、
-   9 行外部编码非 equivalent、4 行概念库缺词但 ICD-11 有命中。高频词已补过一轮
-   （见 3.16）；剩余优先过滤“化验未见异常”类描述、补同义词/上下文，而不是继续
-   把低分候选硬塞成标准概念。
+3. 术语审核队列 pending 16 行（15 个术语）：11 行置信度不足、3 行概念库缺词但
+   ICD-11 有命中、2 行概念库缺词且 ICD-11 无可靠命中。高频词和队列清理已做完一轮
+   （见 3.16）；剩余基本是 OCR 碎片、疾病类别词和少数无可靠编码的病名，建议人工
+   过一遍，不再批量补概念。
 4. MySQL 已改为 Docker 容器（`docker-compose.yml` 里的 `mysql` 服务）：host `localhost`，port `3306`，user `root`，password `root`，database `medical`。启动命令：
 
    ```powershell
@@ -743,7 +751,7 @@ core/reporting/     结构化字段 → 报表
 （此后只有血压口径收窄（见 3.8）、审核结论复用（见 3.9）、存档保留策略（见 3.10）、
 ICD-11 自动通过条件（见 3.11）、动态血压日期/复核状态（见 3.12）、术语审核队列
 （见 3.13）、两层判重口径（见 3.14）、动态血压 LLM 兜底（见 3.15）和诊断表
-ICD-11 编码列（见 3.16）改过行为，当前 179 个用例）。
+ICD-11 编码列（见 3.16）改过行为，当前 183 个用例）。
 
 核心代码：
 
@@ -786,7 +794,7 @@ python tools\generate_detailed_manual.py    # 详细说明书 docx
 python tools\build_project_qa_docx.py       # 项目问答 docx
 ```
 
-测试（179 个用例）：
+测试（183 个用例）：
 
 - `tests/test_privacy.py`
 - `tests/test_mysql_client.py`
