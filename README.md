@@ -79,7 +79,10 @@ python -m unittest tests.test_privacy tests.test_mysql_client tests.test_termino
 # 校验数据库写入结果
 python tools/verify_db_save.py
 
-# 用官方 LOINC 2.80 表校验本地映射（官方表放 data/raw/lonic2.80/）
+# 首次部署导入官方 LOINC 2.80 全量表（导入后可删除 raw 目录）
+python tools/import_loinc.py --dir data/raw/lonic2.80
+
+# 校验本地 LOINC 映射（默认读 MySQL，CSV 兜底）
 python tools/validate_loinc_mappings.py
 
 # 人工审核术语映射（结论自动沉淀，后续同术语直接复用）
@@ -106,7 +109,7 @@ python tools/prune_archives.py --apply
 |---|---|
 | `output/json/*.json` | 每个 PDF 的结构化结果（不含全文，长期保留） |
 | `output/tables/*.csv` | 总览表 / 血压记录表 / 诊断表 / 检验记录表（诊断表含 ICD-11，检验表含 LOINC 编码/名称） |
-| MySQL `medical` 库 | 19 张表，首次运行自动建库建表 |
+| MySQL `medical` 库 | 24 张表，首次运行自动建库建表；LOINC 全量表由 `tools/import_loinc.py` 导入 |
 | MySQL `medical_record` | 脱敏全文 + 完整 JSON 快照，排障用，默认只留 7 天 |
 
 原始 PDF 是**输入箱，不是系统存档**：处理完成后由上游/调用方决定是否删除。

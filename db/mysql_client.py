@@ -129,6 +129,112 @@ class MySQLClient:
         """)
 
         self.cursor.execute("""
+        CREATE TABLE IF NOT EXISTS loinc_concept (
+            loinc_num VARCHAR(20) NOT NULL,
+            release_version VARCHAR(10) NOT NULL,
+            component TEXT,
+            property TEXT,
+            time_aspct TEXT,
+            system_name TEXT,
+            scale_typ TEXT,
+            method_typ TEXT,
+            loinc_class TEXT,
+            version_last_changed VARCHAR(20),
+            chng_type VARCHAR(20),
+            definition_description TEXT,
+            status VARCHAR(20),
+            consumer_name TEXT,
+            class_type VARCHAR(20),
+            formula TEXT,
+            example_answers TEXT,
+            survey_question_text TEXT,
+            survey_question_source TEXT,
+            units_required VARCHAR(10),
+            related_names TEXT,
+            short_name TEXT,
+            order_obs VARCHAR(20),
+            hl7_field_subfield_id TEXT,
+            external_copyright_notice TEXT,
+            example_units VARCHAR(100),
+            long_common_name TEXT,
+            example_ucum_units VARCHAR(100),
+            status_reason TEXT,
+            status_text TEXT,
+            change_reason_public TEXT,
+            common_test_rank INT NULL,
+            common_order_rank INT NULL,
+            hl7_attachment_structure TEXT,
+            external_copyright_link TEXT,
+            panel_type VARCHAR(20),
+            ask_at_order_entry TEXT,
+            associated_observations TEXT,
+            version_first_released VARCHAR(20),
+            valid_hl7_attachment_request VARCHAR(20),
+            display_name TEXT,
+            imported_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (loinc_num, release_version),
+            INDEX idx_loinc_release (release_version),
+            INDEX idx_loinc_status (status),
+            INDEX idx_loinc_system (system_name(100)),
+            INDEX idx_loinc_component (component(100)),
+            INDEX idx_loinc_long_name (long_common_name(100))
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        """)
+
+        self.cursor.execute("""
+        CREATE TABLE IF NOT EXISTS loinc_map_to (
+            release_version VARCHAR(10) NOT NULL,
+            old_code VARCHAR(20) NOT NULL,
+            new_code VARCHAR(20) NOT NULL,
+            comment_text TEXT,
+            PRIMARY KEY (release_version, old_code, new_code),
+            INDEX idx_loinc_map_old (old_code)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        """)
+
+        self.cursor.execute("""
+        CREATE TABLE IF NOT EXISTS loinc_zh_cn (
+            loinc_num VARCHAR(20) NOT NULL,
+            release_version VARCHAR(10) NOT NULL,
+            component TEXT,
+            property TEXT,
+            time_aspct TEXT,
+            system_name TEXT,
+            scale_typ TEXT,
+            method_typ TEXT,
+            loinc_class TEXT,
+            short_name TEXT,
+            long_common_name TEXT,
+            related_names TEXT,
+            display_name TEXT,
+            PRIMARY KEY (loinc_num, release_version)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        """)
+
+        self.cursor.execute("""
+        CREATE TABLE IF NOT EXISTS loinc_universal_lab_orders (
+            loinc_num VARCHAR(20) NOT NULL,
+            release_version VARCHAR(10) NOT NULL,
+            long_common_name TEXT,
+            order_obs VARCHAR(20),
+            PRIMARY KEY (loinc_num, release_version)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        """)
+
+        self.cursor.execute("""
+        CREATE TABLE IF NOT EXISTS loinc_release (
+            release_version VARCHAR(10) PRIMARY KEY,
+            released_on DATE NULL,
+            source_dir TEXT,
+            concept_count INT,
+            map_to_count INT,
+            zh_cn_count INT,
+            universal_count INT,
+            imported_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        """)
+
+        self.cursor.execute("""
         CREATE TABLE IF NOT EXISTS clinical_indicator (
             indicator_id BIGINT AUTO_INCREMENT PRIMARY KEY,
             patient_id VARCHAR(100) NOT NULL,

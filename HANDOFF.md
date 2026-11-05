@@ -632,6 +632,13 @@ ICD-11 作为疾病类唯一外部准入、队列清洗、同意书过滤、关�
 - **许可**：官方表放在 `data/raw/lonic2.80/`（已 gitignore，不提交）；LOINC
   版权声明、许可和版本号见 [`NOTICE.md`](NOTICE.md) 与
   [`docs/loinc/LoincLicense_5.6.txt`](docs/loinc/LoincLicense_5.6.txt)。
+- **全量表入库（2026-11-05）**：`Loinc.csv` 104,672 行、`MapTo.csv` 4,643 行、
+  `zhCN5LinguisticVariant.csv` 91,387 行、Universal Lab Orders 1,519 行已通过
+  `tools/import_loinc.py` 导入 MySQL，表为 `loinc_concept` / `loinc_map_to` /
+  `loinc_zh_cn` / `loinc_universal_lab_orders` / `loinc_release`。校验工具默认读
+  `loinc_concept`，官方 raw 目录导入后可删除。Docker 数据卷
+  `medical-mysql-data` 是唯一副本；重建卷后需要重新下载并导入，但报表只依赖
+  概念库里的 77 条映射，不受影响。
 - 检验术语仍**不进入术语审核队列**：本次只做标准编码输出，不改变匹配/审核流程。
   后续若要启用自动通过/人工复用，需要打开
   `TerminologyService.normalize_extraction(include_lab_results=True)`，并确认
@@ -707,7 +714,7 @@ ICD-11 作为疾病类唯一外部准入、队列清洗、同意书过滤、关�
 
 ```powershell
 python -m unittest tests.test_privacy tests.test_mysql_client tests.test_terminology tests.test_terminology_learned tests.test_terminology_audit tests.test_v5_facts tests.test_bp_time_resolution tests.test_bp_scope tests.test_bp_llm tests.test_lab_results tests.test_loinc_mappings
-python -m py_compile main.py core\pipeline.py core\extraction\bp_llm.py core\extraction\lab_results.py core\knowledge\terminology.py core\knowledge\terminology_audit.py core\reporting\report.py core\reporting\lab_rows.py db\mysql_client.py tools\review_terminology.py tools\validate_loinc_mappings.py
+python -m py_compile main.py core\pipeline.py core\extraction\bp_llm.py core\extraction\lab_results.py core\knowledge\terminology.py core\knowledge\terminology_audit.py core\reporting\report.py core\reporting\lab_rows.py db\mysql_client.py tools\review_terminology.py tools\import_loinc.py tools\validate_loinc_mappings.py
 $env:PYTHONPATH='.'; python tools\verify_db_save.py
 python tools\validate_loinc_mappings.py
 ```
@@ -885,7 +892,7 @@ ICD-11 编码列（见 3.16）、检验 LOINC 列（见 3.18）改过行为，�
 - `docs/项目目录结构.md` —— 目录树与领域规则表说明
 - `docs/项目说明文档_普通人版.md` —— 面向非程序员
 - `docs/terminology_service.md` —— 术语服务设计
-- `docs/数据库表说明.md` —— 19 张表逐字段说明
+- `docs/数据库表说明.md` —— 24 张表逐字段说明
 - `docs/待办事项.md` —— 未解决问题清单
 
 `output/` 是运行产物（已在 `.gitignore` 中），里面的 `*_总览表.csv` 等由 `main.py` 生成；
