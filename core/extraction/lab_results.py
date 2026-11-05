@@ -265,6 +265,47 @@ def _nearest_date(text, start, max_back=_DATE_LOOKBACK_CHARS):
     return ""
 
 
+_LABELED_DATE_RE = re.compile(
+    r"(入院时间|入院日期|出院时间|出院日期|申请时间|完成时间|应诊时间|会诊时间)"
+    r"\s*[:：]?\s*(" + _DATE_TOKEN_RE.pattern + r")"
+)
+_EVENT_DATE_LABELS = {
+    "admission_record": ("入院时间", "入院日期"),
+    "discharge_record": ("出院时间", "出院日期"),
+    "consultation_request": ("申请时间",),
+    "consultation_completion": ("完成时间", "应诊时间", "会诊时间"),
+}
+
+
+def labeled_event_date(text, position, event_type, max_back=3000, max_forward=800):
+    """Find a labeled header date near an event when event_start_time is empty.
+
+    The label depends on the event type: admission uses 入院时间, discharge uses
+    出院时间, consultation uses 申请时间 / 完成时间. Backward labels win over
+    forward ones; the nearest backward match is used.
+    """
+    labels = _EVENT_DATE_LABELS.get(event_type)
+    if not labels or position is None:
+        return ""
+    window_start = max(0, position - max_back)
+    window = text[window_start:position]
+    matches = [
+        match for match in _LABELED_DATE_RE.finditer(window)
+        if match.group(1) in labels
+    ]
+    if matches:
+        parsed = extract_datetime(matches[-1].group(2))
+        if parsed:
+            return parsed
+    forward = text[position:position + max_forward]
+    for match in _LABELED_DATE_RE.finditer(forward):
+        if match.group(1) in labels:
+            parsed = extract_datetime(match.group(2))
+            if parsed:
+                return parsed
+    return ""
+
+
 def _clean_number(value):
     return re.sub(r"\s*\.\s*", ".", str(value or "")).strip()
 

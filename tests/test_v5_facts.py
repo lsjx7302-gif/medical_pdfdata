@@ -1,6 +1,10 @@
 import unittest
 
-from core.knowledge.facts import attach_fact_identifiers, build_standardized_facts
+from core.knowledge.facts import (
+    attach_fact_identifiers,
+    build_lab_result_facts,
+    build_standardized_facts,
+)
 from core.reporting.bp_rows import result_to_bp_rows
 from db.mysql_client import MySQLClient
 
@@ -18,6 +22,53 @@ class RecordingCursor:
 
     def fetchall(self):
         return []
+
+
+class LabFactTimeFallbackTests(unittest.TestCase):
+    def _raw(self, text, name="肌酐"):
+        return {
+            "lab_results": [{
+                "name": name,
+                "value": "169",
+                "unit": "μmol/L",
+                "source_start": text.index(name),
+                "source_text": f"{name} 169μmol/L",
+                "confidence": 0.9,
+            }]
+        }
+
+    def _event(self, text, title="入院诊断", event_type="admission_record",
+               start=None):
+        start = text.index(title) if start is None else start
+        return [{
+            "event_id": "E-TEST",
+            "event_type": event_type,
+            "event_title": title,
+            "event_start_time": "",
+            "source_start": start,
+            "source_end": len(text),
+            "raw_text": text[start:],
+            "department": "",
+            "page_start": None,
+        }]
+
+    def test_lab_time_falls_back_to_labeled_admission_date(self):
+        text = "入院时间：2026-05-20\n入院诊断：\n肌酐 169μmol/L"
+        facts = build_lab_result_facts(
+            self._raw(text), self._event(text), text=text
+        )
+        self.assertEqual(facts[0]["measurement_time"], "2026-05-20")
+        self.assertEqual(facts[0]["time_source"], "医疗事件抬头日期（推定）")
+
+    def test_lab_time_falls_back_to_date_inside_event_text(self):
+        text = "2026-05-10 外院\n入院诊断：肌酐 169μmol/L"
+        facts = build_lab_result_facts(
+            self._raw(text),
+            self._event(text, start=0),
+            text=text,
+        )
+        self.assertEqual(facts[0]["measurement_time"], "2026-05-10")
+        self.assertEqual(facts[0]["time_source"], "医疗事件内日期")
 
 
 class V5FactsTests(unittest.TestCase):

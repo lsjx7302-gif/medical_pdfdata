@@ -12,6 +12,11 @@ from core.extraction.blood_pressure import (
     valid_bp,
 )
 from core.extraction.diagnosis import looks_like_noise_fragment
+from core.extraction.lab_results import (
+    _DATE_TOKEN_RE,
+    _nearest_date,
+    labeled_event_date,
+)
 from core.extraction.text import (
     clean_value,
 )
@@ -402,7 +407,7 @@ def build_diagnosis_facts(raw, events, source_document_id=""):
     return _mark_duplicates(facts, "evidence_text")
 
 
-def build_lab_result_facts(raw, events, source_document_id="", file_name=""):
+def build_lab_result_facts(raw, events, source_document_id="", file_name="", text=""):
     facts = []
     for index, item in enumerate(raw.get("lab_results", []) or [], start=1):
         if not isinstance(item, dict):
@@ -418,6 +423,29 @@ def build_lab_result_facts(raw, events, source_document_id="", file_name=""):
         )
         date_time = item.get("date_time") or event.get("event_start_time", "")
         time_source = item.get("time_source") or ("医疗事件时间" if date_time else "")
+        if not date_time and text:
+            event_start = event.get("source_start")
+            item_start = item.get("source_start")
+            event_text = event.get("raw_text", "") or ""
+            relative = None
+            if isinstance(event_start, int) and isinstance(item_start, int):
+                relative = item_start - event_start
+            if relative is not None and relative > 0 and event_text:
+                date_time = _nearest_date(event_text, relative, 1200)
+                if date_time:
+                    time_source = "医疗事件内日期"
+            if not date_time and relative is not None and event_text:
+                match = _DATE_TOKEN_RE.search(event_text[relative:relative + 300])
+                if match:
+                    date_time = extract_datetime(match.group(0))
+                    if date_time:
+                        time_source = "医疗事件内日期"
+            if not date_time:
+                date_time = labeled_event_date(
+                    text, event_start, event.get("event_type")
+                )
+                if date_time:
+                    time_source = "医疗事件抬头日期（推定）"
         lab_id = stable_id(
             "LAB", source_document_id, index, name, value, item.get("unit", ""),
             date_time, item.get("source_start"),
@@ -472,7 +500,8 @@ def build_standardized_facts(text, raw, pdf_path=""):
         ),
         "diagnosis_facts": build_diagnosis_facts(raw, events, source_document_id=source_document_id),
         "lab_result_facts": build_lab_result_facts(
-            raw, events, source_document_id=source_document_id, file_name=file_name
+            raw, events, source_document_id=source_document_id,
+            file_name=file_name, text=text,
         ),
     }
 
