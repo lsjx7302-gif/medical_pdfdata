@@ -27,6 +27,12 @@ from core.extraction.text import (
 from core.extraction.time_binding import (
     extract_datetime,
 )
+from core.knowledge.manual_corrections import (
+    CORRECTION_SOURCE,
+    bp_correction_for,
+    bp_value_text,
+    load_bp_corrections,
+)
 from core.knowledge.manual_records import (
     MANUAL_REVIEW_STATUS,
     load_bp_additions,
@@ -243,36 +249,73 @@ def _mark_duplicates(items, text_field, copied_field=None):
 def build_blood_pressure_facts(raw, events, source_document_id="", file_name=""):
     """Build BP facts for the reported scope only.
 
-    The fact table and the report layer must agree, so both keep only the
-    dynamic-BP values (全天/日间/夜间平均值 和 动态血压值). Single readings,
-    ranges, four-limb values, admission exams and maxima stay in the raw
-    extraction output. Manually confirmed records are read by both layers too.
+    The fact table and the report layer must agree, so both apply the same
+    manual corrections and keep only the dynamic-BP values (全天/日间/夜间平均值
+    和 动态血压值). Manually corrected facts keep the raw extraction in the
+    original_* columns.
     """
     facts = []
     additions = load_bp_additions(file_name) if file_name else []
     records = list(raw.get("blood_pressure_records", []) or [])
     records.extend(additions)
     manual_keys = manual_bp_keys(additions)
+    corrections = load_bp_corrections() if file_name else {}
     for index, record in enumerate(records, start=1):
         if not isinstance(record, dict):
             continue
-        if not is_kept_bp_measurement_type(record.get("measurement_type", "")):
-            continue
-        if record.get("review_status") != MANUAL_REVIEW_STATUS:
-            key = (
-                str((record.get("blood_pressure") or {}).get("systolic", "")),
-                str((record.get("blood_pressure") or {}).get("diastolic", "")),
-                str(record.get("measurement_type", "")),
-            )
-            if key in manual_keys:
-                continue
         bp = record.get("blood_pressure", {}) or {}
-        systolic_value = str(bp.get("systolic", "") or "")
-        diastolic_value = str(bp.get("diastolic", "") or "")
         if not valid_bp(bp):
             continue
-        measurement_time = record.get("date_time") or record.get("date") or ""
-        event_type = record.get("event_type") or ""
+        original_systolic = str(bp.get("systolic", "") or "")
+        original_diastolic = str(bp.get("diastolic", "") or "")
+        original_value = bp_value_text(bp)
+        original_time = record.get("date_time") or record.get("date") or ""
+        original_time_precision = (
+            record.get("time_precision") or time_precision(original_time)
+        )
+        original_measurement_type = record.get("measurement_type", "")
+        original_time_source = record.get("time_source", "")
+        original_event_type = record.get("event_type") or ""
+        original_review_status = record.get("review_status", "")
+
+        correction = (
+            bp_correction_for(file_name, original_value, corrections)
+            if file_name else {}
+        )
+        systolic_value = original_systolic
+        diastolic_value = original_diastolic
+        measurement_time = original_time
+        time_source = original_time_source
+        time_precision_value = original_time_precision
+        event_type = original_event_type
+        review_status = original_review_status
+        measurement_type = original_measurement_type
+        if correction:
+            measurement_type = correction.get("测量类型", measurement_type)
+            measurement_time = correction.get("具体日期时间", measurement_time)
+            time_source = correction.get("时间来源", time_source)
+            time_precision_value = (
+                correction.get("时间精度") or time_precision(measurement_time)
+            )
+            event_type = correction.get("事件类型", event_type)
+            review_status = correction.get("复核状态", review_status)
+            if "收缩压" in correction:
+                systolic_value = str(correction["收缩压"])
+            if "舒张压" in correction:
+                diastolic_value = str(correction["舒张压"])
+            if "血压值" in correction:
+                value_text = str(correction["血压值"]).replace("mmHg", "")
+                if "/" in value_text:
+                    part_systolic, part_diastolic = value_text.split("/", 1)
+                    systolic_value = part_systolic.strip()
+                    diastolic_value = part_diastolic.strip()
+
+        if not is_kept_bp_measurement_type(measurement_type):
+            continue
+        if review_status != MANUAL_REVIEW_STATUS:
+            key = (systolic_value, diastolic_value, measurement_type)
+            if key in manual_keys:
+                continue
         event_id = _event_for_position(
             events,
             record.get("source_start"),
@@ -281,8 +324,8 @@ def build_blood_pressure_facts(raw, events, source_document_id="", file_name="")
         )
         source_text = record.get("source_text") or record.get("context", "")
         bp_id = stable_id(
-            "BP", source_document_id, index, bp.get("systolic"), bp.get("diastolic"),
-            measurement_time, record.get("source_start"), source_text[:80],
+            "BP", source_document_id, index, original_systolic, original_diastolic,
+            original_time, record.get("source_start"), source_text[:80],
         )
         fact = {
             "bp_id": bp_id,
@@ -292,8 +335,8 @@ def build_blood_pressure_facts(raw, events, source_document_id="", file_name="")
             "unit": "mmHg",
             "measurement_time": measurement_time,
             "record_time": record.get("record_time", ""),
-            "time_precision": record.get("time_precision") or time_precision(measurement_time),
-            "time_source": record.get("time_source", ""),
+            "time_precision": time_precision_value,
+            "time_source": time_source,
             "time_confidence": record.get("location_confidence") or record.get("confidence") or 0,
             "event_type": event_type,
             "department": record.get("department", ""),
@@ -301,18 +344,27 @@ def build_blood_pressure_facts(raw, events, source_document_id="", file_name="")
             "page_number": record.get("page_number"),
             "source_text": source_text,
             "confidence": record.get("confidence", 0),
-            "measurement_type": record.get("measurement_type", ""),
-            "review_status": record.get("review_status", ""),
+            "measurement_type": measurement_type,
+            "review_status": review_status,
             "source_start": record.get("source_start"),
             "source_end": record.get("source_end"),
+            "original_measurement_time": original_time if correction else None,
+            "original_value": original_value if correction else "",
+            "original_time_source": original_time_source if correction else "",
+            "original_time_precision": original_time_precision if correction else "",
+            "original_measurement_type": original_measurement_type if correction else "",
+            "original_event_type": original_event_type if correction else "",
+            "original_review_status": original_review_status if correction else "",
+            "correction_source": CORRECTION_SOURCE if correction else "",
+            "is_manually_corrected": 1 if correction else 0,
             "_dedupe_key": (
-                str(bp.get("systolic", "")),
-                str(bp.get("diastolic", "")),
+                systolic_value,
+                diastolic_value,
                 measurement_time,
                 event_type,
                 # 动态血压报告里同一天的 全天 和 日间 可能同值（test.pdf 的
                 # 163/80），它们是两个不同时段的测量，不是复述副本。
-                str(record.get("measurement_type", "")),
+                measurement_type,
             ),
             "_copied_narrative": is_copied_narrative(record),
             "_copy_key": bp_copy_key(record),

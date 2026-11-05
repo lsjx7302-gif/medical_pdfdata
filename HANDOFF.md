@@ -258,10 +258,10 @@
   会被合成一行而不是丢弃。
 - 动态血压的时间绑定规则与复核状态分层见 **3.12**。3.8 只负责值的口径：收哪四类值、
   同值不同时段怎么判重。
-- 「同一口径」只指**数值集合**：人工修正表（`config/blood_pressure_corrections.json`）只在
-  报表层生效，事实层仍用抽取出来的时间，所以同一行的时间两层可能不同。
-  test.pdf 原文没有检查日期，报表仍是 `2026-05-10`（人工修正）、事实表 `2026-05-25`，
-  这是遗留问题，见 `docs/待办事项.md` P0-2。
+- 「同一口径」只指**数值集合**：人工修正表（`config/blood_pressure_corrections.json`）从
+  2026-11-05 起同时作用于报表层和事实层（见 3.20）；事实层把修正前的时间/来源/类型/值
+  保存在 `original_*` 列。test.pdf 的 163/80 两层日期现在都是 `2026-05-10`；事实层仍是
+  2 行（全天/日间）、报表合成 1 行。
 
 ### 3.9 人工审核结论沉淀与复用（2026-10-17）
 
@@ -363,8 +363,8 @@ test7 3、test8 3、test9 3），5 行标成 `推定时间`（test3 3、test.pdf
 `core/reporting/csv_io.py` 补了两个来源的中文显示。测试见
 `tests/test_bp_time_resolution.py`。
 
-人工修正表（`config/blood_pressure_corrections.json`）仍只在报表层生效，事实层时间
-可能不同，见 `docs/待办事项.md` P0-2。
+人工修正表（`config/blood_pressure_corrections.json`）从 2026-11-05 起同时作用于
+事实层；修正前的抽取时间/来源保存在 `blood_pressure.original_*` 列，见 3.20。
 
 ### 3.13 术语审核队列分诊、OCR 变体复用与失效队列清理（2026-10-21）
 
@@ -411,6 +411,8 @@ test7 3、test8 3、test9 3），5 行标成 `推定时间`（test3 3、test.pdf
 ### 3.14 两层判重统一：事实层标记，报表层丢弃（2026-10-21）
 
 周报定的口径是「事实层标记重复并保留行，报表层丢弃副本，人工修正只影响报表层」。
+（2026-11-05 更新：人工修正改为两层共用，事实层用修正值并保留 `original_*` 原始列，
+见 3.20；判重口径不变。）
 之前事实层的 `_is_duplicate()` 要求测量时间完全相同，而复述副本恰恰时间不同，
 结构上抓不到；报表层却用 `_bp_is_copied_narrative()` 直接丢弃，两层对同一行
 给出不同答案。
@@ -425,8 +427,9 @@ test7 3、test8 3、test9 3），5 行标成 `推定时间`（test3 3、test.pdf
   `duplicate_group_id` 上。行和测量时间都保留。
 - 报表层行为不变：只有存在同值同部位的非复述正本时才丢弃副本；如果整份病历只有
   复述（test9 的动态血压值在 context 里带「出院诊断」，但它是唯一来源），仍然保留。
-- 人工修正（`config/blood_pressure_corrections.json`）仍只在报表层生效。事实层保留
-  抽取原值，test.pdf 的 163/80 两层时间不同是预期行为，不再当成待修 bug。
+- 人工修正（`config/blood_pressure_corrections.json`）从 2026-11-05 起两层共用：
+  事实层写修正值，修正前的抽取值保存在 `original_*` 列；test.pdf 的 163/80
+  两层日期现在一致（2026-05-10），事实层仍是 2 行、报表合成 1 行。
 
 样例 10 份重跑后输出不变：报表 19 行、事实 20 行，`blood_pressure.is_duplicate`
 目前 0 条（收窄后的四类值里没有“有正本的复述副本”）。新增 2 条口径测试：
@@ -546,7 +549,7 @@ CSV / JSON `report_rows` / MySQL 逐行比对 0 处不一致；`diagnosis_code_m
 
 测试新增 7 个（别名→标准名、报表层用标准名补 ICD、重跑升级 mapping 并关闭 pending、
 ICD-11 作为疾病类唯一外部准入、队列清洗、同意书过滤、关键通知保留）。
-全套当前 211 个用例（`test_mysql_client` 73 / `test_terminology` 25 / `test_bp_llm` 20 / `test_lab_results` 18 / `test_loinc_mappings` 4 / `test_v5_facts` 9 / `test_page_map` 2），
+全套当前 213 个用例（`test_mysql_client` 73 / `test_terminology` 25 / `test_bp_llm` 20 / `test_lab_results` 18 / `test_loinc_mappings` 4 / `test_v5_facts` 11 / `test_page_map` 2），
 在项目 `.venv` 下通过。
 
 ### 3.17 检验项目结构化第一版（2026-10-31）
@@ -684,11 +687,30 @@ ICD-11 作为疾病类唯一外部准入、队列清洗、同意书过滤、关�
 P2-1 剩余字段：`diagnosis.diagnosis_code`（废弃）、`medical_event.doctor`、
 `medical_event.event_end_time`、`clinical_indicator.time_end`，需要业务决定补/删/保留。
 
+### 3.20 人工修正进事实层（P0-2，2026-11-05）
+
+按方案 B 落地：人工修正表同时作用于报表层和事实层，事实层保留原始抽取。
+
+- `core/knowledge/manual_corrections.py` 统一加载 `config/blood_pressure_corrections.json`；
+  `core/reporting/corrections.py` 和 `core/knowledge/facts.py` 共用，避免两套匹配逻辑。
+- `build_blood_pressure_facts()` 先按原始值匹配修正，再按修正后的测量类型做四类值过滤
+  和判重；修正字段包括日期、时间来源、时间精度、事件类型、测量类型、复核状态、
+  收缩压/舒张压。
+- 事实表新增原始列：
+  `original_measurement_time`、`original_value`、`original_time_source`、
+  `original_time_precision`、`original_measurement_type`、`original_event_type`、
+  `original_review_status`，以及 `correction_source`、`is_manually_corrected`。
+- 样例 20 条事实中 6 条带修正：test.pdf `163/80`（2 行）、`160/82` 日期由
+  `2026-05-25` 改为 `2026-05-10`；test9 `141/77`、`145/80`、`127/65` 时间来源由
+  `dynamic_bp_explicit_nearby_time` 改为 `辅助检查日期`。原始值都在 `original_*` 列。
+- 两层日期现在一致；报表 19 行 vs 事实 20 行仍是 `163/80` 的全天/日间合并，属已知口径。
+- 回归测试：`ManualBpCorrectionFactTests` 2 个用例（修正生效 + 原始列保留）。
+
 ## 4. 当前卡在哪
 
 目前没有明显运行级 blocker，最近一次状态是：
 
-- 全部测试 211 个：`test_mysql_client` 73 / `test_terminology` 25 / `test_lab_results` 18 / `test_loinc_mappings` 4 / `test_page_map` 2 / `test_bp_llm` 20 / `test_bp_scope` 19 / `test_bp_time_resolution` 16 / `test_terminology_learned` 10 / `test_privacy` 10 / `test_v5_facts` 9 / `test_terminology_audit` 5。
+- 全部测试 213 个：`test_mysql_client` 73 / `test_terminology` 25 / `test_lab_results` 18 / `test_loinc_mappings` 4 / `test_page_map` 2 / `test_bp_llm` 20 / `test_bp_scope` 19 / `test_bp_time_resolution` 16 / `test_terminology_learned` 10 / `test_privacy` 10 / `test_v5_facts` 11 / `test_terminology_audit` 5。
 - 语法检查的模块已随目录拆分更新，见第 5 节的命令。
 - `tools\verify_db_save.py`：数据库写入成功。
 - 当前 CSV 已重新生成。
@@ -896,7 +918,7 @@ core/reporting/     结构化字段 → 报表
 （此后只有血压口径收窄（见 3.8）、审核结论复用（见 3.9）、存档保留策略（见 3.10）、
 ICD-11 自动通过条件（见 3.11）、动态血压日期/复核状态（见 3.12）、术语审核队列
 （见 3.13）、两层判重口径（见 3.14）、动态血压 LLM 兜底（见 3.15）和诊断表
-ICD-11 编码列（见 3.16）、检验 LOINC 列（见 3.18）改过行为，当前 211 个用例）。
+ICD-11 编码列（见 3.16）、检验 LOINC 列（见 3.18）改过行为，当前 213 个用例）。
 
 核心代码：
 
@@ -940,7 +962,7 @@ python tools\generate_detailed_manual.py    # 详细说明书 docx
 python tools\build_project_qa_docx.py       # 项目问答 docx
 ```
 
-测试（211 个用例）：
+测试（213 个用例）：
 
 - `tests/test_privacy.py`
 - `tests/test_mysql_client.py`

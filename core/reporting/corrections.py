@@ -3,8 +3,9 @@
 import json
 from pathlib import Path
 
-
-_BP_CORRECTIONS_PATH = Path(__file__).resolve().parents[2] / "config" / "blood_pressure_corrections.json"
+from core.knowledge.manual_corrections import (
+    load_bp_corrections as _load_bp_corrections,
+)
 
 
 _DUPLICATE_RECORDS_PATH = Path(__file__).resolve().parents[2] / "config" / "duplicate_medical_records.json"
@@ -33,16 +34,6 @@ def _resolve_duplicate_result(result):
     resolved["_canonical_file_name"] = canonical_name
     resolved["_duplicate_resolved"] = True
     return resolved
-
-
-def _load_bp_corrections():
-    """Load manually reviewed BP/time bindings without changing OCR source data."""
-    if not _BP_CORRECTIONS_PATH.exists():
-        return {}
-    try:
-        return json.loads(_BP_CORRECTIONS_PATH.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
 
 
 def _apply_bp_correction(row, file_name, corrections):

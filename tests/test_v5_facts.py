@@ -2,6 +2,7 @@ import unittest
 
 from core.knowledge.facts import (
     attach_fact_identifiers,
+    build_blood_pressure_facts,
     build_lab_result_facts,
     build_standardized_facts,
 )
@@ -22,6 +23,44 @@ class RecordingCursor:
 
     def fetchall(self):
         return []
+
+
+class ManualBpCorrectionFactTests(unittest.TestCase):
+    def _raw(self):
+        return {
+            "blood_pressure_records": [{
+                "date_time": "2026-05-25",
+                "time_precision": "day",
+                "time_source": "dynamic_bp_record_header_time",
+                "event_type": "progress_note",
+                "measurement_type": "全天血压平均值",
+                "blood_pressure": {
+                    "systolic": "163", "diastolic": "80",
+                    "raw": "163/80mmHg",
+                },
+                "source_text": "24小时动态血压：全天平均163/80mmHg",
+                "source_start": 10,
+                "confidence": 0.9,
+            }]
+        }
+
+    def test_correction_is_applied_to_fact_and_original_is_kept(self):
+        facts = build_blood_pressure_facts(self._raw(), [], file_name="test.pdf")
+        self.assertEqual(len(facts), 1)
+        fact = facts[0]
+        self.assertEqual(fact["measurement_time"], "2026-05-10")
+        self.assertEqual(fact["original_measurement_time"], "2026-05-25")
+        self.assertEqual(fact["original_value"], "163/80mmHg")
+        self.assertEqual(fact["is_manually_corrected"], 1)
+        self.assertTrue(fact["correction_source"].endswith("blood_pressure_corrections.json"))
+
+    def test_uncorrected_fact_keeps_original_columns_empty(self):
+        raw = self._raw()
+        raw["blood_pressure_records"][0]["blood_pressure"]["systolic"] = "164"
+        facts = build_blood_pressure_facts(raw, [], file_name="test.pdf")
+        self.assertEqual(facts[0]["is_manually_corrected"], 0)
+        self.assertEqual(facts[0]["original_value"], "")
+        self.assertIsNone(facts[0]["original_measurement_time"])
 
 
 class LabFactTimeFallbackTests(unittest.TestCase):
