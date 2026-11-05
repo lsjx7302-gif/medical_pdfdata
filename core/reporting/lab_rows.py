@@ -9,12 +9,28 @@ from core.reporting.labels import _display_identifiers
 _STATIC_LAB_INDEX = None
 
 
-def _static_lab_index():
-    """Alias -> (concept_id, preferred_name) from the local concept library.
+def _preferred_loinc(concept):
+    """Return (code, title) for the preferred LOINC mapping of a concept."""
+    mappings = [
+        item for item in concept.get("external_mappings", []) or []
+        if item.get("system") == "LOINC" and item.get("code")
+    ]
+    if not mappings:
+        return "", ""
+    selected = next((item for item in mappings if item.get("preferred")), None)
+    if selected is None:
+        selected = next(
+            (item for item in mappings if item.get("equivalence") == "equivalent"),
+            mappings[0],
+        )
+    return selected.get("code", ""), selected.get("title") or selected.get("name", "")
 
-    Lab items intentionally do not go through the terminology review queue in
-    the first version (no LOINC codes yet); the report layer resolves their
-    local concept directly.
+
+def _static_lab_index():
+    """Alias -> (concept_id, preferred_name, loinc_code, loinc_title).
+
+    Lab items do not go through the terminology review queue; the report layer
+    resolves their local concept and LOINC mapping directly.
     """
     global _STATIC_LAB_INDEX
     if _STATIC_LAB_INDEX is None:
@@ -27,16 +43,19 @@ def _static_lab_index():
             preferred = concept.get("preferred_name", "")
             if not concept_id:
                 continue
+            loinc_code, loinc_title = _preferred_loinc(concept)
             for description in service.concept_descriptions(concept):
                 key = normalize_term(description.get("term", ""))
                 if key:
-                    index.setdefault(key, (concept_id, preferred))
+                    index.setdefault(
+                        key, (concept_id, preferred, loinc_code, loinc_title)
+                    )
         _STATIC_LAB_INDEX = index
     return _STATIC_LAB_INDEX
 
 
 def _concept_lookup(raw):
-    lookup = {}
+    lookup = dict(_static_lab_index())
     for term in raw.get("normalized_terms", []) or []:
         if term.get("term_type") != "laboratory":
             continue
@@ -45,12 +64,16 @@ def _concept_lookup(raw):
         preferred = selected.get("preferred_name", "")
         if not concept_id:
             continue
+        loinc_code, loinc_title = _preferred_loinc(selected)
         for field in ("raw_term", "normalized_term", "match_key"):
             key = normalize_term(term.get(field, ""))
-            if key:
-                lookup.setdefault(key, (concept_id, preferred))
-    for key, value in _static_lab_index().items():
-        lookup.setdefault(key, value)
+            if not key:
+                continue
+            existing = lookup.get(key)
+            if existing:
+                loinc_code = loinc_code or existing[2]
+                loinc_title = loinc_title or existing[3]
+            lookup[key] = (concept_id, preferred, loinc_code, loinc_title)
     return lookup
 
 
@@ -73,7 +96,9 @@ def result_to_lab_rows(result):
         if key in seen:
             continue
         seen.add(key)
-        concept_id, preferred = lookup.get(normalize_term(name), ("", ""))
+        concept_id, preferred, loinc_code, loinc_title = lookup.get(
+            normalize_term(name), ("", "", "", "")
+        )
         rows.append({
             "文件名": result.get("file_name", Path(result.get("pdf_path", "")).name),
             "患者内部编号": patient_id,
@@ -83,6 +108,8 @@ def result_to_lab_rows(result):
             "指标名称": name,
             "标准概念ID": concept_id,
             "标准名称": preferred,
+            "LOINC编码": loinc_code,
+            "LOINC名称": loinc_title,
             "原始值": str(fact.get("raw_value") or value),
             "数值": value,
             "单位": unit,

@@ -234,10 +234,19 @@
       "external_mappings": [
         {
           "system": "LOINC",
+          "code": "14749-6",
+          "version": "2.80",
+          "equivalence": "equivalent",
+          "preferred": true,
+          "title": "Glucose [Moles/volume] in Serum or Plasma"
+        },
+        {
+          "system": "LOINC",
           "code": "2345-7",
           "version": "2.80",
           "equivalence": "related",
-          "preferred": true
+          "preferred": false,
+          "title": "Glucose [Mass/volume] in Serum or Plasma"
         }
       ],
       "context_keywords": [
@@ -269,7 +278,8 @@
           "code": "4548-4",
           "version": "2.80",
           "equivalence": "related",
-          "preferred": true
+          "preferred": true,
+          "title": "Hemoglobin A1c/Hemoglobin.total in Blood"
         }
       ],
       "context_keywords": [
@@ -1623,7 +1633,16 @@
         "中性粒细胞",
         "NEUT%"
       ],
-      "external_mappings": [],
+      "external_mappings": [
+        {
+          "system": "LOINC",
+          "code": "26511-6",
+          "version": "2.80",
+          "equivalence": "equivalent",
+          "preferred": true,
+          "title": "Neutrophils/Leukocytes in Blood"
+        }
+      ],
       "context_keywords": [
         "中性粒细胞百分数",
         "中性粒细胞百分比",
@@ -1642,7 +1661,16 @@
         "RBC",
         "红细胞数"
       ],
-      "external_mappings": [],
+      "external_mappings": [
+        {
+          "system": "LOINC",
+          "code": "26453-1",
+          "version": "2.80",
+          "equivalence": "equivalent",
+          "preferred": true,
+          "title": "Erythrocytes [#/volume] in Blood"
+        }
+      ],
       "context_keywords": [
         "红细胞计数",
         "红细胞",
@@ -1661,7 +1689,16 @@
         "UA",
         "uric acid"
       ],
-      "external_mappings": [],
+      "external_mappings": [
+        {
+          "system": "LOINC",
+          "code": "14933-6",
+          "version": "2.80",
+          "equivalence": "equivalent",
+          "preferred": true,
+          "title": "Urate [Moles/volume] in Serum or Plasma"
+        }
+      ],
       "context_keywords": [
         "尿酸",
         "血尿酸",
@@ -1680,7 +1717,16 @@
         "HCO3",
         "碣酸氢盐"
       ],
-      "external_mappings": [],
+      "external_mappings": [
+        {
+          "system": "LOINC",
+          "code": "1963-8",
+          "version": "2.80",
+          "equivalence": "equivalent",
+          "preferred": true,
+          "title": "Bicarbonate [Moles/volume] in Serum or Plasma"
+        }
+      ],
       "context_keywords": [
         "碳酸氢盐",
         "碳酸氢根",
@@ -1698,7 +1744,16 @@
         "AG",
         "anion gap"
       ],
-      "external_mappings": [],
+      "external_mappings": [
+        {
+          "system": "LOINC",
+          "code": "1863-0",
+          "version": "2.80",
+          "equivalence": "related",
+          "preferred": true,
+          "title": "Anion gap in Serum or Plasma by Calculated.4Ions"
+        }
+      ],
       "context_keywords": [
         "阴离子间隙",
         "AG",
@@ -1715,7 +1770,16 @@
         "游离钙",
         "iCa"
       ],
-      "external_mappings": [],
+      "external_mappings": [
+        {
+          "system": "LOINC",
+          "code": "1995-0",
+          "version": "2.80",
+          "equivalence": "equivalent",
+          "preferred": true,
+          "title": "Calcium.ionized [Moles/volume] in Serum or Plasma"
+        }
+      ],
       "context_keywords": [
         "离子钙",
         "游离钙",
@@ -1733,7 +1797,16 @@
         "ALT",
         "alanine aminotransferase"
       ],
-      "external_mappings": [],
+      "external_mappings": [
+        {
+          "system": "LOINC",
+          "code": "1742-6",
+          "version": "2.80",
+          "equivalence": "equivalent",
+          "preferred": true,
+          "title": "Alanine aminotransferase [Enzymatic activity/volume] in Serum or Plasma"
+        }
+      ],
       "context_keywords": [
         "丙氨酸氨基转移酶",
         "谷丙转氨酶",
@@ -1752,7 +1825,16 @@
         "AST",
         "aspartate aminotransferase"
       ],
-      "external_mappings": [],
+      "external_mappings": [
+        {
+          "system": "LOINC",
+          "code": "1920-8",
+          "version": "2.80",
+          "equivalence": "equivalent",
+          "preferred": true,
+          "title": "Aspartate aminotransferase [Enzymatic activity/volume] in Serum or Plasma"
+        }
+      ],
       "context_keywords": [
         "天门冬氨酸氨基转移酶",
         "谷草转氨酶",
@@ -1770,7 +1852,16 @@
         "TBIL",
         "胆红素总量"
       ],
-      "external_mappings": [],
+      "external_mappings": [
+        {
+          "system": "LOINC",
+          "code": "14631-6",
+          "version": "2.80",
+          "equivalence": "equivalent",
+          "preferred": true,
+          "title": "Bilirubin.total [Moles/volume] in Serum or Plasma"
+        }
+      ],
       "context_keywords": [
         "总胆红素",
         "TBIL",
@@ -1787,7 +1878,16 @@
         "ALB",
         "血清白蛋白"
       ],
-      "external_mappings": [],
+      "external_mappings": [
+        {
+          "system": "LOINC",
+          "code": "1751-7",
+          "version": "2.80",
+          "equivalence": "equivalent",
+          "preferred": true,
+          "title": "Albumin [Mass/volume] in Serum or Plasma"
+        }
+      ],
       "context_keywords": [
         "白蛋白",
         "ALB",
@@ -1804,7 +1904,16 @@
         "TP",
         "血清总蛋白"
       ],
-      "external_mappings": [],
+      "external_mappings": [
+        {
+          "system": "LOINC",
+          "code": "2885-2",
+          "version": "2.80",
+          "equivalence": "equivalent",
+          "preferred": true,
+          "title": "Protein [Mass/volume] in Serum or Plasma"
+        }
+      ],
       "context_keywords": [
         "总蛋白",
         "TP",
@@ -1822,7 +1931,16 @@
         "HDL-C",
         "HDL"
       ],
-      "external_mappings": [],
+      "external_mappings": [
+        {
+          "system": "LOINC",
+          "code": "14646-4",
+          "version": "2.80",
+          "equivalence": "equivalent",
+          "preferred": true,
+          "title": "Cholesterol in HDL [Moles/volume] in Serum or Plasma"
+        }
+      ],
       "context_keywords": [
         "高密度脂蛋白胆固醇",
         "高密度脂蛋白",
@@ -1840,7 +1958,16 @@
         "血铁",
         "serum iron"
       ],
-      "external_mappings": [],
+      "external_mappings": [
+        {
+          "system": "LOINC",
+          "code": "14798-3",
+          "version": "2.80",
+          "equivalence": "equivalent",
+          "preferred": true,
+          "title": "Iron [Moles/volume] in Serum or Plasma"
+        }
+      ],
       "context_keywords": [
         "血清铁",
         "血铁",
@@ -1857,7 +1984,16 @@
         "SF",
         "ferritin"
       ],
-      "external_mappings": [],
+      "external_mappings": [
+        {
+          "system": "LOINC",
+          "code": "2276-4",
+          "version": "2.80",
+          "equivalence": "equivalent",
+          "preferred": true,
+          "title": "Ferritin [Mass/volume] in Serum or Plasma"
+        }
+      ],
       "context_keywords": [
         "铁蛋白",
         "SF",
@@ -1875,7 +2011,16 @@
         "CRP",
         "c-reactive protein"
       ],
-      "external_mappings": [],
+      "external_mappings": [
+        {
+          "system": "LOINC",
+          "code": "1988-5",
+          "version": "2.80",
+          "equivalence": "equivalent",
+          "preferred": true,
+          "title": "C reactive protein [Mass/volume] in Serum or Plasma"
+        }
+      ],
       "context_keywords": [
         "C反应蛋白",
         "C-反应蛋白",
@@ -1893,7 +2038,16 @@
         "PCT",
         "procalcitonin"
       ],
-      "external_mappings": [],
+      "external_mappings": [
+        {
+          "system": "LOINC",
+          "code": "33959-8",
+          "version": "2.80",
+          "equivalence": "equivalent",
+          "preferred": true,
+          "title": "Procalcitonin [Mass/volume] in Serum or Plasma"
+        }
+      ],
       "context_keywords": [
         "降钙素原",
         "PCT",
@@ -1911,7 +2065,16 @@
         "cTnI",
         "troponin I"
       ],
-      "external_mappings": [],
+      "external_mappings": [
+        {
+          "system": "LOINC",
+          "code": "10839-9",
+          "version": "2.80",
+          "equivalence": "equivalent",
+          "preferred": true,
+          "title": "Troponin I.cardiac [Mass/volume] in Serum or Plasma"
+        }
+      ],
       "context_keywords": [
         "肌钙蛋白I",
         "肌钙蛋白",
@@ -1929,7 +2092,24 @@
         "CK-MB",
         "CKMB"
       ],
-      "external_mappings": [],
+      "external_mappings": [
+        {
+          "system": "LOINC",
+          "code": "32673-6",
+          "version": "2.80",
+          "equivalence": "equivalent",
+          "preferred": true,
+          "title": "Creatine kinase.MB [Enzymatic activity/volume] in Serum or Plasma"
+        },
+        {
+          "system": "LOINC",
+          "code": "13969-1",
+          "version": "2.80",
+          "equivalence": "related",
+          "preferred": false,
+          "title": "Creatine kinase.MB [Mass/volume] in Serum or Plasma"
+        }
+      ],
       "context_keywords": [
         "肌酸激酶同工酶",
         "CK-MB",
@@ -1946,7 +2126,16 @@
         "LDH",
         "lactate dehydrogenase"
       ],
-      "external_mappings": [],
+      "external_mappings": [
+        {
+          "system": "LOINC",
+          "code": "14804-9",
+          "version": "2.80",
+          "equivalence": "related",
+          "preferred": true,
+          "title": "Lactate dehydrogenase [Enzymatic activity/volume] in Serum or Plasma by Lactate to pyruvate reaction"
+        }
+      ],
       "context_keywords": [
         "乳酸脱氢酶",
         "LDH",
@@ -1963,7 +2152,16 @@
         "PT",
         "凝血酶原时间"
       ],
-      "external_mappings": [],
+      "external_mappings": [
+        {
+          "system": "LOINC",
+          "code": "5902-2",
+          "version": "2.80",
+          "equivalence": "equivalent",
+          "preferred": true,
+          "title": "Prothrombin time (PT)"
+        }
+      ],
       "context_keywords": [
         "凝血酶原时间",
         "PT",
@@ -1980,7 +2178,16 @@
         "D二聚体",
         "D-dimer"
       ],
-      "external_mappings": [],
+      "external_mappings": [
+        {
+          "system": "LOINC",
+          "code": "48065-7",
+          "version": "2.80",
+          "equivalence": "equivalent",
+          "preferred": true,
+          "title": "Fibrin D-dimer FEU [Mass/volume] in Platelet poor plasma"
+        }
+      ],
       "context_keywords": [
         "D-二聚体",
         "D二聚体",
@@ -1998,7 +2205,24 @@
         "尿蛋白定性",
         "proteinuria"
       ],
-      "external_mappings": [],
+      "external_mappings": [
+        {
+          "system": "LOINC",
+          "code": "2888-6",
+          "version": "2.80",
+          "equivalence": "related",
+          "preferred": true,
+          "title": "Protein [Mass/volume] in Urine"
+        },
+        {
+          "system": "LOINC",
+          "code": "2887-8",
+          "version": "2.80",
+          "equivalence": "related",
+          "preferred": false,
+          "title": "Protein [Presence] in Urine"
+        }
+      ],
       "context_keywords": [
         "尿蛋白",
         "蛋白",
@@ -2016,7 +2240,16 @@
         "尿白细胞",
         "urine WBC"
       ],
-      "external_mappings": [],
+      "external_mappings": [
+        {
+          "system": "LOINC",
+          "code": "5821-4",
+          "version": "2.80",
+          "equivalence": "equivalent",
+          "preferred": true,
+          "title": "Leukocytes [#/area] in Urine sediment by Microscopy high power field"
+        }
+      ],
       "context_keywords": [
         "尿白细胞",
         "尿白细胞",
@@ -2033,7 +2266,16 @@
         "尿红细胞",
         "urine RBC"
       ],
-      "external_mappings": [],
+      "external_mappings": [
+        {
+          "system": "LOINC",
+          "code": "13945-1",
+          "version": "2.80",
+          "equivalence": "equivalent",
+          "preferred": true,
+          "title": "Erythrocytes [#/area] in Urine sediment by Microscopy high power field"
+        }
+      ],
       "context_keywords": [
         "尿红细胞",
         "尿红细胞",
@@ -2050,7 +2292,16 @@
         "LE",
         "leukocyte esterase"
       ],
-      "external_mappings": [],
+      "external_mappings": [
+        {
+          "system": "LOINC",
+          "code": "5799-2",
+          "version": "2.80",
+          "equivalence": "equivalent",
+          "preferred": true,
+          "title": "Leukocyte esterase [Presence] in Urine by Test strip"
+        }
+      ],
       "context_keywords": [
         "白细胞酯酶",
         "LE",
@@ -2066,7 +2317,16 @@
       "aliases": [
         "淋巴细胞百分比"
       ],
-      "external_mappings": [],
+      "external_mappings": [
+        {
+          "system": "LOINC",
+          "code": "26478-8",
+          "version": "2.80",
+          "equivalence": "equivalent",
+          "preferred": true,
+          "title": "Lymphocytes/Leukocytes in Blood"
+        }
+      ],
       "context_keywords": [
         "淋巴细胞百分数",
         "淋巴细胞百分比",
@@ -2080,7 +2340,16 @@
       "preferred_name": "中性粒细胞绝对值",
       "definition": "中性粒细胞绝对值测量项目概念。",
       "aliases": [],
-      "external_mappings": [],
+      "external_mappings": [
+        {
+          "system": "LOINC",
+          "code": "26499-4",
+          "version": "2.80",
+          "equivalence": "equivalent",
+          "preferred": true,
+          "title": "Neutrophils [#/volume] in Blood"
+        }
+      ],
       "context_keywords": [
         "中性粒细胞绝对值",
         "10^9/L"
@@ -2093,7 +2362,16 @@
       "preferred_name": "淋巴细胞绝对值",
       "definition": "淋巴细胞绝对值测量项目概念。",
       "aliases": [],
-      "external_mappings": [],
+      "external_mappings": [
+        {
+          "system": "LOINC",
+          "code": "26474-7",
+          "version": "2.80",
+          "equivalence": "equivalent",
+          "preferred": true,
+          "title": "Lymphocytes [#/volume] in Blood"
+        }
+      ],
       "context_keywords": [
         "淋巴细胞绝对值",
         "10^9/L"
@@ -2109,7 +2387,16 @@
         "血细胞比容",
         "HCT"
       ],
-      "external_mappings": [],
+      "external_mappings": [
+        {
+          "system": "LOINC",
+          "code": "4544-3",
+          "version": "2.80",
+          "equivalence": "related",
+          "preferred": true,
+          "title": "Hematocrit [Volume Fraction] of Blood by Automated count"
+        }
+      ],
       "context_keywords": [
         "红细胞压积",
         "血细胞比容",
@@ -2126,7 +2413,16 @@
       "aliases": [
         "MCV"
       ],
-      "external_mappings": [],
+      "external_mappings": [
+        {
+          "system": "LOINC",
+          "code": "30428-7",
+          "version": "2.80",
+          "equivalence": "equivalent",
+          "preferred": true,
+          "title": "MCV [Entitic mean volume] in Red Blood Cells"
+        }
+      ],
       "context_keywords": [
         "平均红细胞体积",
         "MCV",
@@ -2142,7 +2438,16 @@
       "aliases": [
         "MCH"
       ],
-      "external_mappings": [],
+      "external_mappings": [
+        {
+          "system": "LOINC",
+          "code": "28539-5",
+          "version": "2.80",
+          "equivalence": "equivalent",
+          "preferred": true,
+          "title": "MCH [Entitic mass]"
+        }
+      ],
       "context_keywords": [
         "平均红细胞血红蛋白量",
         "MCH",
@@ -2158,7 +2463,16 @@
       "aliases": [
         "MCHC"
       ],
-      "external_mappings": [],
+      "external_mappings": [
+        {
+          "system": "LOINC",
+          "code": "28540-3",
+          "version": "2.80",
+          "equivalence": "equivalent",
+          "preferred": true,
+          "title": "MCHC [Entitic Mass/volume] in Red Blood Cells"
+        }
+      ],
       "context_keywords": [
         "平均红细胞血红蛋白浓度",
         "MCHC",
@@ -2177,7 +2491,16 @@
         "r-谷氨酰转肽酶",
         "GGT"
       ],
-      "external_mappings": [],
+      "external_mappings": [
+        {
+          "system": "LOINC",
+          "code": "2324-2",
+          "version": "2.80",
+          "equivalence": "equivalent",
+          "preferred": true,
+          "title": "Gamma glutamyl transferase [Enzymatic activity/volume] in Serum or Plasma"
+        }
+      ],
       "context_keywords": [
         "谷氨酰转肽酶",
         "γ-谷氨酰转肽酶",
@@ -2196,7 +2519,16 @@
       "aliases": [
         "ALP"
       ],
-      "external_mappings": [],
+      "external_mappings": [
+        {
+          "system": "LOINC",
+          "code": "6768-6",
+          "version": "2.80",
+          "equivalence": "equivalent",
+          "preferred": true,
+          "title": "Alkaline phosphatase [Enzymatic activity/volume] in Serum or Plasma"
+        }
+      ],
       "context_keywords": [
         "碱性磷酸酶",
         "ALP",
@@ -2212,7 +2544,16 @@
       "aliases": [
         "DBIL"
       ],
-      "external_mappings": [],
+      "external_mappings": [
+        {
+          "system": "LOINC",
+          "code": "14629-0",
+          "version": "2.80",
+          "equivalence": "equivalent",
+          "preferred": true,
+          "title": "Bilirubin.direct [Moles/volume] in Serum or Plasma"
+        }
+      ],
       "context_keywords": [
         "直接胆红素",
         "DBIL",
@@ -2228,7 +2569,16 @@
       "aliases": [
         "CK"
       ],
-      "external_mappings": [],
+      "external_mappings": [
+        {
+          "system": "LOINC",
+          "code": "2157-6",
+          "version": "2.80",
+          "equivalence": "equivalent",
+          "preferred": true,
+          "title": "Creatine kinase [Enzymatic activity/volume] in Serum or Plasma"
+        }
+      ],
       "context_keywords": [
         "肌酸激酶",
         "CK",
@@ -2249,7 +2599,16 @@
         "BNP",
         "NT-proBNP"
       ],
-      "external_mappings": [],
+      "external_mappings": [
+        {
+          "system": "LOINC",
+          "code": "30934-4",
+          "version": "2.80",
+          "equivalence": "equivalent",
+          "preferred": true,
+          "title": "Natriuretic peptide B [Mass/volume] in Serum or Plasma"
+        }
+      ],
       "context_keywords": [
         "B型钠尿肽",
         "B 型钠尿肽",
@@ -2268,7 +2627,16 @@
       "preferred_name": "肌红蛋白",
       "definition": "肌红蛋白测量项目概念。",
       "aliases": [],
-      "external_mappings": [],
+      "external_mappings": [
+        {
+          "system": "LOINC",
+          "code": "2639-3",
+          "version": "2.80",
+          "equivalence": "equivalent",
+          "preferred": true,
+          "title": "Myoglobin [Mass/volume] in Serum or Plasma"
+        }
+      ],
       "context_keywords": [
         "肌红蛋白",
         "ng/mL"
@@ -2284,7 +2652,16 @@
         "促甲状腺素",
         "TSH"
       ],
-      "external_mappings": [],
+      "external_mappings": [
+        {
+          "system": "LOINC",
+          "code": "3016-3",
+          "version": "2.80",
+          "equivalence": "equivalent",
+          "preferred": true,
+          "title": "Thyrotropin [Units/volume] in Serum or Plasma"
+        }
+      ],
       "context_keywords": [
         "促甲状腺激素",
         "促甲状腺素",
@@ -2302,7 +2679,16 @@
         "游离T3",
         "FT3"
       ],
-      "external_mappings": [],
+      "external_mappings": [
+        {
+          "system": "LOINC",
+          "code": "3051-0",
+          "version": "2.80",
+          "equivalence": "equivalent",
+          "preferred": true,
+          "title": "Triiodothyronine (T3) Free [Mass/volume] in Serum or Plasma"
+        }
+      ],
       "context_keywords": [
         "游离三碘甲状原氨酸",
         "游离T3",
@@ -2320,7 +2706,16 @@
         "游离T4",
         "FT4"
       ],
-      "external_mappings": [],
+      "external_mappings": [
+        {
+          "system": "LOINC",
+          "code": "3024-7",
+          "version": "2.80",
+          "equivalence": "equivalent",
+          "preferred": true,
+          "title": "Thyroxine (T4) free [Mass/volume] in Serum or Plasma"
+        }
+      ],
       "context_keywords": [
         "游离甲状腺素",
         "游离T4",
@@ -2338,7 +2733,16 @@
         "总T3",
         "TT3"
       ],
-      "external_mappings": [],
+      "external_mappings": [
+        {
+          "system": "LOINC",
+          "code": "3053-6",
+          "version": "2.80",
+          "equivalence": "equivalent",
+          "preferred": true,
+          "title": "Triiodothyronine (T3) [Mass/volume] in Serum or Plasma"
+        }
+      ],
       "context_keywords": [
         "三碘甲状原氨酸",
         "总T3",
@@ -2356,7 +2760,16 @@
         "总T4",
         "TT4"
       ],
-      "external_mappings": [],
+      "external_mappings": [
+        {
+          "system": "LOINC",
+          "code": "3026-2",
+          "version": "2.80",
+          "equivalence": "equivalent",
+          "preferred": true,
+          "title": "Thyroxine (T4) [Mass/volume] in Serum or Plasma"
+        }
+      ],
       "context_keywords": [
         "甲状腺素",
         "总T4",
@@ -2374,7 +2787,16 @@
         "促肾上腺皮质激素测定",
         "ACTH"
       ],
-      "external_mappings": [],
+      "external_mappings": [
+        {
+          "system": "LOINC",
+          "code": "2141-0",
+          "version": "2.80",
+          "equivalence": "equivalent",
+          "preferred": true,
+          "title": "Corticotropin [Mass/volume] in Plasma"
+        }
+      ],
       "context_keywords": [
         "促肾上腺皮质激素",
         "促肾上腺皮质激素测定",
@@ -2391,7 +2813,16 @@
       "aliases": [
         "皮质醇测定"
       ],
-      "external_mappings": [],
+      "external_mappings": [
+        {
+          "system": "LOINC",
+          "code": "2143-6",
+          "version": "2.80",
+          "equivalence": "equivalent",
+          "preferred": true,
+          "title": "Cortisol [Mass/volume] in Serum or Plasma"
+        }
+      ],
       "context_keywords": [
         "皮质醇",
         "皮质醇测定",
@@ -2407,7 +2838,16 @@
       "aliases": [
         "醛固酮测定"
       ],
-      "external_mappings": [],
+      "external_mappings": [
+        {
+          "system": "LOINC",
+          "code": "1763-2",
+          "version": "2.80",
+          "equivalence": "equivalent",
+          "preferred": true,
+          "title": "Aldosterone [Mass/volume] in Serum or Plasma"
+        }
+      ],
       "context_keywords": [
         "醛固酮",
         "醛固酮测定",
@@ -2423,7 +2863,24 @@
       "aliases": [
         "肾素活性"
       ],
-      "external_mappings": [],
+      "external_mappings": [
+        {
+          "system": "LOINC",
+          "code": "30895-7",
+          "version": "2.80",
+          "equivalence": "equivalent",
+          "preferred": true,
+          "title": "Renin [Units/volume] in Plasma"
+        },
+        {
+          "system": "LOINC",
+          "code": "2915-7",
+          "version": "2.80",
+          "equivalence": "related",
+          "preferred": false,
+          "title": "Renin [Enzymatic activity/volume] in Plasma"
+        }
+      ],
       "context_keywords": [
         "肾素",
         "肾素活性",
@@ -2440,7 +2897,16 @@
         "血管紧张素 II",
         "AngII"
       ],
-      "external_mappings": [],
+      "external_mappings": [
+        {
+          "system": "LOINC",
+          "code": "1860-6",
+          "version": "2.80",
+          "equivalence": "equivalent",
+          "preferred": true,
+          "title": "Angiotensin II [Mass/volume] in Plasma"
+        }
+      ],
       "context_keywords": [
         "血管紧张素II",
         "血管紧张素 II",
@@ -2457,7 +2923,32 @@
       "aliases": [
         "空腹胰岛素"
       ],
-      "external_mappings": [],
+      "external_mappings": [
+        {
+          "system": "LOINC",
+          "code": "20448-7",
+          "version": "2.80",
+          "equivalence": "equivalent",
+          "preferred": true,
+          "title": "Insulin [Units/volume] in Serum or Plasma"
+        },
+        {
+          "system": "LOINC",
+          "code": "14796-7",
+          "version": "2.80",
+          "equivalence": "related",
+          "preferred": false,
+          "title": "Insulin [Moles/volume] in Serum or Plasma"
+        },
+        {
+          "system": "LOINC",
+          "code": "3695-4",
+          "version": "2.80",
+          "equivalence": "related",
+          "preferred": false,
+          "title": "Insulin [Mass/volume] in Serum or Plasma"
+        }
+      ],
       "context_keywords": [
         "胰岛素",
         "空腹胰岛素",
@@ -2474,7 +2965,24 @@
         "C 肽",
         "C-肽"
       ],
-      "external_mappings": [],
+      "external_mappings": [
+        {
+          "system": "LOINC",
+          "code": "1986-9",
+          "version": "2.80",
+          "equivalence": "equivalent",
+          "preferred": true,
+          "title": "C peptide [Mass/volume] in Serum or Plasma"
+        },
+        {
+          "system": "LOINC",
+          "code": "14633-2",
+          "version": "2.80",
+          "equivalence": "related",
+          "preferred": false,
+          "title": "C peptide [Moles/volume] in Serum or Plasma"
+        }
+      ],
       "context_keywords": [
         "C肽",
         "C 肽",
@@ -2492,7 +3000,16 @@
         "红细胞沉降率",
         "ESR"
       ],
-      "external_mappings": [],
+      "external_mappings": [
+        {
+          "system": "LOINC",
+          "code": "30341-2",
+          "version": "2.80",
+          "equivalence": "equivalent",
+          "preferred": true,
+          "title": "Erythrocyte sedimentation rate [Velocity] in Red Blood Cells"
+        }
+      ],
       "context_keywords": [
         "血沉",
         "红细胞沉降率",
@@ -2511,7 +3028,16 @@
         "同型半胱氨酸测定",
         "HCY"
       ],
-      "external_mappings": [],
+      "external_mappings": [
+        {
+          "system": "LOINC",
+          "code": "13965-9",
+          "version": "2.80",
+          "equivalence": "equivalent",
+          "preferred": true,
+          "title": "Homocysteine [Moles/volume] in Serum or Plasma"
+        }
+      ],
       "context_keywords": [
         "同型半胱氨酸",
         "血同型半胱氨酸",
@@ -2529,7 +3055,16 @@
       "aliases": [
         "TIBC"
       ],
-      "external_mappings": [],
+      "external_mappings": [
+        {
+          "system": "LOINC",
+          "code": "14800-7",
+          "version": "2.80",
+          "equivalence": "equivalent",
+          "preferred": true,
+          "title": "Iron binding capacity [Moles/volume] in Serum or Plasma"
+        }
+      ],
       "context_keywords": [
         "总铁结合力",
         "TIBC",
@@ -2549,7 +3084,16 @@
         "ApoA1",
         "ApoAI"
       ],
-      "external_mappings": [],
+      "external_mappings": [
+        {
+          "system": "LOINC",
+          "code": "1869-7",
+          "version": "2.80",
+          "equivalence": "equivalent",
+          "preferred": true,
+          "title": "Apolipoprotein A-I [Mass/volume] in Serum or Plasma"
+        }
+      ],
       "context_keywords": [
         "载脂蛋白A1",
         "载脂蛋白AI",
@@ -2570,7 +3114,16 @@
         "载脂蛋白 B",
         "ApoB"
       ],
-      "external_mappings": [],
+      "external_mappings": [
+        {
+          "system": "LOINC",
+          "code": "1884-6",
+          "version": "2.80",
+          "equivalence": "equivalent",
+          "preferred": true,
+          "title": "Apolipoprotein B [Mass/volume] in Serum or Plasma"
+        }
+      ],
       "context_keywords": [
         "载脂蛋白B",
         "载脂蛋白 B",
@@ -2587,7 +3140,16 @@
       "aliases": [
         "补体 C3"
       ],
-      "external_mappings": [],
+      "external_mappings": [
+        {
+          "system": "LOINC",
+          "code": "4485-9",
+          "version": "2.80",
+          "equivalence": "equivalent",
+          "preferred": true,
+          "title": "Complement C3 [Mass/volume] in Serum or Plasma"
+        }
+      ],
       "context_keywords": [
         "补体C3",
         "补体 C3",
@@ -2603,7 +3165,16 @@
       "aliases": [
         "补体 C4"
       ],
-      "external_mappings": [],
+      "external_mappings": [
+        {
+          "system": "LOINC",
+          "code": "4498-2",
+          "version": "2.80",
+          "equivalence": "equivalent",
+          "preferred": true,
+          "title": "Complement C4 [Mass/volume] in Serum or Plasma"
+        }
+      ],
       "context_keywords": [
         "补体C4",
         "补体 C4",
@@ -2619,7 +3190,16 @@
       "aliases": [
         "FIB"
       ],
-      "external_mappings": [],
+      "external_mappings": [
+        {
+          "system": "LOINC",
+          "code": "3255-7",
+          "version": "2.80",
+          "equivalence": "equivalent",
+          "preferred": true,
+          "title": "Fibrinogen [Mass/volume] in Platelet poor plasma by Coagulation assay"
+        }
+      ],
       "context_keywords": [
         "纤维蛋白原",
         "FIB",
@@ -2638,7 +3218,16 @@
         "25-OH维生素D",
         "维生素 D"
       ],
-      "external_mappings": [],
+      "external_mappings": [
+        {
+          "system": "LOINC",
+          "code": "62292-8",
+          "version": "2.80",
+          "equivalence": "related",
+          "preferred": true,
+          "title": "25-Hydroxyvitamin D3+25-Hydroxyvitamin D2 [Mass/volume] in Serum or Plasma"
+        }
+      ],
       "context_keywords": [
         "25-羟基维生素D",
         "25-羟维生素D",
@@ -2658,7 +3247,16 @@
         "甲状旁腺激素测定",
         "PTH"
       ],
-      "external_mappings": [],
+      "external_mappings": [
+        {
+          "system": "LOINC",
+          "code": "2731-8",
+          "version": "2.80",
+          "equivalence": "related",
+          "preferred": true,
+          "title": "Parathyrin.intact [Mass/volume] in Serum or Plasma"
+        }
+      ],
       "context_keywords": [
         "甲状旁腺激素",
         "甲状旁腺激素测定",

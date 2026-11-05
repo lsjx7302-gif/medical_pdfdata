@@ -74,10 +74,13 @@ python main.py data/raw/pdf --output-dir output --no-db
 python main.py data/raw/pdf --output-dir output --no-db --no-bp-llm
 
 # 跑测试
-python -m unittest tests.test_privacy tests.test_mysql_client tests.test_terminology tests.test_terminology_learned tests.test_terminology_audit tests.test_v5_facts tests.test_bp_time_resolution tests.test_bp_scope tests.test_bp_llm tests.test_lab_results
+python -m unittest tests.test_privacy tests.test_mysql_client tests.test_terminology tests.test_terminology_learned tests.test_terminology_audit tests.test_v5_facts tests.test_bp_time_resolution tests.test_bp_scope tests.test_bp_llm tests.test_lab_results tests.test_loinc_mappings
 
 # 校验数据库写入结果
 python tools/verify_db_save.py
+
+# 用官方 LOINC 2.80 表校验本地映射（官方表放 data/raw/lonic2.80/）
+python tools/validate_loinc_mappings.py
 
 # 人工审核术语映射（结论自动沉淀，后续同术语直接复用）
 python tools/review_terminology.py list
@@ -102,12 +105,17 @@ python tools/prune_archives.py --apply
 | 位置 | 内容 |
 |---|---|
 | `output/json/*.json` | 每个 PDF 的结构化结果（不含全文，长期保留） |
-| `output/tables/*.csv` | 总览表 / 血压记录表 / 诊断表 / 检验记录表（诊断表含 ICD-11 编码列） |
+| `output/tables/*.csv` | 总览表 / 血压记录表 / 诊断表 / 检验记录表（诊断表含 ICD-11，检验表含 LOINC 编码/名称） |
 | MySQL `medical` 库 | 19 张表，首次运行自动建库建表 |
 | MySQL `medical_record` | 脱敏全文 + 完整 JSON 快照，排障用，默认只留 7 天 |
 
 原始 PDF 是**输入箱，不是系统存档**：处理完成后由上游/调用方决定是否删除。
 本系统不会自动删除 `data/raw/pdf/`，样例 PDF 还要供测试使用。
+
+检验项目使用 **LOINC 2.80** 作为外部标准编码。官方 LOINC 发布包不随仓库分发
+（`data/raw/lonic2.80/` 已 gitignore），版权、许可和版本声明见
+[`NOTICE.md`](NOTICE.md)；完整 LOINC License 见
+[`docs/loinc/LoincLicense_5.6.txt`](docs/loinc/LoincLicense_5.6.txt)。
 
 ## 代码结构
 

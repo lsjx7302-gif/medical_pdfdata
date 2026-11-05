@@ -97,8 +97,14 @@ ICD-11 接入不替代本地概念库。系统先完成本地概念映射，再�
 
 > **检验结构化第一版（2026-10-31）**：抽取出的 `lab_results` 不进入
 > `terminology_review`，否则每个检验指标都会因为没有 LOINC 外部编码而排队。
-> 报表层用本地实验室概念库直接解析 `standard_concept_id`；接入 LOINC 后再恢复
-> 正常的自动通过、人工审核和结论复用。
+> 报表层用本地实验室概念库直接解析 `standard_concept_id`。
+>
+> **LOINC 2.80（2026-11-05）**：70 个检验概念已建立 77 条 LOINC 映射，全部经
+> 官方 2.80 `Loinc.csv` 校验为 `ACTIVE`；报表/JSON/MySQL 已输出
+> `LOINC编码` / `LOINC名称`。检验术语**仍不进入**审核队列；后续若要恢复自动
+> 通过/人工复用，需要打开 `normalize_extraction(include_lab_results=True)`，
+> 并确认 `related` 映射不会误自动通过。校验入口：
+> `tools/validate_loinc_mappings.py`。
 
 ## 诊断表里的 ICD-11 编码
 

@@ -105,6 +105,8 @@ class MySQLClient:
             item_name VARCHAR(255),
             standard_concept_id VARCHAR(100),
             standard_name VARCHAR(255),
+            loinc_code VARCHAR(20),
+            loinc_title VARCHAR(255),
             raw_value VARCHAR(255),
             value VARCHAR(100),
             unit VARCHAR(50),
@@ -482,6 +484,8 @@ class MySQLClient:
             "ALTER TABLE terminology_mapping ADD COLUMN icd11_release_id VARCHAR(50)",
             "ALTER TABLE terminology_mapping ADD INDEX idx_mapping_icd11_code (icd11_code)",
             "ALTER TABLE diagnosis ADD COLUMN is_noise TINYINT(1) NOT NULL DEFAULT 0",
+            "ALTER TABLE lab_info ADD COLUMN loinc_code VARCHAR(20)",
+            "ALTER TABLE lab_info ADD COLUMN loinc_title VARCHAR(255)",
             "ALTER TABLE medical_record ADD INDEX idx_medical_record_created (created_at)",
         ]:
             try:
@@ -1528,8 +1532,8 @@ class MySQLClient:
         (patient_id, item_name, standard_concept_id, standard_name,
          raw_value, value, unit, specimen, measurement_time, time_precision,
          time_source, abnormal_flag, reference_range, source_text,
-         event_type, section_name, confidence)
-        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+         event_type, section_name, confidence, loinc_code, loinc_title)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
         """
         self.cursor.execute(sql, (
             patient_id,
@@ -1549,6 +1553,8 @@ class MySQLClient:
             row.get("事件类型", ""),
             row.get("所属章节", ""),
             row.get("置信度") or None,
+            row.get("LOINC编码", ""),
+            row.get("LOINC名称", ""),
         ))
 
     def insert_indicator(

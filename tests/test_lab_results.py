@@ -1,7 +1,7 @@
 import unittest
 
 from core.extraction.lab_results import extract_lab_results, normalize_lab_unit
-from core.reporting.lab_rows import result_to_lab_rows
+from core.reporting.lab_rows import _preferred_loinc, result_to_lab_rows
 
 
 class LabExtractionTests(unittest.TestCase):
@@ -164,6 +164,17 @@ class LabReportRowsTests(unittest.TestCase):
         self.assertEqual(row["单位"], "μmol/L")
         self.assertEqual(row["异常标记"], "↑")
         self.assertEqual(row["来源片段"], "肌酐 169 μmol/L")
+        self.assertEqual(row["LOINC编码"], "14682-9")
+        self.assertIn("Creatinine", row["LOINC名称"])
+
+    def test_preferred_loinc_mapping_wins(self):
+        concept = {
+            "external_mappings": [
+                {"system": "LOINC", "code": "2345-7", "preferred": False, "equivalence": "related"},
+                {"system": "LOINC", "code": "14749-6", "preferred": True, "equivalence": "equivalent"},
+            ]
+        }
+        self.assertEqual(_preferred_loinc(concept), ("14749-6", ""))
 
 
 if __name__ == "__main__":

@@ -72,7 +72,12 @@ class TerminologyServiceTests(unittest.TestCase):
         self.assertEqual(level_4["selected_concept"]["match_level"], 4)
         self.assertEqual(level_4["decomposition"]["base_term"], "葡萄糖")
         self.assertEqual(level_4["decomposition"]["attributes"]["specimen"], ["血清"])
-        self.assertEqual(level_4["decision"], "needs_review")
+        # LOINC 2.80 gives the base concept an equivalent mapping, so the
+        # decomposed term now clears the external-code gate. The decomposition
+        # attributes remain in the result; lab terms are still excluded from
+        # the review queue by the extraction pipeline.
+        self.assertEqual(level_4["decision"], "auto_approved")
+        self.assertEqual(level_4["selected_concept"]["standard_code"], "14749-6")
 
     def test_fuzzy_match_never_auto_codes(self):
         result = self.service.map_term("冠心疾", "冠脉检查", "disease")
@@ -329,7 +334,11 @@ class TerminologyServiceTests(unittest.TestCase):
 
     def test_lab_mapping(self):
         result = self.service.map_term("血清血糖", "空腹 7.2 mmol/L", "laboratory")
-        self.assertEqual(result["selected_concept"]["standard_code"], "2345-7")
+        self.assertEqual(result["selected_concept"]["standard_code"], "14749-6")
+        codes = {
+            item["code"] for item in result["selected_concept"]["external_mappings"]
+        }
+        self.assertIn("2345-7", codes)
 
     def test_unknown_requires_no_false_mapping(self):
         result = self.service.map_term("罕见未知术语XYZ", "", "disease")

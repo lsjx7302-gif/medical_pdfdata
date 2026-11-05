@@ -699,6 +699,8 @@ class MySQLDatetimeTests(unittest.TestCase):
                     "指标名称": "肌酐",
                     "标准概念ID": "LC-LAB-000006",
                     "标准名称": "肌酐",
+                    "LOINC编码": "14682-9",
+                    "LOINC名称": "Creatinine [Moles/volume] in Serum or Plasma",
                     "原始值": "1694mol/L",
                     "数值": "169",
                     "单位": "μmol/L",
@@ -728,6 +730,10 @@ class MySQLDatetimeTests(unittest.TestCase):
         self.assertEqual(lab_calls[0][5], "169")
         self.assertEqual(lab_calls[0][6], "μmol/L")
         self.assertEqual(lab_calls[0][8], "2026-05-01 00:00:00")
+        self.assertEqual(lab_calls[0][17], "14682-9")
+        self.assertEqual(
+            lab_calls[0][18], "Creatinine [Moles/volume] in Serum or Plasma"
+        )
 
     def test_mysql_lab_rows_fall_back_to_facts_without_report_rows(self):
         client = MySQLClient.__new__(MySQLClient)

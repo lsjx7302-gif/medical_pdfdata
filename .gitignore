@@ -26,6 +26,9 @@ tmp/*
 # 原始病历 PDF 含隐私且体量大，不入库；请在别处单独备份。
 # 若确实需要版本管理，删掉下面这行。
 data/raw/pdf/
+# LOINC 官方发布包：体积大且带许可要求，不入库；只提交映射和许可文本。
+data/raw/lonic2.80/
+data/raw/loinc/
 
 # ---- 敏感配置 ----
 # 模型 API Key 请优先用环境变量 SILICONFLOW_API_KEY，

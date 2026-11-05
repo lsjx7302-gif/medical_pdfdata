@@ -546,7 +546,7 @@ CSV / JSON `report_rows` / MySQL 逐行比对 0 处不一致；`diagnosis_code_m
 
 测试新增 7 个（别名→标准名、报表层用标准名补 ICD、重跑升级 mapping 并关闭 pending、
 ICD-11 作为疾病类唯一外部准入、队列清洗、同意书过滤、关键通知保留）。
-全套当前 202 个用例（`test_mysql_client` 73 / `test_terminology` 25 / `test_bp_llm` 20 / `test_lab_results` 17），
+全套当前 207 个用例（`test_mysql_client` 73 / `test_terminology` 25 / `test_bp_llm` 20 / `test_lab_results` 18 / `test_loinc_mappings` 4），
 在项目 `.venv` 下通过。
 
 ### 3.17 检验项目结构化第一版（2026-10-31）
@@ -559,8 +559,9 @@ ICD-11 作为疾病类唯一外部准入、队列清洗、同意书过滤、关�
 - `core/reporting/report.py`：第四张 CSV `当前结果_检验记录表.csv`；
 - `core/knowledge/facts.py`：`lab_result_facts`，挂医疗事件和原文位置；
 - `db/mysql_client.py`：`lab_info` 表（报表视图，与 CSV 同源）；
-- `tests/test_lab_results.py`：17 个抽取/报表用例（含日期窗口、单位容错、
-  特殊项目），另有 DB 写入用例。
+- `tests/test_lab_results.py`：18 个抽取/报表用例（含日期窗口、单位容错、
+  特殊项目、LOINC 首选映射），另有 DB 写入用例；`tests/test_loinc_mappings.py`
+  守 LOINC 映射结构（4 个用例）。
 
 第一版口径和边界：
 
@@ -574,8 +575,8 @@ ICD-11 作为疾病类唯一外部准入、队列清洗、同意书过滤、关�
 - 时间：优先最近日期（800 字内，不跨入院/病程/出院/会诊边界），否则用医疗事件时间；
   都没有则留空；
 - 合理性窗口过滤 OCR 粘连（例如 `血红蛋白 1628g/L` 会被丢弃）；
-- 检验术语第一版**不进入术语审核队列**：报表层直接查本地概念库给标准概念 ID，
-  LOINC 和人工审核后续再接；
+- 检验术语**不进入术语审核队列**：报表层直接查本地概念库给标准概念 ID 和
+  LOINC 2.80 编码（见 3.18）；人工审核复用后续再接；
 - 不做：跨页表格、图片检验单、复杂参考区间、跨入院自动去重。**2026-11-05
   业务确认：跨入院的重复检验保留多行，不按值合并**；需要按次统计时用
   `visit_internal_id` / `本次住院编号` 过滤。
@@ -591,7 +592,7 @@ ICD-11 作为疾病类唯一外部准入、队列清洗、同意书过滤、关�
 > 800 字，并新增边界保护：如果日期与检验项之间出现了新的 `第 N 次入院` / 出院记录 /
 > 会诊记录 / 病程记录 / 查房记录 / 手术记录，且日期不紧贴该边界，则丢弃这个日期，
 > 避免把上一次住院的日期绑到下一次住院的检验上。绑定率 143/233（61.4%）→
-> 336/409（82.2%）。同时把特殊检验词表从 33 项扩到 68 项，并在 `concepts.json`
+> 336/409（82.2%）。同时把特殊检验词表从 35 项扩到 70 项，并在 `concepts.json`
 > 追加 35 个检验概念（检验概念 70 个、去重后概念总数 141），所有识别到的检验行
 > 都有标准概念。剩余 73 行没有日期，主要是 admission_record 31、会诊申请 20、
 > 会诊完成 11、病程记录 8、出院记录 3。测试见 `tests/test_lab_results.py` 的
@@ -605,11 +606,46 @@ ICD-11 作为疾病类唯一外部准入、队列清洗、同意书过滤、关�
 > 回归测试：`test_mysql_lab_rows_fall_back_to_facts_without_report_rows`。
 > 全量重跑后 CSV 与 MySQL 逐行 0 差异（时间显示归一后），`medical_record` 10 行全文非空。
 
+### 3.18 检验 LOINC 2.80 映射与报表列（2026-11-05）
+
+官方 LOINC 2.80（2025-02-26 发布）已接入本地概念库：
+
+- **70 个检验概念全部有 LOINC 映射**，共 **77 条**编码（部分概念保留质量浓度/
+  摩尔浓度两种编码）；
+- 所有编码都在官方 2.80 `Loinc.csv` 中存在且 `STATUS=ACTIVE`，标题取
+  `LONG_COMMON_NAME`；
+- 映射策略：
+  - 方法无关、标本/属性/单位一致 → `equivalent`；
+  - 方法特定或亚型（红细胞压积自动计数、PTH intact、25-OH-D3+D2、CK-MB 质量、
+    LDH 反应法、尿蛋白定量 vs 定性等）→ `related`；
+  - 每个概念恰有一个 `preferred=true`，报表取 preferred 映射；
+  - `葡萄糖` 首选从质量浓度 `2345-7` 改为摩尔浓度 `14749-6`（与本地 mmol/L 一致），
+    `2345-7` 保留为 `related`；`糖化血红蛋白` 保留 `4548-4 related`（本地概念含
+    GHb，范围更宽）。
+- **输出**：检验 CSV、JSON `report_rows.lab_result` 和 MySQL `lab_info` 新增
+  `LOINC编码` / `LOINC名称` 两列（DB 列为 `loinc_code` / `loinc_title`）；
+  样例 10 份 **409/409 行**都有 LOINC 编码。
+- **校验**：`tools/validate_loinc_mappings.py` 读取官方 `Loinc.csv` 逐条校验编码
+  存在、ACTIVE、版本 2.80、标题一致；`tests/test_loinc_mappings.py` 守结构
+  （70 个概念、唯一 preferred、编码跨概念唯一、已知编码稳定）。当前实测
+  `70 lab concepts / 77 ACTIVE LOINC codes verified`。
+- **许可**：官方表放在 `data/raw/lonic2.80/`（已 gitignore，不提交）；LOINC
+  版权声明、许可和版本号见 [`NOTICE.md`](NOTICE.md) 与
+  [`docs/loinc/LoincLicense_5.6.txt`](docs/loinc/LoincLicense_5.6.txt)。
+- 检验术语仍**不进入术语审核队列**：本次只做标准编码输出，不改变匹配/审核流程。
+  后续若要启用自动通过/人工复用，需要打开
+  `TerminologyService.normalize_extraction(include_lab_results=True)`，并确认
+  `related` 映射不会误自动通过。
+- 术语服务对 level-4 分解的检验项（如 `空腹血清葡萄糖定量上升`），在基础概念有
+  `equivalent` LOINC 时会判 `auto_approved`；分解属性仍保留在结果里。检验抽取管线
+  仍把 `lab_results` 排除在审核队列外，报表行为不受影响。后续启用队列时需评估
+  LOINC 编码是否覆盖 `空腹`/`上升` 等分解属性。
+
 ## 4. 当前卡在哪
 
 目前没有明显运行级 blocker，最近一次状态是：
 
-- 全部测试 202 个：`test_mysql_client` 73 / `test_terminology` 25 / `test_lab_results` 17 / `test_bp_llm` 20 / `test_bp_scope` 19 / `test_bp_time_resolution` 16 / `test_terminology_learned` 10 / `test_privacy` 10 / `test_v5_facts` 7 / `test_terminology_audit` 5。
+- 全部测试 207 个：`test_mysql_client` 73 / `test_terminology` 25 / `test_lab_results` 18 / `test_loinc_mappings` 4 / `test_bp_llm` 20 / `test_bp_scope` 19 / `test_bp_time_resolution` 16 / `test_terminology_learned` 10 / `test_privacy` 10 / `test_v5_facts` 7 / `test_terminology_audit` 5。
 - 语法检查的模块已随目录拆分更新，见第 5 节的命令。
 - `tools\verify_db_save.py`：数据库写入成功。
 - 当前 CSV 已重新生成。
@@ -620,8 +656,8 @@ ICD-11 作为疾病类唯一外部准入、队列清洗、同意书过滤、关�
    > 补词种改 `assets/rules/domain_rules.json` 的 `diagnosis_terms`；
    > **OCR 错字不要加到词表里**，加到 `diagnosis_ocr_corrections`。
 2. 检验项目结构化第一版已完成（见 3.17）：常见项目已进 `lab_info` / CSV / JSON。
-   后续重点是提高检测时间绑定率、补特殊检验词表、接 LOINC 外部编码。
-   跨入院重复检验按 2026-11-05 业务决定保留，不做去重合并。
+   后续重点是提高检测时间绑定率、补特殊检验词表。LOINC 2.80 已于 2026-11-05
+   接入报表和 `lab_info`（见 3.18）；跨入院重复检验按业务决定保留，不做去重合并。
 3. 术语审核队列 pending 3 行（3 个术语）：`颅内感染`、`肝功能异常`、
    `急性感染相关性脑病`。2026-11-05 已完成首轮人工审核：12 行 OCR 碎片/类别词
    标记 rejected，`慢性心力衰竭急性发作` corrected 到 `心力衰竭`；
@@ -656,7 +692,8 @@ ICD-11 作为疾病类唯一外部准入、队列清洗、同意书过滤、关�
 2. 检验指标第一版标准行已完成（3.17）。后续：
    - 提高检测时间绑定率（当前 336/409；剩余 73 行，主要是入院记录和会诊记录）
    - 扩充特殊检验词表，减少未识别项目
-   - 接 LOINC 外部编码，让检验术语进入正常审核/复用
+   - LOINC 2.80 已接到报表（3.18）；后续评估把检验项纳入术语审核队列，
+     让 `equivalent` 映射走自动通过、`related` 映射进人工审核
    - 跨入院记录保留多行（2026-11-05 业务确认，不合并）；按次统计时用
      `visit_internal_id` / `本次住院编号` 过滤
    - 继续补单位归一，例如 `mg·dL-1` 到 `mg/dL`
@@ -669,9 +706,10 @@ ICD-11 作为疾病类唯一外部准入、队列清洗、同意书过滤、关�
 6. 每次改完都跑：
 
 ```powershell
-python -m unittest tests.test_privacy tests.test_mysql_client tests.test_terminology tests.test_terminology_learned tests.test_terminology_audit tests.test_v5_facts tests.test_bp_time_resolution tests.test_bp_scope tests.test_bp_llm
-python -m py_compile main.py core\pipeline.py core\extraction\bp_llm.py core\knowledge\terminology.py core\knowledge\terminology_audit.py core\reporting\report.py db\mysql_client.py tools\review_terminology.py
+python -m unittest tests.test_privacy tests.test_mysql_client tests.test_terminology tests.test_terminology_learned tests.test_terminology_audit tests.test_v5_facts tests.test_bp_time_resolution tests.test_bp_scope tests.test_bp_llm tests.test_lab_results tests.test_loinc_mappings
+python -m py_compile main.py core\pipeline.py core\extraction\bp_llm.py core\extraction\lab_results.py core\knowledge\terminology.py core\knowledge\terminology_audit.py core\reporting\report.py core\reporting\lab_rows.py db\mysql_client.py tools\review_terminology.py tools\validate_loinc_mappings.py
 $env:PYTHONPATH='.'; python tools\verify_db_save.py
+python tools\validate_loinc_mappings.py
 ```
 
 ## 6. 绝对不要再踩的坑
@@ -815,7 +853,7 @@ core/reporting/     结构化字段 → 报表
 （此后只有血压口径收窄（见 3.8）、审核结论复用（见 3.9）、存档保留策略（见 3.10）、
 ICD-11 自动通过条件（见 3.11）、动态血压日期/复核状态（见 3.12）、术语审核队列
 （见 3.13）、两层判重口径（见 3.14）、动态血压 LLM 兜底（见 3.15）和诊断表
-ICD-11 编码列（见 3.16）改过行为，当前 202 个用例）。
+ICD-11 编码列（见 3.16）、检验 LOINC 列（见 3.18）改过行为，当前 207 个用例）。
 
 核心代码：
 
@@ -859,7 +897,7 @@ python tools\generate_detailed_manual.py    # 详细说明书 docx
 python tools\build_project_qa_docx.py       # 项目问答 docx
 ```
 
-测试（202 个用例）：
+测试（207 个用例）：
 
 - `tests/test_privacy.py`
 - `tests/test_mysql_client.py`
@@ -871,6 +909,7 @@ python tools\build_project_qa_docx.py       # 项目问答 docx
 - `tests/test_bp_scope.py`
 - `tests/test_bp_llm.py`
 - `tests/test_lab_results.py`
+- `tests/test_loinc_mappings.py`
 
 ## 8. 当前样例结果快照
 

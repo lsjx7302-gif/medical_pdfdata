@@ -416,7 +416,16 @@
         "W B C",
         "白细胞总数"
       ],
-      "external_mappings": [],
+      "external_mappings": [
+        {
+          "system": "LOINC",
+          "code": "26464-8",
+          "version": "2.80",
+          "equivalence": "equivalent",
+          "preferred": true,
+          "title": "Leukocytes [#/volume] in Blood"
+        }
+      ],
       "context_keywords": [
         "10^9/L",
         "血常规"
@@ -435,7 +444,16 @@
         "血 红 蛋 白",
         "血红蛋白浓度"
       ],
-      "external_mappings": [],
+      "external_mappings": [
+        {
+          "system": "LOINC",
+          "code": "718-7",
+          "version": "2.80",
+          "equivalence": "equivalent",
+          "preferred": true,
+          "title": "Hemoglobin [Mass/volume] in Blood"
+        }
+      ],
       "context_keywords": [
         "g/L",
         "血常规",
@@ -455,7 +473,16 @@
         "血 小 板",
         "血小板数量"
       ],
-      "external_mappings": [],
+      "external_mappings": [
+        {
+          "system": "LOINC",
+          "code": "26515-7",
+          "version": "2.80",
+          "equivalence": "equivalent",
+          "preferred": true,
+          "title": "Platelets [#/volume] in Blood"
+        }
+      ],
       "context_keywords": [
         "10^9/L",
         "血常规"
@@ -478,10 +505,19 @@
       "external_mappings": [
         {
           "system": "LOINC",
+          "code": "14749-6",
+          "version": "2.80",
+          "equivalence": "equivalent",
+          "preferred": true,
+          "title": "Glucose [Moles/volume] in Serum or Plasma"
+        },
+        {
+          "system": "LOINC",
           "code": "2345-7",
           "version": "2.80",
           "equivalence": "related",
-          "preferred": true
+          "preferred": false,
+          "title": "Glucose [Mass/volume] in Serum or Plasma"
         }
       ],
       "context_keywords": [
@@ -508,7 +544,16 @@
         "肌 酐",
         "肌酐测定"
       ],
-      "external_mappings": [],
+      "external_mappings": [
+        {
+          "system": "LOINC",
+          "code": "14682-9",
+          "version": "2.80",
+          "equivalence": "equivalent",
+          "preferred": true,
+          "title": "Creatinine [Moles/volume] in Serum or Plasma"
+        }
+      ],
       "context_keywords": [
         "肾功能",
         "μmol/L",
@@ -531,7 +576,16 @@
         "尿 素",
         "尿素测定"
       ],
-      "external_mappings": [],
+      "external_mappings": [
+        {
+          "system": "LOINC",
+          "code": "22664-7",
+          "version": "2.80",
+          "equivalence": "equivalent",
+          "preferred": true,
+          "title": "Urea [Moles/volume] in Serum or Plasma"
+        }
+      ],
       "context_keywords": [
         "肾功能",
         "mmol/L"
@@ -550,7 +604,16 @@
         "TCHO",
         "总 胆 固 醇"
       ],
-      "external_mappings": [],
+      "external_mappings": [
+        {
+          "system": "LOINC",
+          "code": "14647-2",
+          "version": "2.80",
+          "equivalence": "equivalent",
+          "preferred": true,
+          "title": "Cholesterol [Moles/volume] in Serum or Plasma"
+        }
+      ],
       "context_keywords": [
         "血脂",
         "mmol/L"
@@ -569,7 +632,16 @@
         "甘 油 三 酯",
         "血清甘油三酯"
       ],
-      "external_mappings": [],
+      "external_mappings": [
+        {
+          "system": "LOINC",
+          "code": "14927-8",
+          "version": "2.80",
+          "equivalence": "equivalent",
+          "preferred": true,
+          "title": "Triglyceride [Moles/volume] in Serum or Plasma"
+        }
+      ],
       "context_keywords": [
         "血脂",
         "mmol/L"
@@ -588,7 +660,16 @@
         "LDL",
         "低 密 度 脂 蛋 白"
       ],
-      "external_mappings": [],
+      "external_mappings": [
+        {
+          "system": "LOINC",
+          "code": "22748-8",
+          "version": "2.80",
+          "equivalence": "equivalent",
+          "preferred": true,
+          "title": "Cholesterol in LDL [Moles/volume] in Serum or Plasma"
+        }
+      ],
       "context_keywords": [
         "血脂",
         "mmol/L"
