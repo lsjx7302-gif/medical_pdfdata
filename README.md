@@ -74,7 +74,7 @@ python main.py data/raw/pdf --output-dir output --no-db
 python main.py data/raw/pdf --output-dir output --no-db --no-bp-llm
 
 # 跑测试
-python -m unittest tests.test_privacy tests.test_mysql_client tests.test_terminology tests.test_terminology_learned tests.test_terminology_audit tests.test_v5_facts tests.test_page_map tests.test_bp_time_resolution tests.test_bp_scope tests.test_bp_llm tests.test_lab_results tests.test_loinc_mappings
+python -m unittest tests.test_privacy tests.test_mysql_client tests.test_terminology tests.test_terminology_learned tests.test_terminology_audit tests.test_v5_facts tests.test_page_map tests.test_event_doctor tests.test_bp_time_resolution tests.test_bp_scope tests.test_bp_llm tests.test_lab_results tests.test_loinc_mappings
 
 # 校验数据库写入结果
 python tools/verify_db_save.py

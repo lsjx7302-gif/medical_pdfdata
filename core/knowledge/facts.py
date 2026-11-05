@@ -12,6 +12,7 @@ from core.extraction.blood_pressure import (
     valid_bp,
 )
 from core.extraction.diagnosis import looks_like_noise_fragment
+from core.extraction.doctor import extract_event_doctor
 from core.extraction.lab_results import (
     _DATE_TOKEN_RE,
     _nearest_date,
@@ -138,7 +139,7 @@ def extract_medical_events(text, source_document_id=""):
             "event_end_time": "",
             "time_precision": time_precision(event_time),
             "department": _nearest_department(text, heading_start),
-            "doctor": "",
+            "doctor": extract_event_doctor(raw_text) or None,
             "page_start": None,
             "page_end": None,
             "source_document_id": source_document_id,
@@ -150,6 +151,7 @@ def extract_medical_events(text, source_document_id=""):
 
     if not events and text:
         event_id = stable_id("E", source_document_id, "document", len(text))
+        raw_text = clean_value(text[:4000])
         events.append({
             "event_id": event_id,
             "event_type": "document",
@@ -158,13 +160,13 @@ def extract_medical_events(text, source_document_id=""):
             "event_end_time": "",
             "time_precision": "unknown",
             "department": "",
-            "doctor": "",
+            "doctor": extract_event_doctor(raw_text) or None,
             "page_start": None,
             "page_end": None,
             "source_document_id": source_document_id,
             "source_start": 0,
             "source_end": len(text),
-            "raw_text": clean_value(text[:4000]),
+            "raw_text": raw_text,
             "confidence": 0.50,
         })
     return events

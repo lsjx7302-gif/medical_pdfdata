@@ -549,7 +549,7 @@ CSV / JSON `report_rows` / MySQL 逐行比对 0 处不一致；`diagnosis_code_m
 
 测试新增 7 个（别名→标准名、报表层用标准名补 ICD、重跑升级 mapping 并关闭 pending、
 ICD-11 作为疾病类唯一外部准入、队列清洗、同意书过滤、关键通知保留）。
-全套当前 213 个用例（`test_mysql_client` 73 / `test_terminology` 25 / `test_bp_llm` 20 / `test_lab_results` 18 / `test_loinc_mappings` 4 / `test_v5_facts` 11 / `test_page_map` 2），
+全套当前 216 个用例（`test_mysql_client` 73 / `test_terminology` 25 / `test_bp_llm` 20 / `test_lab_results` 18 / `test_loinc_mappings` 4 / `test_v5_facts` 11 / `test_page_map` 2 / `test_event_doctor` 3），
 在项目 `.venv` 下通过。
 
 ### 3.17 检验项目结构化第一版（2026-10-31）
@@ -706,11 +706,25 @@ P2-1 剩余字段：`diagnosis.diagnosis_code`（废弃）、`medical_event.doct
 - 两层日期现在一致；报表 19 行 vs 事实 20 行仍是 `163/80` 的全天/日间合并，属已知口径。
 - 回归测试：`ManualBpCorrectionFactTests` 2 个用例（修正生效 + 原始列保留）。
 
+### 3.21 P2-1 剩余字段收口（2026-11-05）
+
+- **`medical_event.doctor`**：新增 `core/extraction/doctor.py`，只从明确的
+  `会诊医师` / `申请医师` / `医师签名` 标签，或“科室 + 姓名 + 职称”格式提取；
+  要求常见姓氏，去掉尾部“会/签/名”，并过滤查房、治疗、血压等临床词。
+  当前 **74/375** 个事件有值，其余 301 个为 NULL（不猜 OCR 噪声）。
+- **`medical_event.event_end_time`**：保留 NULL。没有可靠的临床结束时间，
+  不拿下一章节起点冒充。
+- **`clinical_indicator.time_end`**：保留 NULL。收窄后的动态血压是点/日测量，
+  没有“结束时间”这个概念；时间段血压才需要。
+- **`diagnosis.diagnosis_code`**：废弃字段，保留空串；实际 ICD 编码在
+  `diagnosis_code_mapping`。
+- 回归测试：`tests/test_event_doctor.py` 3 个用例；全套当前 216 个用例。
+
 ## 4. 当前卡在哪
 
 目前没有明显运行级 blocker，最近一次状态是：
 
-- 全部测试 213 个：`test_mysql_client` 73 / `test_terminology` 25 / `test_lab_results` 18 / `test_loinc_mappings` 4 / `test_page_map` 2 / `test_bp_llm` 20 / `test_bp_scope` 19 / `test_bp_time_resolution` 16 / `test_terminology_learned` 10 / `test_privacy` 10 / `test_v5_facts` 11 / `test_terminology_audit` 5。
+- 全部测试 216 个：`test_mysql_client` 73 / `test_terminology` 25 / `test_lab_results` 18 / `test_loinc_mappings` 4 / `test_page_map` 2 / `test_event_doctor` 3 / `test_bp_llm` 20 / `test_bp_scope` 19 / `test_bp_time_resolution` 16 / `test_terminology_learned` 10 / `test_privacy` 10 / `test_v5_facts` 11 / `test_terminology_audit` 5。
 - 语法检查的模块已随目录拆分更新，见第 5 节的命令。
 - `tools\verify_db_save.py`：数据库写入成功。
 - 当前 CSV 已重新生成。
@@ -771,7 +785,7 @@ P2-1 剩余字段：`diagnosis.diagnosis_code`（废弃）、`medical_event.doct
 6. 每次改完都跑：
 
 ```powershell
-python -m unittest tests.test_privacy tests.test_mysql_client tests.test_terminology tests.test_terminology_learned tests.test_terminology_audit tests.test_v5_facts tests.test_page_map tests.test_bp_time_resolution tests.test_bp_scope tests.test_bp_llm tests.test_lab_results tests.test_loinc_mappings
+python -m unittest tests.test_privacy tests.test_mysql_client tests.test_terminology tests.test_terminology_learned tests.test_terminology_audit tests.test_v5_facts tests.test_page_map tests.test_event_doctor tests.test_bp_time_resolution tests.test_bp_scope tests.test_bp_llm tests.test_lab_results tests.test_loinc_mappings
 python -m py_compile main.py core\pipeline.py core\extraction\bp_llm.py core\extraction\lab_results.py core\knowledge\terminology.py core\knowledge\terminology_audit.py core\reporting\report.py core\reporting\lab_rows.py db\mysql_client.py tools\review_terminology.py tools\import_loinc.py tools\validate_loinc_mappings.py
 $env:PYTHONPATH='.'; python tools\verify_db_save.py
 python tools\validate_loinc_mappings.py
@@ -918,7 +932,7 @@ core/reporting/     结构化字段 → 报表
 （此后只有血压口径收窄（见 3.8）、审核结论复用（见 3.9）、存档保留策略（见 3.10）、
 ICD-11 自动通过条件（见 3.11）、动态血压日期/复核状态（见 3.12）、术语审核队列
 （见 3.13）、两层判重口径（见 3.14）、动态血压 LLM 兜底（见 3.15）和诊断表
-ICD-11 编码列（见 3.16）、检验 LOINC 列（见 3.18）改过行为，当前 213 个用例）。
+ICD-11 编码列（见 3.16）、检验 LOINC 列（见 3.18）改过行为，当前 216 个用例）。
 
 核心代码：
 
@@ -962,7 +976,7 @@ python tools\generate_detailed_manual.py    # 详细说明书 docx
 python tools\build_project_qa_docx.py       # 项目问答 docx
 ```
 
-测试（213 个用例）：
+测试（216 个用例）：
 
 - `tests/test_privacy.py`
 - `tests/test_mysql_client.py`
@@ -976,6 +990,7 @@ python tools\build_project_qa_docx.py       # 项目问答 docx
 - `tests/test_lab_results.py`
 - `tests/test_loinc_mappings.py`
 - `tests/test_page_map.py`
+- `tests/test_event_doctor.py`
 
 ## 8. 当前样例结果快照
 
