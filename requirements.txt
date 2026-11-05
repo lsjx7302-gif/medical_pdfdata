@@ -15,6 +15,13 @@ cryptography==50.0.1   # MySQL 8.x 的 caching_sha2_password 认证必需，缺�
 Pillow==12.3.0         # OCR 前的图像预处理（灰度、对比度增强、裁剪）
 pytesseract==0.3.13    # Tesseract OCR 的 Python 封装
 
+# ---- 对外 API（api/） ----
+fastapi==0.162.0
+uvicorn[standard]==0.54.0
+python-multipart==0.0.33   # UploadFile 表单解析
+pydantic==2.14.2
+httpx==0.28.1              # FastAPI TestClient / API 测试
+
 # ---- 仅文档生成工具需要（tools/ 下的脚本），主流水线不依赖 ----
 python-docx==1.2.0     # tools/generate_detailed_manual.py、tools/build_project_qa_docx.py
 

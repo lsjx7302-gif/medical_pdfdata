@@ -549,7 +549,7 @@ CSV / JSON `report_rows` / MySQL 逐行比对 0 处不一致；`diagnosis_code_m
 
 测试新增 7 个（别名→标准名、报表层用标准名补 ICD、重跑升级 mapping 并关闭 pending、
 ICD-11 作为疾病类唯一外部准入、队列清洗、同意书过滤、关键通知保留）。
-全套当前 216 个用例（`test_mysql_client` 73 / `test_terminology` 25 / `test_bp_llm` 20 / `test_lab_results` 18 / `test_loinc_mappings` 4 / `test_v5_facts` 11 / `test_page_map` 2 / `test_event_doctor` 3），
+全套当前 225 个用例（`test_mysql_client` 73 / `test_terminology` 25 / `test_bp_llm` 20 / `test_lab_results` 18 / `test_loinc_mappings` 4 / `test_v5_facts` 11 / `test_page_map` 2 / `test_event_doctor` 3 / `test_api` 9），
 在项目 `.venv` 下通过。
 
 ### 3.17 检验项目结构化第一版（2026-10-31）
@@ -718,13 +718,44 @@ P2-1 剩余字段：`diagnosis.diagnosis_code`（废弃）、`medical_event.doct
   没有“结束时间”这个概念；时间段血压才需要。
 - **`diagnosis.diagnosis_code`**：废弃字段，保留空串；实际 ICD 编码在
   `diagnosis_code_mapping`。
-- 回归测试：`tests/test_event_doctor.py` 3 个用例；全套当前 216 个用例。
+- 回归测试：`tests/test_event_doctor.py` 3 个用例；全套当前 225 个用例。
+
+### 3.22 对外 FastAPI 服务（2026-11-05）
+
+新增 `api/`，复用 CLI 同一条流水线和 `report_rows`，不另写一套字段：
+
+- `api/main.py`：路由、文件上传、鉴权、CORS、健康检查；
+- `api/service.py`：单文件/批量抽取、患者/住院查询；抽取用进程内锁串行，
+  避免共享缓存竞争；
+- `api/auth.py`：配置 `MEDICAL_API_KEY` 后要求 `X-API-Key`；
+- `api/schemas.py`：响应模型。
+
+端点：
+
+- `POST /api/v1/extract`：上传单个 PDF；`save_db`（默认 true）写 MySQL，
+  `include_raw`（默认 false）才返回 raw；不写 `output/` 文件。
+- `POST /api/v1/extract/batch`：多文件上传，逐个返回；默认最多 20 个。
+- `GET /api/v1/patients`、`/api/v1/patients/{id}`、`/api/v1/visits/{id}`：
+  查询患者/住院；报表表是最新一次运行口径，事实表按 visit 过滤。
+- `GET /health`、`GET /health/ready`：存活/就绪；数据库不可用时 ready 返回 503。
+
+上传先落临时目录，请求结束删除；单文件默认 50MB。API 不返回脱敏全文，
+`include_raw=true` 也只返回 `raw`（不含顶层 `raw_text`）。
+
+启动：
+
+```powershell
+.\.venv\Scripts\python.exe -m uvicorn api.main:app --host 127.0.0.1 --port 8080
+```
+
+Swagger `/docs`；参数、示例和限制见 [`docs/api.md`](docs/api.md)。
+测试 `tests/test_api.py` 9 个用例；全套当前 225 个用例。
 
 ## 4. 当前卡在哪
 
 目前没有明显运行级 blocker，最近一次状态是：
 
-- 全部测试 216 个：`test_mysql_client` 73 / `test_terminology` 25 / `test_lab_results` 18 / `test_loinc_mappings` 4 / `test_page_map` 2 / `test_event_doctor` 3 / `test_bp_llm` 20 / `test_bp_scope` 19 / `test_bp_time_resolution` 16 / `test_terminology_learned` 10 / `test_privacy` 10 / `test_v5_facts` 11 / `test_terminology_audit` 5。
+- 全部测试 225 个：`test_mysql_client` 73 / `test_terminology` 25 / `test_lab_results` 18 / `test_loinc_mappings` 4 / `test_page_map` 2 / `test_event_doctor` 3 / `test_api` 9 / `test_bp_llm` 20 / `test_bp_scope` 19 / `test_bp_time_resolution` 16 / `test_terminology_learned` 10 / `test_privacy` 10 / `test_v5_facts` 11 / `test_terminology_audit` 5。
 - 语法检查的模块已随目录拆分更新，见第 5 节的命令。
 - `tools\verify_db_save.py`：数据库写入成功。
 - 当前 CSV 已重新生成。
@@ -785,7 +816,7 @@ P2-1 剩余字段：`diagnosis.diagnosis_code`（废弃）、`medical_event.doct
 6. 每次改完都跑：
 
 ```powershell
-python -m unittest tests.test_privacy tests.test_mysql_client tests.test_terminology tests.test_terminology_learned tests.test_terminology_audit tests.test_v5_facts tests.test_page_map tests.test_event_doctor tests.test_bp_time_resolution tests.test_bp_scope tests.test_bp_llm tests.test_lab_results tests.test_loinc_mappings
+python -m unittest tests.test_privacy tests.test_mysql_client tests.test_terminology tests.test_terminology_learned tests.test_terminology_audit tests.test_v5_facts tests.test_page_map tests.test_event_doctor tests.test_bp_time_resolution tests.test_bp_scope tests.test_bp_llm tests.test_lab_results tests.test_loinc_mappings tests.test_api
 python -m py_compile main.py core\pipeline.py core\extraction\bp_llm.py core\extraction\lab_results.py core\knowledge\terminology.py core\knowledge\terminology_audit.py core\reporting\report.py core\reporting\lab_rows.py db\mysql_client.py tools\review_terminology.py tools\import_loinc.py tools\validate_loinc_mappings.py
 $env:PYTHONPATH='.'; python tools\verify_db_save.py
 python tools\validate_loinc_mappings.py
@@ -932,11 +963,12 @@ core/reporting/     结构化字段 → 报表
 （此后只有血压口径收窄（见 3.8）、审核结论复用（见 3.9）、存档保留策略（见 3.10）、
 ICD-11 自动通过条件（见 3.11）、动态血压日期/复核状态（见 3.12）、术语审核队列
 （见 3.13）、两层判重口径（见 3.14）、动态血压 LLM 兜底（见 3.15）和诊断表
-ICD-11 编码列（见 3.16）、检验 LOINC 列（见 3.18）改过行为，当前 216 个用例）。
+ICD-11 编码列（见 3.16）、检验 LOINC 列（见 3.18）改过行为，当前 225 个用例）。
 
 核心代码：
 
 - `main.py`
+- `api/main.py`、`api/service.py`（FastAPI 对外接口，复用同一流水线）
 - `core/pipeline.py`
 - `core/extraction/`（动态血压 LLM 兜底在 `core/extraction/bp_llm.py`）
 - `core/reporting/report.py`
@@ -964,6 +996,7 @@ ICD-11 编码列（见 3.16）、检验 LOINC 列（见 3.18）改过行为，�
 - `docs/项目目录结构.md` —— 目录树与领域规则表说明
 - `docs/项目说明文档_普通人版.md` —— 面向非程序员
 - `docs/terminology_service.md` —— 术语服务设计
+- `docs/api.md` —— 对外 FastAPI 接口
 - `docs/数据库表说明.md` —— 24 张表逐字段说明
 - `docs/待办事项.md` —— 未解决问题清单
 
@@ -976,7 +1009,7 @@ python tools\generate_detailed_manual.py    # 详细说明书 docx
 python tools\build_project_qa_docx.py       # 项目问答 docx
 ```
 
-测试（216 个用例）：
+测试（225 个用例）：
 
 - `tests/test_privacy.py`
 - `tests/test_mysql_client.py`
@@ -991,6 +1024,7 @@ python tools\build_project_qa_docx.py       # 项目问答 docx
 - `tests/test_loinc_mappings.py`
 - `tests/test_page_map.py`
 - `tests/test_event_doctor.py`
+- `tests/test_api.py`
 
 ## 8. 当前样例结果快照
 

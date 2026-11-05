@@ -19,7 +19,7 @@ from core.knowledge.terminology import (
 
 class MySQLClient:
 
-    def __init__(self):
+    def __init__(self, initialize=True):
         self.conn = pymysql.connect(
             host=get_env("MEDICAL_DB_HOST", "localhost"),
             port=int(get_env("MEDICAL_DB_PORT", "3306")),
@@ -30,13 +30,16 @@ class MySQLClient:
         self.cursor = self.conn.cursor()
 
         # 新环境首次运行：数据库不存在时先建库，再切换过去。
-        self.cursor.execute(
-            "CREATE DATABASE IF NOT EXISTS medical CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
-        )
-        self.conn.commit()
+        # API 只读查询传 initialize=False，跳过建表和术语同步。
+        if initialize:
+            self.cursor.execute(
+                "CREATE DATABASE IF NOT EXISTS medical CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
+            )
+            self.conn.commit()
         self.conn.select_db("medical")
 
-        self.ensure_tables()
+        if initialize:
+            self.ensure_tables()
 
     # =========================
     # 0️⃣ 确保基础表存在

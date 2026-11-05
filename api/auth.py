@@ -1,0 +1,24 @@
+"""Optional API-key authentication."""
+
+import secrets
+
+from fastapi import Header, HTTPException
+
+from core.settings import get_env
+
+
+def require_api_key(x_api_key: str | None = Header(default=None, alias="X-API-Key")):
+    """Require X-API-Key when MEDICAL_API_KEY is configured.
+
+    If MEDICAL_API_KEY is unset the service stays open (development mode); the
+    application logs a warning at startup.
+    """
+    expected = get_env("MEDICAL_API_KEY")
+    if not expected:
+        return
+    if not x_api_key or not secrets.compare_digest(str(x_api_key), str(expected)):
+        raise HTTPException(
+            status_code=401,
+            detail="invalid or missing API key",
+            headers={"WWW-Authenticate": "ApiKey"},
+        )

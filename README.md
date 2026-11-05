@@ -73,8 +73,11 @@ python main.py data/raw/pdf --output-dir output --no-db
 # 关闭动态血压页级大模型兜底（默认开启）
 python main.py data/raw/pdf --output-dir output --no-db --no-bp-llm
 
+# 启动对外 API（Swagger: http://127.0.0.1:8080/docs）
+python -m uvicorn api.main:app --host 127.0.0.1 --port 8080
+
 # 跑测试
-python -m unittest tests.test_privacy tests.test_mysql_client tests.test_terminology tests.test_terminology_learned tests.test_terminology_audit tests.test_v5_facts tests.test_page_map tests.test_event_doctor tests.test_bp_time_resolution tests.test_bp_scope tests.test_bp_llm tests.test_lab_results tests.test_loinc_mappings
+python -m unittest tests.test_privacy tests.test_mysql_client tests.test_terminology tests.test_terminology_learned tests.test_terminology_audit tests.test_v5_facts tests.test_page_map tests.test_event_doctor tests.test_bp_time_resolution tests.test_bp_scope tests.test_bp_llm tests.test_lab_results tests.test_loinc_mappings tests.test_api
 
 # 校验数据库写入结果
 python tools/verify_db_save.py
@@ -124,12 +127,35 @@ python tools/prune_archives.py --apply
 [`NOTICE.md`](NOTICE.md)；完整 LOINC License 见
 [`docs/loinc/LoincLicense_5.6.txt`](docs/loinc/LoincLicense_5.6.txt)。
 
+## 对外 API
+
+FastAPI 服务入口 `api/main.py`，复用 CLI 同一条流水线和 `report_rows`：
+
+```powershell
+.\.venv\Scripts\python.exe -m uvicorn api.main:app --host 127.0.0.1 --port 8080
+```
+
+- Swagger：`http://127.0.0.1:8080/docs`
+- 上传抽取：`POST /api/v1/extract`（单个 PDF）、`POST /api/v1/extract/batch`
+- 查询：`GET /api/v1/patients`、`/api/v1/patients/{id}`、`/api/v1/visits/{id}`
+- 健康检查：`GET /health`、`GET /health/ready`
+- 设置 `MEDICAL_API_KEY` 后需带 `X-API-Key`；不设置则开放（仅限内网开发）
+- API 默认只返回 `report_rows`，`save_db=true` 时同步写 MySQL，不写 `output/` 文件
+
+完整参数、响应示例和限制见 [`docs/api.md`](docs/api.md)。
+
 ## 代码结构
 
 按数据流分层，每层只依赖下层：
 
 ```
 main.py                    程序入口：单文件/批量运行、保存 JSON、生成表格、写数据库
+
+api/                       对外 HTTP API（FastAPI）
+  main.py                  路由、鉴权、文件上传、健康检查
+  service.py               抽取/批量/查询服务，复用 core.pipeline 与 report_rows
+  auth.py                  X-API-Key 可选鉴权
+  schemas.py               响应模型
 
 core/
   pipeline.py              主流程编排
