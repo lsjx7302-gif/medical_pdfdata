@@ -639,6 +639,13 @@ ICD-11 作为疾病类唯一外部准入、队列清洗、同意书过滤、关�
   `loinc_concept`，官方 raw 目录导入后可删除。Docker 数据卷
   `medical-mysql-data` 是唯一副本；重建卷后需要重新下载并导入，但报表只依赖
   概念库里的 77 条映射，不受影响。
+- **迁移打包**：`python tools/loinc_dump.py export --output backups/loinc_2.80.sql.gz`
+  导出 5 张 LOINC 表（实测约 17MB gzip）；新机器启动 MySQL 后
+  `python tools/loinc_dump.py restore --input backups/loinc_2.80.sql.gz` 恢复，
+  再跑 `python tools/validate_loinc_mappings.py` 验证。dump 是标准 SQL，也可用
+  `mysql < dump` 恢复到非 Docker 的 MySQL。dump 含 LOINC 内容，随包附
+  `NOTICE.md` 和 `docs/loinc/LoincLicense_5.6.txt`；`backups/` 已 gitignore。
+  已实测：恢复临时库后 5 张表行数 104,672 / 4,643 / 91,387 / 1,519 / 1 完全一致。
 - 检验术语仍**不进入术语审核队列**：本次只做标准编码输出，不改变匹配/审核流程。
   后续若要启用自动通过/人工复用，需要打开
   `TerminologyService.normalize_extraction(include_lab_results=True)`，并确认

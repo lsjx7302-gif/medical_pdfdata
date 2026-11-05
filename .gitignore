@@ -29,6 +29,8 @@ data/raw/pdf/
 # LOINC 官方发布包：体积大且带许可要求，不入库；只提交映射和许可文本。
 data/raw/lonic2.80/
 data/raw/loinc/
+# 迁移备份（含数据，不入库）
+backups/
 
 # ---- 敏感配置 ----
 # 模型 API Key 请优先用环境变量 SILICONFLOW_API_KEY，

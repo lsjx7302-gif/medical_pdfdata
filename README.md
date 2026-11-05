@@ -85,6 +85,10 @@ python tools/import_loinc.py --dir data/raw/lonic2.80
 # 校验本地 LOINC 映射（默认读 MySQL，CSV 兜底）
 python tools/validate_loinc_mappings.py
 
+# 迁移打包/恢复 LOINC 5 张表
+python tools/loinc_dump.py export --output backups/loinc_2.80.sql.gz
+python tools/loinc_dump.py restore --input backups/loinc_2.80.sql.gz
+
 # 人工审核术语映射（结论自动沉淀，后续同术语直接复用）
 python tools/review_terminology.py list
 python tools/review_terminology.py stats   # 自动通过/人工审核比例、队列构成
