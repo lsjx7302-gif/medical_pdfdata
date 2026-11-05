@@ -546,7 +546,7 @@ CSV / JSON `report_rows` / MySQL 逐行比对 0 处不一致；`diagnosis_code_m
 
 测试新增 7 个（别名→标准名、报表层用标准名补 ICD、重跑升级 mapping 并关闭 pending、
 ICD-11 作为疾病类唯一外部准入、队列清洗、同意书过滤、关键通知保留）。
-全套当前 209 个用例（`test_mysql_client` 73 / `test_terminology` 25 / `test_bp_llm` 20 / `test_lab_results` 18 / `test_loinc_mappings` 4 / `test_v5_facts` 9），
+全套当前 211 个用例（`test_mysql_client` 73 / `test_terminology` 25 / `test_bp_llm` 20 / `test_lab_results` 18 / `test_loinc_mappings` 4 / `test_v5_facts` 9 / `test_page_map` 2），
 在项目 `.venv` 下通过。
 
 ### 3.17 检验项目结构化第一版（2026-10-31）
@@ -661,11 +661,34 @@ ICD-11 作为疾病类唯一外部准入、队列清洗、同意书过滤、关�
   仍把 `lab_results` 排除在审核队列外，报表行为不受影响。后续启用队列时需评估
   LOINC 编码是否覆盖 `空腹`/`上升` 等分解属性。
 
+### 3.19 页码映射与 P2-1 收口（2026-11-05）
+
+新增 `core/extraction/page_map.py`，把规范化文本里的字符位置映射回 PDF 页码：
+
+- `page_ranges(document, normalized_text)`：按页把 compact 文本对回全局位置；
+- `page_number_for_position(ranges, position)`：位置 → 页码；
+- `bp_llm.py` 改为复用同一份实现，不再各自维护页范围。
+
+`build_standardized_facts(text, raw, pdf_path, document)` 收到 document 后：
+
+- `medical_event.page_start` / `page_end`：按 `source_start` / `source_end` 填；
+- `diagnosis.page_number`：由所属事件的 `page_start` 回填；
+- `blood_pressure.page_number`：规则路径和 LLM 路径都填（LLM 已有的不覆盖）；
+- `lab_result_facts.page_number`：按 `source_start` 填。
+
+当前样例覆盖：`medical_event` **375/375**、`diagnosis` **278/278**、
+`blood_pressure` **19/20**；唯一空值是 test1 的人工确认血压行，没有源位置，属预期。
+`pipeline.py` 把 `document` 传给 `build_standardized_facts()`。
+测试见 `tests/test_page_map.py`（页范围 + 事实页码，2 个用例）。
+
+P2-1 剩余字段：`diagnosis.diagnosis_code`（废弃）、`medical_event.doctor`、
+`medical_event.event_end_time`、`clinical_indicator.time_end`，需要业务决定补/删/保留。
+
 ## 4. 当前卡在哪
 
 目前没有明显运行级 blocker，最近一次状态是：
 
-- 全部测试 209 个：`test_mysql_client` 73 / `test_terminology` 25 / `test_lab_results` 18 / `test_loinc_mappings` 4 / `test_bp_llm` 20 / `test_bp_scope` 19 / `test_bp_time_resolution` 16 / `test_terminology_learned` 10 / `test_privacy` 10 / `test_v5_facts` 9 / `test_terminology_audit` 5。
+- 全部测试 211 个：`test_mysql_client` 73 / `test_terminology` 25 / `test_lab_results` 18 / `test_loinc_mappings` 4 / `test_page_map` 2 / `test_bp_llm` 20 / `test_bp_scope` 19 / `test_bp_time_resolution` 16 / `test_terminology_learned` 10 / `test_privacy` 10 / `test_v5_facts` 9 / `test_terminology_audit` 5。
 - 语法检查的模块已随目录拆分更新，见第 5 节的命令。
 - `tools\verify_db_save.py`：数据库写入成功。
 - 当前 CSV 已重新生成。
@@ -726,7 +749,7 @@ ICD-11 作为疾病类唯一外部准入、队列清洗、同意书过滤、关�
 6. 每次改完都跑：
 
 ```powershell
-python -m unittest tests.test_privacy tests.test_mysql_client tests.test_terminology tests.test_terminology_learned tests.test_terminology_audit tests.test_v5_facts tests.test_bp_time_resolution tests.test_bp_scope tests.test_bp_llm tests.test_lab_results tests.test_loinc_mappings
+python -m unittest tests.test_privacy tests.test_mysql_client tests.test_terminology tests.test_terminology_learned tests.test_terminology_audit tests.test_v5_facts tests.test_page_map tests.test_bp_time_resolution tests.test_bp_scope tests.test_bp_llm tests.test_lab_results tests.test_loinc_mappings
 python -m py_compile main.py core\pipeline.py core\extraction\bp_llm.py core\extraction\lab_results.py core\knowledge\terminology.py core\knowledge\terminology_audit.py core\reporting\report.py core\reporting\lab_rows.py db\mysql_client.py tools\review_terminology.py tools\import_loinc.py tools\validate_loinc_mappings.py
 $env:PYTHONPATH='.'; python tools\verify_db_save.py
 python tools\validate_loinc_mappings.py
@@ -873,7 +896,7 @@ core/reporting/     结构化字段 → 报表
 （此后只有血压口径收窄（见 3.8）、审核结论复用（见 3.9）、存档保留策略（见 3.10）、
 ICD-11 自动通过条件（见 3.11）、动态血压日期/复核状态（见 3.12）、术语审核队列
 （见 3.13）、两层判重口径（见 3.14）、动态血压 LLM 兜底（见 3.15）和诊断表
-ICD-11 编码列（见 3.16）、检验 LOINC 列（见 3.18）改过行为，当前 209 个用例）。
+ICD-11 编码列（见 3.16）、检验 LOINC 列（见 3.18）改过行为，当前 211 个用例）。
 
 核心代码：
 
@@ -917,7 +940,7 @@ python tools\generate_detailed_manual.py    # 详细说明书 docx
 python tools\build_project_qa_docx.py       # 项目问答 docx
 ```
 
-测试（209 个用例）：
+测试（211 个用例）：
 
 - `tests/test_privacy.py`
 - `tests/test_mysql_client.py`
@@ -930,6 +953,7 @@ python tools\build_project_qa_docx.py       # 项目问答 docx
 - `tests/test_bp_llm.py`
 - `tests/test_lab_results.py`
 - `tests/test_loinc_mappings.py`
+- `tests/test_page_map.py`
 
 ## 8. 当前样例结果快照
 

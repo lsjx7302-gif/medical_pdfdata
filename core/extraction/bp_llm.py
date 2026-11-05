@@ -25,6 +25,12 @@ from core.extraction.blood_pressure import (
 )
 from core.extraction.identity import deidentify_medical_text
 from core.extraction.llm import ask_siliconflow, extract_llm_text
+from core.extraction.page_map import (
+    compact as _compact,
+    compact_with_map as _compact_with_map,
+    page_number_for_position as _page_number_for_position,
+    page_ranges as _page_ranges,
+)
 from core.extraction.sections import nearest_admission_index, nearest_department
 from core.extraction.text import clean_json, clean_value, normalize_medical_text
 from core.extraction.time_binding import (
@@ -62,29 +68,6 @@ _BASIS_DECISION = {
     "progress_note": "llm_progress_note",
     "record_header": "llm_record_header",
 }
-
-
-def _compact(text):
-    compact, _positions = _compact_with_map(text)
-    return compact
-
-
-def _compact_with_map(text):
-    """Remove whitespace while keeping a compact-index -> original-index map.
-
-    Full-width slashes are normalized to ``/`` with a same-length replacement,
-    so positions remain usable against the original page string.
-    """
-    compact_chars = []
-    positions = []
-    for index, char in enumerate(str(text or "")):
-        if char.isspace():
-            continue
-        if char in "／＼":
-            char = "/"
-        compact_chars.append(char)
-        positions.append(index)
-    return "".join(compact_chars), positions
 
 
 def _occurrences(compact, needle):
@@ -1145,43 +1128,6 @@ def merge_bp_records(rule_records, llm_records, rule_page_numbers=None):
     for record in rules:
         record.pop("_rule_page_number", None)
     return rules, stats
-
-
-def _page_ranges(document, normalized_text):
-    """Map each page's compact text onto global positions, best effort."""
-    pages = (document or {}).get("pages") or []
-    global_compact, global_map = _compact_with_map(normalized_text)
-    ranges = []
-    cursor = 0
-    for fallback_index, page in enumerate(pages, start=1):
-        if not isinstance(page, dict):
-            continue
-        page_compact = _compact(normalize_medical_text(page.get("text", "")))
-        if not page_compact:
-            continue
-        index = global_compact.find(page_compact, cursor)
-        if index < 0:
-            index = global_compact.find(page_compact)
-        if index < 0:
-            continue
-        start = global_map[index]
-        end = global_map[index + len(page_compact) - 1] + 1
-        ranges.append((page.get("page") or fallback_index, start, end))
-        cursor = index + len(page_compact)
-    return ranges
-
-
-def _page_number_for_position(ranges, position):
-    if position is None:
-        return None
-    try:
-        value = int(position)
-    except (TypeError, ValueError):
-        return None
-    for page_number, start, end in ranges:
-        if start <= value < end:
-            return page_number
-    return None
 
 
 def _new_stats():

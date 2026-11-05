@@ -148,7 +148,11 @@ def run(pdf_path, mode=None, learned_terms=None, bp_llm=None):
             final,
             enabled=bp_llm,
         )
-        final.update(build_standardized_facts(normalized_text, final, pdf_path=pdf_path))
+        final.update(
+            build_standardized_facts(
+                normalized_text, final, pdf_path=pdf_path, document=document
+            )
+        )
 
     print("\n====================")
     print("[PIPELINE DONE]")

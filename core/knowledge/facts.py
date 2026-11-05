@@ -17,6 +17,10 @@ from core.extraction.lab_results import (
     _nearest_date,
     labeled_event_date,
 )
+from core.extraction.page_map import (
+    page_number_for_position,
+    page_ranges,
+)
 from core.extraction.text import (
     clean_value,
 )
@@ -480,7 +484,7 @@ def build_lab_result_facts(raw, events, source_document_id="", file_name="", tex
     return facts
 
 
-def build_standardized_facts(text, raw, pdf_path=""):
+def build_standardized_facts(text, raw, pdf_path="", document=None):
     file_name = Path(pdf_path).name if pdf_path else ""
     source_document_id = stable_id("SRC", file_name, len(text), hashlib.sha1(text.encode("utf-8")).hexdigest()[:12])
     source_documents = [{
@@ -491,18 +495,51 @@ def build_standardized_facts(text, raw, pdf_path=""):
         "raw_text_hash": hashlib.sha256(text.encode("utf-8")).hexdigest(),
     }]
     events = extract_medical_events(text, source_document_id=source_document_id)
+    blood_pressures = build_blood_pressure_facts(
+        raw, events, source_document_id=source_document_id, file_name=file_name
+    )
+    diagnosis_facts = build_diagnosis_facts(
+        raw, events, source_document_id=source_document_id
+    )
+    lab_result_facts = build_lab_result_facts(
+        raw, events, source_document_id=source_document_id,
+        file_name=file_name, text=text,
+    )
+
+    ranges = page_ranges(document, text) if document else []
+    if ranges:
+        for event in events:
+            event["page_start"] = page_number_for_position(
+                ranges, event.get("source_start")
+            )
+            end = event.get("source_end")
+            event["page_end"] = page_number_for_position(
+                ranges, end - 1 if isinstance(end, int) and end > 0 else end
+            )
+        event_pages = {
+            event.get("event_id"): event.get("page_start") for event in events
+        }
+        for record in blood_pressures:
+            if record.get("page_number") in (None, ""):
+                record["page_number"] = page_number_for_position(
+                    ranges, record.get("source_start")
+                )
+        for item in diagnosis_facts:
+            if item.get("page_number") in (None, ""):
+                item["page_number"] = event_pages.get(item.get("event_id"))
+        for item in lab_result_facts:
+            if item.get("page_number") in (None, ""):
+                item["page_number"] = page_number_for_position(
+                    ranges, item.get("source_start")
+                )
+
     return {
         "fact_processing_version": FACT_VERSION,
         "source_documents": source_documents,
         "medical_events": events,
-        "blood_pressures": build_blood_pressure_facts(
-            raw, events, source_document_id=source_document_id, file_name=file_name
-        ),
-        "diagnosis_facts": build_diagnosis_facts(raw, events, source_document_id=source_document_id),
-        "lab_result_facts": build_lab_result_facts(
-            raw, events, source_document_id=source_document_id,
-            file_name=file_name, text=text,
-        ),
+        "blood_pressures": blood_pressures,
+        "diagnosis_facts": diagnosis_facts,
+        "lab_result_facts": lab_result_facts,
     }
 
 
