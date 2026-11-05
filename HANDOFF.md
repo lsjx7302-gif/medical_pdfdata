@@ -392,11 +392,17 @@ test7 3、test8 3、test9 3），5 行标成 `推定时间`（test3 3、test.pdf
    样例重跑后 pending 从 151 收敛到 134，历史/失效 mapping 17 条。
 4. **「不应映射」的同形异义检查**。`tools/review_terminology.py audit` 检查四类冲突：
    rejected 字面在概念库里有同名条目、跨患者复用了 rejected 结论、同一字面出现在
-   其他术语类型、同一 learned 键结论冲突。当前 learned 为 0 条，实际冲突为 0；
-   逻辑由 `tests/test_terminology_audit.py` 覆盖。
+   其他术语类型、同一 learned 键结论冲突。逻辑由 `tests/test_terminology_audit.py`
+   覆盖。2026-11-05 首轮审核后 learned 12 条，audit 报 1 条
+   `rejected_reused_across_patients`（`结缔组织疾病` 跨 2 个患者），已确认是
+   同一类别词的预期复用。
 
-复用率现在仍是 0：必须有人先审第一轮。按术语去重，审 111 个术语即可覆盖 134 行；
-之后同一术语（含 OCR 变体）再出现会直接复用。
+> **2026-11-05 首轮人工审核完成**：10 个 OCR 拼接碎片和 2 行类别词
+> `结缔组织疾病` 标记为 rejected；`慢性心力衰竭急性发作` corrected 到
+> `心力衰竭`（LC-DIS-000007）。pending 从 16 行 / 15 个术语降到 **3 行 / 3 个术语**
+> （`颅内感染`、`肝功能异常`、`急性感染相关性脑病`），按业务决定保持 pending，
+> 等补本地概念或人工指定编码。`terminology_learned` 12 条，已复用 1 条 mapping。
+> 之后同一术语（含 OCR 变体）再出现会直接复用。
 
 注意：术语库版本仍是 `2026.07.1`。如果某个库已经用未纠错的 OCR 字面写过 learned
 结论，这次归一化不会自动命中旧键，需要重审一次或做键迁移；当前样例库没有 learned 行，
@@ -525,6 +531,9 @@ date_overrides 0、errors 0；血压事实仍 20 行、报表仍 19 行，19 条
 16 行 / 15 个术语。剩余 pending：11 行置信度不足、3 行概念库缺词但 ICD-11 有命中、
 2 行概念库缺词且 ICD-11 无可靠命中；外部编码非 equivalent 已清零。
 
+> 2026-11-05 首轮人工审核后 pending 进一步降到 3 行 / 3 个术语，`terminology_learned`
+> 12 条、复用 1 条，详见 3.13 的更新说明。
+
 > 概念库版本仍保持 `2026.07.1`：这次是纯追加（新增概念、别名和外部映射，没有改动
 > 既有概念的身份），且 `terminology_learned` 为 0，不存在按旧版本沉淀的人工结论。
 > 以后如果要在有人工审核结论之后再改概念库，应升版本并处理 `learned` 键迁移。
@@ -593,10 +602,11 @@ ICD-11 作为疾病类唯一外部准入、队列清洗、同意书过滤、关�
    > **OCR 错字不要加到词表里**，加到 `diagnosis_ocr_corrections`。
 2. 检验项目结构化第一版已完成（见 3.17）：常见项目已进 `lab_info` / CSV / JSON。
    后续重点是提高检测时间绑定率、补特殊检验词表、接 LOINC 外部编码、跨入院去重。
-3. 术语审核队列 pending 16 行（15 个术语）：11 行置信度不足、3 行概念库缺词但
-   ICD-11 有命中、2 行概念库缺词且 ICD-11 无可靠命中。高频词和队列清理已做完一轮
-   （见 3.16）；剩余基本是 OCR 碎片、疾病类别词和少数无可靠编码的病名，建议人工
-   过一遍，不再批量补概念。
+3. 术语审核队列 pending 3 行（3 个术语）：`颅内感染`、`肝功能异常`、
+   `急性感染相关性脑病`。2026-11-05 已完成首轮人工审核：12 行 OCR 碎片/类别词
+   标记 rejected，`慢性心力衰竭急性发作` corrected 到 `心力衰竭`；
+   `terminology_learned` 12 条、已复用 1 条。剩余 3 个真实病名没有可靠本地概念/编码，
+   按业务决定保持 pending，等补概念或人工指定编码；诊断表的 `心肌损害` 同样接受未匹配。
 4. MySQL 已改为 Docker 容器（`docker-compose.yml` 里的 `mysql` 服务）：host `localhost`，port `3306`，user `root`，password `root`，database `medical`。启动命令：
 
    ```powershell
