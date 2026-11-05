@@ -54,6 +54,26 @@ class LabExtractionTests(unittest.TestCase):
         self.assertEqual(normalize_lab_unit("umol/L"), "μmol/L")
         self.assertEqual(normalize_lab_unit("mg/dl"), "mg/dL")
 
+    def test_panel_date_within_extended_window_is_bound(self):
+        text = "2026-04-27 清河县中医院\n高血压五项 : " + "无" * 200 + "\n肌酐 169μmol/L"
+        self.assertEqual(self.by_name(text)["肌酐"]["date_time"], "2026-04-27")
+
+    def test_date_beyond_lookback_is_not_bound(self):
+        text = "2026-04-27\n" + "无" * 900 + "\n肌酐 169μmol/L"
+        self.assertEqual(self.by_name(text)["肌酐"]["date_time"], "")
+
+    def test_date_does_not_cross_new_admission_boundary(self):
+        text = (
+            "2024-01-01 第 1 次入院。查血常规：白细胞 10x10^9/L。"
+            + "无" * 80
+            + "第 2 次入院。复查肌酐 100μmol/L"
+        )
+        self.assertEqual(self.by_name(text)["肌酐"]["date_time"], "")
+
+    def test_date_belongs_to_current_admission_header(self):
+        text = "2024-01-01 第 2 次入院。复查肌酐 100μmol/L"
+        self.assertEqual(self.by_name(text)["肌酐"]["date_time"], "2024-01-01")
+
 
 class LabReportRowsTests(unittest.TestCase):
     def test_lab_rows_use_facts_and_standard_concept(self):

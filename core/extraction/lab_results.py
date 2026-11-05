@@ -134,11 +134,32 @@ _DATE_TOKEN_RE = re.compile(
     r"20\d{2}\s*[-/.年]\s*\d{1,2}\s*[-/.月]\s*\d{1,2}\s*日?"
 )
 
+# Panel headers and record dates are often written a few hundred characters
+# before the values (for example "2026-04-27 清河县中医院 高血压五项 : ...").
+# 250 characters was too short to reach them. Do not cross a new admission,
+# progress-note, discharge or consultation boundary: a date from the previous
+# section must not be attached to labs in the next one.
+_DATE_LOOKBACK_CHARS = 800
+_DATE_BOUNDARY_RE = re.compile(
+    r"(第\s*\d+\s*次入院|出院记录|出院诊断|会诊记录|病程记录|查房记录|手术记录)"
+)
+_DATE_BOUNDARY_SLACK = 20
 
-def _nearest_date(text, start, max_back=250):
-    window = text[max(0, start - max_back):start]
+
+def _nearest_date(text, start, max_back=_DATE_LOOKBACK_CHARS):
+    window_start = max(0, start - max_back)
+    window = text[window_start:start]
     matches = list(_DATE_TOKEN_RE.finditer(window))
     for match in reversed(matches):
+        between = window[match.end():]
+        boundaries = list(_DATE_BOUNDARY_RE.finditer(between))
+        # The lab belongs to the last section opened between the date and the
+        # lab. If that boundary is right after the date, the date is that
+        # section's header ("2026-05-01 10:40 主任医师查房记录"). If it is
+        # farther away, the date belongs to an earlier section and must be
+        # skipped.
+        if boundaries and boundaries[-1].start() > _DATE_BOUNDARY_SLACK:
+            continue
         parsed = extract_datetime(match.group(0))
         if parsed:
             return parsed

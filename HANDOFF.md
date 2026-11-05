@@ -539,13 +539,14 @@ date_overrides 0、errors 0；血压事实仍 20 行、报表仍 19 行，19 条
 > 以后如果要在有人工审核结论之后再改概念库，应升版本并处理 `learned` 键迁移。
 
 数据库已写入并核对：`diagnosis_info` 47 行、47 行 `icd11_code` 均非空，
-CSV / JSON `report_rows` / MySQL 逐行比对 0 处不一致；`diagnosis_code_mapping` 124 行，
+CSV / JSON `report_rows` / MySQL 逐行比对 0 处不一致；`diagnosis_code_mapping` 124 行
+（2026-11-05 首轮术语审核后为 112 行），
 `clinical_indicator` 19 行与血压 CSV 一致。`terminology_mapping` 355 行
 （121 当前有效 + 234 历史），`terminology_review` 258 行（16 pending + 242 superseded）。
 
 测试新增 7 个（别名→标准名、报表层用标准名补 ICD、重跑升级 mapping 并关闭 pending、
 ICD-11 作为疾病类唯一外部准入、队列清洗、同意书过滤、关键通知保留）。
-全套当前 193 个用例（`test_mysql_client` 73 / `test_terminology` 25 / `test_bp_llm` 20 / `test_lab_results` 8），
+全套当前 197 个用例（`test_mysql_client` 73 / `test_terminology` 25 / `test_bp_llm` 20 / `test_lab_results` 12），
 在项目 `.venv` 下通过。
 
 ### 3.17 检验项目结构化第一版（2026-10-31）
@@ -558,7 +559,8 @@ ICD-11 作为疾病类唯一外部准入、队列清洗、同意书过滤、关�
 - `core/reporting/report.py`：第四张 CSV `当前结果_检验记录表.csv`；
 - `core/knowledge/facts.py`：`lab_result_facts`，挂医疗事件和原文位置；
 - `db/mysql_client.py`：`lab_info` 表（报表视图，与 CSV 同源）；
-- `tests/test_lab_results.py`：8 个抽取/报表用例，另有 DB 写入用例。
+- `tests/test_lab_results.py`：12 个抽取/报表用例（含 4 个日期窗口/边界用例），
+  另有 DB 写入用例。
 
 第一版口径和边界：
 
@@ -567,16 +569,25 @@ ICD-11 作为疾病类唯一外部准入、队列清洗、同意书过滤、关�
 - 异常标记优先用原文 `↑/↓` 或参考范围；尿蛋白/白细胞酯酶等定性值输出
   `阳性/弱阳性/阴性`；
 - 标本：血细胞默认全血，生化默认血清，凝血默认血浆，尿项目尿液；
-- 时间：优先最近日期（250 字内），否则用医疗事件时间；都没有则留空；
+- 时间：优先最近日期（800 字内，不跨入院/病程/出院/会诊边界），否则用医疗事件时间；
+  都没有则留空；
 - 合理性窗口过滤 OCR 粘连（例如 `血红蛋白 1628g/L` 会被丢弃）；
 - 检验术语第一版**不进入术语审核队列**：报表层直接查本地概念库给标准概念 ID，
   LOINC 和人工审核后续再接；
 - 不做：跨页表格、图片检验单、复杂参考区间、跨入院自动去重。
 
-样例 10 份结果：`lab_info` 233 行；标准概念 233/233；有单位 200/233；
-有检测时间 143/233；样本分布为血清 127 / 全血 87 / 尿液 17 / 血浆 2。
-已知限制：跨入院记录中的重复检验仍保留；约 90 行没有可定位日期；规则词表只覆盖
-常见项目，特殊检验需要继续补。
+样例 10 份结果（2026-11-05 日期窗口扩到 800 字后重跑）：`lab_info` 235 行；
+标准概念 235/235；有单位 202/235；有检测时间 194/235（82.6%）；
+样本分布为血清 130 / 全血 86 / 尿液 17 / 血浆 2。
+已知限制：跨入院记录中的重复检验仍保留（日期变多后有 2 条原本被合并的跨入院记录
+成为独立行）；41 行仍没有可定位日期；规则词表只覆盖常见项目，特殊检验需要继续补。
+
+> **2026-11-05 时间绑定改进**：`_nearest_date()` 的回看窗口从 250 字扩到 800 字，
+> 并新增边界保护：如果日期与检验项之间出现了新的 `第 N 次入院` / 出院记录 /
+> 会诊记录 / 病程记录 / 查房记录 / 手术记录，且日期不紧贴该边界，则丢弃这个日期，
+> 避免把上一次住院的日期绑到下一次住院的检验上。样例绑定率 143/233（61.4%）→
+> 194/235（82.6%）；剩余 41 行主要是 admission_record 20、会诊完成 9、会诊申请 6、
+> 病程记录 4、出院记录 2。测试见 `tests/test_lab_results.py` 的 4 个日期窗口用例。
 
 > **2026-11-05 复核发现并修复**：`tools/verify_db_save.py` 只重放 JSON、不重新抽取，
 > 早期版本漏传 `report_rows`，重放时会删掉 `lab_info` 却无行可插（诊断/血压有从
@@ -590,7 +601,7 @@ ICD-11 作为疾病类唯一外部准入、队列清洗、同意书过滤、关�
 
 目前没有明显运行级 blocker，最近一次状态是：
 
-- 全部测试 193 个：`test_mysql_client` 73 / `test_terminology` 25 / `test_lab_results` 8 / `test_bp_llm` 20 / `test_bp_scope` 19 / `test_bp_time_resolution` 16 / `test_terminology_learned` 10 / `test_privacy` 10 / `test_v5_facts` 7 / `test_terminology_audit` 5。
+- 全部测试 197 个：`test_mysql_client` 73 / `test_terminology` 25 / `test_lab_results` 12 / `test_bp_llm` 20 / `test_bp_scope` 19 / `test_bp_time_resolution` 16 / `test_terminology_learned` 10 / `test_privacy` 10 / `test_v5_facts` 7 / `test_terminology_audit` 5。
 - 语法检查的模块已随目录拆分更新，见第 5 节的命令。
 - `tools\verify_db_save.py`：数据库写入成功。
 - 当前 CSV 已重新生成。
@@ -634,7 +645,7 @@ ICD-11 作为疾病类唯一外部准入、队列清洗、同意书过滤、关�
 
 1. 先不要大改架构，继续保持“统一出口 `report_rows`”。
 2. 检验指标第一版标准行已完成（3.17）。后续：
-   - 提高检测时间绑定率（当前 143/233）
+   - 提高检测时间绑定率（当前 194/235；剩余 41 行，主要是入院记录和会诊记录）
    - 扩充特殊检验词表，减少未识别项目
    - 接 LOINC 外部编码，让检验术语进入正常审核/复用
    - 跨入院记录去重，保留“同一次检测”而不是重复原文
@@ -794,7 +805,7 @@ core/reporting/     结构化字段 → 报表
 （此后只有血压口径收窄（见 3.8）、审核结论复用（见 3.9）、存档保留策略（见 3.10）、
 ICD-11 自动通过条件（见 3.11）、动态血压日期/复核状态（见 3.12）、术语审核队列
 （见 3.13）、两层判重口径（见 3.14）、动态血压 LLM 兜底（见 3.15）和诊断表
-ICD-11 编码列（见 3.16）改过行为，当前 193 个用例）。
+ICD-11 编码列（见 3.16）改过行为，当前 197 个用例）。
 
 核心代码：
 
@@ -838,7 +849,7 @@ python tools\generate_detailed_manual.py    # 详细说明书 docx
 python tools\build_project_qa_docx.py       # 项目问答 docx
 ```
 
-测试（193 个用例）：
+测试（197 个用例）：
 
 - `tests/test_privacy.py`
 - `tests/test_mysql_client.py`
@@ -860,7 +871,7 @@ python tools\build_project_qa_docx.py       # 项目问答 docx
 - 总览：10
 - 血压：19（2026-10 口径收窄后；收窄前为 104，见 3.8。事实表 20 行，多出的 1 行来自 test.pdf 的 163/80）
 - 诊断：47
-- 检验：233（2026-10-31 第一版）
+- 检验：235（2026-11-05 日期窗口改进后；第一版为 233）
 
 `test9.pdf` 诊断实际输出（4 行）：
 
