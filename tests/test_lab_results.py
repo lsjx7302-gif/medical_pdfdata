@@ -54,6 +54,57 @@ class LabExtractionTests(unittest.TestCase):
         self.assertEqual(normalize_lab_unit("umol/L"), "μmol/L")
         self.assertEqual(normalize_lab_unit("mg/dl"), "mg/dL")
 
+    def test_special_lab_items_and_units(self):
+        items = self.by_name(
+            "谷氨酰转肽酶 109U/L, 碱性磷酸酶 55U/L, 直接胆红素 0.8μmol/L, "
+            "肌酸激酶 31U/L; 促甲状腺激素 2.42uIU/ml, 游离甲状腺素 1.21ng/dL; "
+            "胰岛素 ( 空腹 )97.21 hU/ml, C 肽 ( 半小时 )19.189ng/ml; "
+            "血沉 30mm/h, 同型半胱氨酸 31.02μmol/L, 载脂蛋白B 1.24g/L, "
+            "补体C3 1.741g/L"
+        )
+        self.assertEqual(items["谷氨酰转肽酶"]["unit"], "U/L")
+        self.assertEqual(items["促甲状腺激素"]["unit"], "μIU/mL")
+        self.assertEqual(items["游离甲状腺素"]["unit"], "ng/dL")
+        self.assertEqual(items["胰岛素"]["value"], "97.21")
+        self.assertEqual(items["胰岛素"]["unit"], "μU/mL")
+        self.assertEqual(items["C肽"]["value"], "19.189")
+        self.assertEqual(items["C肽"]["unit"], "ng/mL")
+        self.assertEqual(items["血沉"]["unit"], "mm/h")
+        self.assertEqual(items["同型半胱氨酸"]["unit"], "μmol/L")
+        self.assertEqual(items["载脂蛋白B"]["unit"], "g/L")
+        self.assertEqual(items["补体C3"]["value"], "1.741")
+
+    def test_ocr_unit_variants(self):
+        items = self.by_name(
+            "C 肽 1.54nmol1/L, 游离甲状腺素 1.21ng/d1l, "
+            "淋巴细胞百分数 15.1$, 促甲状腺激素 47. ImIU/L"
+        )
+        self.assertEqual(items["C肽"]["unit"], "nmol/L")
+        self.assertEqual(items["游离甲状腺素"]["unit"], "ng/dL")
+        self.assertEqual(items["淋巴细胞百分数"]["unit"], "%")
+        self.assertEqual(items["促甲状腺激素"]["unit"], "mIU/L")
+
+    def test_arr_ratio_is_not_renin(self):
+        items = self.by_name(
+            "醛固酮 / 肾素 ( 立位 ) 0.11; 肾素 ( 立位 ) 7.06uIU/ml"
+        )
+        self.assertEqual(items["肾素"]["value"], "7.06")
+
+    def test_bare_pg_is_rejected_for_hormones(self):
+        self.assertNotIn(
+            "促肾上腺皮质激素", self.by_name("促肾上腺皮质激素 20.7pg")
+        )
+
+    def test_unit_number_normalization_extras(self):
+        self.assertEqual(normalize_lab_unit("pg/ml"), "pg/mL")
+        self.assertEqual(normalize_lab_unit("uIU/ml"), "μIU/mL")
+        self.assertEqual(normalize_lab_unit("nmol1/L"), "nmol/L")
+        self.assertEqual(normalize_lab_unit("mm/h"), "mm/h")
+        self.assertEqual(normalize_lab_unit("fL"), "fL")
+        self.assertEqual(normalize_lab_unit("W%"), "%")
+        self.assertEqual(normalize_lab_unit("$"), "%")
+        self.assertEqual(normalize_lab_unit("L/L"), "L/L")
+
     def test_panel_date_within_extended_window_is_bound(self):
         text = "2026-04-27 清河县中医院\n高血压五项 : " + "无" * 200 + "\n肌酐 169μmol/L"
         self.assertEqual(self.by_name(text)["肌酐"]["date_time"], "2026-04-27")

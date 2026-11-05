@@ -54,6 +54,47 @@ LAB_ITEMS = [
     {"name": "尿白细胞", "aliases": ["尿白细胞"], "unit": "/HP", "specimen": "尿液"},
     {"name": "尿红细胞", "aliases": ["尿红细胞"], "unit": "/HPF", "specimen": "尿液"},
     {"name": "白细胞酯酶", "aliases": ["白细胞酯酶"], "unit": "", "specimen": "尿液"},
+    # Differential / red-cell indices.
+    {"name": "淋巴细胞百分数", "aliases": ["淋巴细胞百分数", "淋巴细胞百分比"], "unit": "%", "specimen": "全血"},
+    {"name": "中性粒细胞绝对值", "aliases": ["中性粒细胞绝对值"], "unit": "10^9/L", "specimen": "全血"},
+    {"name": "淋巴细胞绝对值", "aliases": ["淋巴细胞绝对值"], "unit": "10^9/L", "specimen": "全血"},
+    {"name": "红细胞压积", "aliases": ["红细胞压积", "血细胞比容", "HCT"], "unit": "%", "specimen": "全血"},
+    {"name": "平均红细胞体积", "aliases": ["平均红细胞体积", "MCV"], "unit": "fL", "specimen": "全血"},
+    {"name": "平均红细胞血红蛋白量", "aliases": ["平均红细胞血红蛋白量", "MCH"], "unit": "pg", "specimen": "全血"},
+    {"name": "平均红细胞血红蛋白浓度", "aliases": ["平均红细胞血红蛋白浓度", "MCHC"], "unit": "g/L", "specimen": "全血"},
+    # Liver / muscle / cardiac.
+    {"name": "谷氨酰转肽酶", "aliases": ["谷氨酰转肽酶", "γ-谷氨酰转肽酶", "y-谷氨酰转肽酶", "r-谷氨酰转肽酶", "GGT"], "unit": "U/L", "specimen": "血清"},
+    {"name": "碱性磷酸酶", "aliases": ["碱性磷酸酶", "ALP"], "unit": "U/L", "specimen": "血清"},
+    {"name": "直接胆红素", "aliases": ["直接胆红素", "DBIL"], "unit": "μmol/L", "specimen": "血清"},
+    {"name": "肌酸激酶", "aliases": ["肌酸激酶", "CK"], "unit": "U/L", "specimen": "血清"},
+    {"name": "B型钠尿肽", "aliases": ["B型钠尿肽", "B 型钠尿肽", "B型钠尿肽定量测定", "脑钠肽", "脑钠肽定量测定", "BNP", "NT-proBNP"], "unit": "pg/mL", "specimen": "血清"},
+    {"name": "肌红蛋白", "aliases": ["肌红蛋白"], "unit": "ng/mL", "specimen": "血清"},
+    # Thyroid.
+    {"name": "促甲状腺激素", "aliases": ["促甲状腺激素", "促甲状腺素", "TSH"], "unit": "μIU/mL", "specimen": "血清"},
+    {"name": "游离三碘甲状原氨酸", "aliases": ["游离三碘甲状原氨酸", "游离T3", "FT3"], "unit": "pg/mL", "specimen": "血清"},
+    {"name": "游离甲状腺素", "aliases": ["游离甲状腺素", "游离T4", "FT4"], "unit": "pg/dL", "specimen": "血清"},
+    {"name": "三碘甲状原氨酸", "aliases": ["三碘甲状原氨酸", "总T3", "TT3"], "unit": "ng/mL", "specimen": "血清"},
+    {"name": "甲状腺素", "aliases": ["甲状腺素", "总T4", "TT4"], "unit": "μg/dL", "specimen": "血清"},
+    # Adrenal / renin-angiotensin.
+    {"name": "促肾上腺皮质激素", "aliases": ["促肾上腺皮质激素", "促肾上腺皮质激素测定", "ACTH"], "unit": "pg/mL", "specimen": "血浆"},
+    {"name": "皮质醇", "aliases": ["皮质醇", "皮质醇测定"], "unit": "ng/dL", "specimen": "血清"},
+    {"name": "醛固酮", "aliases": ["醛固酮", "醛固酮测定"], "unit": "ng/dL", "specimen": "血清"},
+    {"name": "肾素", "aliases": ["肾素", "肾素活性"], "unit": "μIU/mL", "specimen": "血浆"},
+    {"name": "血管紧张素II", "aliases": ["血管紧张素II", "血管紧张素 II", "AngII"], "unit": "pg/dL", "specimen": "血浆"},
+    # Diabetes / insulin resistance.
+    {"name": "胰岛素", "aliases": ["胰岛素", "空腹胰岛素"], "unit": "μU/mL", "specimen": "血清"},
+    {"name": "C肽", "aliases": ["C肽", "C 肽", "C-肽"], "unit": "ng/mL", "specimen": "血清"},
+    # Inflammation / iron / lipids / complement / coagulation.
+    {"name": "血沉", "aliases": ["血沉", "红细胞沉降率", "ESR"], "unit": "mm/h", "specimen": "全血"},
+    {"name": "同型半胱氨酸", "aliases": ["同型半胱氨酸", "血同型半胱氨酸", "同型半胱氨酸测定", "HCY"], "unit": "μmol/L", "specimen": "血清"},
+    {"name": "总铁结合力", "aliases": ["总铁结合力", "TIBC"], "unit": "μmol/L", "specimen": "血清"},
+    {"name": "载脂蛋白A1", "aliases": ["载脂蛋白A1", "载脂蛋白AI", "载脂蛋白 A1", "载脂蛋白 Al", "ApoA1", "ApoAI"], "unit": "g/L", "specimen": "血清"},
+    {"name": "载脂蛋白B", "aliases": ["载脂蛋白B", "载脂蛋白 B", "ApoB"], "unit": "g/L", "specimen": "血清"},
+    {"name": "补体C3", "aliases": ["补体C3", "补体 C3"], "unit": "g/L", "specimen": "血清"},
+    {"name": "补体C4", "aliases": ["补体C4", "补体 C4"], "unit": "g/L", "specimen": "血清"},
+    {"name": "纤维蛋白原", "aliases": ["纤维蛋白原", "FIB"], "unit": "g/L", "specimen": "血浆"},
+    {"name": "25-羟基维生素D", "aliases": ["25-羟基维生素D", "25-羟维生素D", "25-0H维生素D", "25-OH维生素D", "维生素 D"], "unit": "ng/mL", "specimen": "血清"},
+    {"name": "甲状旁腺激素", "aliases": ["甲状旁腺激素", "甲状旁腺激素测定", "PTH"], "unit": "pg/mL", "specimen": "血清"},
 ]
 
 # Deliberately broad plausibility windows; they only reject OCR concatenation
@@ -93,6 +134,41 @@ PLAUSIBLE_RANGES = {
     "D-二聚体": (0, 100),
     "尿白细胞": (0, 10000),
     "尿红细胞": (0, 10000),
+    "淋巴细胞百分数": (0, 100),
+    "中性粒细胞绝对值": (0, 200),
+    "淋巴细胞绝对值": (0, 200),
+    "红细胞压积": (0, 100),
+    "平均红细胞体积": (0, 300),
+    "平均红细胞血红蛋白量": (0, 100),
+    "平均红细胞血红蛋白浓度": (0, 1000),
+    "谷氨酰转肽酶": (0, 20000),
+    "碱性磷酸酶": (0, 20000),
+    "直接胆红素": (0, 1000),
+    "肌酸激酶": (0, 100000),
+    "B型钠尿肽": (0, 100000),
+    "肌红蛋白": (0, 100000),
+    "促甲状腺激素": (0, 1000),
+    "游离三碘甲状原氨酸": (0, 100),
+    "游离甲状腺素": (0, 100),
+    "三碘甲状原氨酸": (0, 1000),
+    "甲状腺素": (0, 1000),
+    "促肾上腺皮质激素": (0, 10000),
+    "皮质醇": (0, 10000),
+    "醛固酮": (0, 100000),
+    "肾素": (0, 100000),
+    "血管紧张素II": (0, 100000),
+    "胰岛素": (0, 100000),
+    "C肽": (0, 10000),
+    "血沉": (0, 300),
+    "同型半胱氨酸": (0, 1000),
+    "总铁结合力": (0, 500),
+    "载脂蛋白A1": (0, 20),
+    "载脂蛋白B": (0, 20),
+    "补体C3": (0, 20),
+    "补体C4": (0, 20),
+    "纤维蛋白原": (0, 20),
+    "25-羟基维生素D": (0, 1000),
+    "甲状旁腺激素": (0, 10000),
 }
 
 _ALIAS_LOOKUP = {}
@@ -107,10 +183,28 @@ _ALIAS_PATTERN = re.compile(
 
 _NUMBER_RE = re.compile(r"\s*([<>]?)\s*(-?\d+(?:\s*\.\s*\d+)?)")
 _QUALITATIVE_RE = re.compile(r"\s*(\+-|\+{1,4}|\d\+)")
-_VALUE_GAP_RE = re.compile(r"\s*(?:(?:最低|最高|为|约|值|结果)\s*)*")
+# Only skip words that can label a sampling time/position. Do not skip an
+# arbitrary parenthetical: OCR often leaves broken brackets around a time range
+# such as "(08:00-16:00-00:00》", and swallowing part of it would parse a bogus
+# value ("00") as the lab result.
+_QUALIFIER = r"(?:空腹|餐后|随机|立位|卧位|坐位|晨|夜间|睡前|半\s*小\s*时|(?:0?\.5|\d)\s*小\s*时|[A-Za-z]{1,6})"
+_VALUE_GAP_RE = re.compile(
+    r"\s*(?:(?:最低|最高|为|约|值|结果)\s*)*"
+    r"(?:[\(（]\s*" + _QUALIFIER + r"\s*[\)）》]?\s*)?"
+    r"(?:(?:最低|最高|为|约|值|结果)\s*)*"
+)
 _UNIT_RE = re.compile(
-    r"^\s*(#?\s*[lI|]?\s*[xX*×]?\s*10\s*[\^]?\s*[\"“”「”]?\s*(?:9|12)\s*/\s*L"
+    r"^\s*[.,;:]*\s*(#?\s*[lI|]?\s*[xX*×]?\s*10\s*[\^]?\s*[\"“”「”]?\s*(?:9|12)\s*/\s*L"
+    r"|[li]?\s*pg\s*/\s*mL"
+    r"|p[ge]\s*/\s*d[1lLq]l?"
+    r"|[li]?ng\s*/\s*d[1lLq]l?"
+    r"|[uμh]\s*IU\s*/\s*mL"
+    r"|[Il]?\s*mIU\s*/\s*L"
+    r"|[uμh4n]\s*U\s*/\s*mL"
+    r"|[li]?\s*pmol\s*/\s*L"
+    r"|nm[o0][1lL]*\s*/\s*L"
     r"|g\s*/\s*L"
+    r"|g\s*/\s*dL"
     r"|mg\s*/\s*[dD][lL]"
     r"|mg\s*/\s*L"
     r"|ng\s*/\s*mL"
@@ -119,7 +213,12 @@ _UNIT_RE = re.compile(
     r"|[uμh4]\s*mol\s*/\s*L"
     r"|U\s*/\s*L"
     r"|IU\s*/\s*L"
-    r"|%"
+    r"|mm\s*/\s*h"
+    r"|L\s*/\s*L"
+    r"|f[lL]\b"
+    r"|pg\b"
+    r"|[Ww]?%"
+    r"|\$"
     r"|s\b"
     r"|/HPF?"
     r"|ml/min/1\.73m2"
@@ -177,23 +276,53 @@ def normalize_lab_unit(unit):
     compact = re.sub(r"\s+", "", value)
     if re.search(r"10[\^]?[\"“”「”]?(?:9|12)/L", compact):
         return "10^9/L" if "9" in compact else "10^12/L"
+    if re.search(r"[li]?pg/ml", compact, re.IGNORECASE):
+        return "pg/mL"
+    if re.search(r"p[ge]/d[1lLq]l?", compact, re.IGNORECASE):
+        return "pg/dL"
+    if re.search(r"[li]?ng/d[1lLq]l?", compact, re.IGNORECASE):
+        return "ng/dL"
+    if re.search(r"[uμh]iu/ml", compact, re.IGNORECASE):
+        return "μIU/mL"
+    if re.search(r"[il]?miu/l", compact, re.IGNORECASE):
+        return "mIU/L"
+    if re.search(r"[uμh4n]u/ml", compact, re.IGNORECASE):
+        return "μU/mL"
+    if re.search(r"[li]?pmol/l", compact, re.IGNORECASE):
+        return "pmol/L"
+    if re.search(r"nm[o0][1lL]*/l", compact, re.IGNORECASE):
+        return "nmol/L"
     if re.search(r"[uμh4]mol/L", compact, re.IGNORECASE):
         return "μmol/L"
     if re.search(r"mmo[1lI]/L", compact):
         return "mmol/L"
+    if re.search(r"[uμ]g/dl", compact, re.IGNORECASE):
+        return "μg/dL"
     if re.search(r"mg/dl", compact, re.IGNORECASE):
         return "mg/dL"
     if re.search(r"ng/ml", compact, re.IGNORECASE):
         return "ng/mL"
     if re.search(r"mg/l", compact, re.IGNORECASE):
         return "mg/L"
+    if re.search(r"g/dl", compact, re.IGNORECASE):
+        return "g/dL"
     if re.search(r"g/l", compact, re.IGNORECASE):
         return "g/L"
     if re.search(r"iu/l", compact, re.IGNORECASE):
         return "IU/L"
     if re.search(r"u/l", compact, re.IGNORECASE):
         return "U/L"
-    if compact in {"%", "/HP", "/HPF", "s", "次/分"}:
+    if re.search(r"mm/h", compact, re.IGNORECASE):
+        return "mm/h"
+    if compact.lower() == "fl":
+        return "fL"
+    if compact.lower() == "pg":
+        return "pg"
+    if compact.lower() == "l/l":
+        return "L/L"
+    if compact == "$" or re.fullmatch(r"[Ww]?%", compact):
+        return "%"
+    if compact in {"/HP", "/HPF", "s", "次/分"}:
         return compact
     if compact.lower().startswith("ml/min"):
         return "ml/min/1.73m2"
@@ -282,6 +411,15 @@ def extract_lab_results(text):
         name = _canonical_name(item, specimen)
         if not name:
             continue
+        # "醛固酮 / 肾素 ( 立位 ) 0.11" is the ARR ratio, not a renin result.
+        if name == "肾素" and text[max(0, start - 8):start].replace(" ", "").endswith("/"):
+            continue
+        # OCR sometimes splits "游离甲状腺素" into "HS\n甲状腺素"; the bare
+        # alias must not become a second total-T4 result.
+        if name in {"甲状腺素", "三碘甲状原氨酸"}:
+            prefix = text[max(0, start - 4):start]
+            if "游离" in prefix or prefix.strip().endswith(("HS", "hs")):
+                continue
         unit_match = None
         if qualitative:
             raw_value = qualitative.group(1)
@@ -299,6 +437,10 @@ def extract_lab_results(text):
             unit = normalize_lab_unit(unit_match.group(1)) if unit_match else ""
             raw_value = raw_value + (unit_match.group(1) if unit_match else "")
             confidence = 0.90 if unit else 0.80
+        # Bare pg/fL only belong to red-cell indices. Anywhere else they are
+        # usually a truncated pg/mL / fL unit from OCR, not a real unit.
+        if unit in {"pg", "fL"} and name not in {"平均红细胞血红蛋白量", "平均红细胞体积"}:
+            continue
         unit_end = cursor + (unit_match.end() if unit_match else 0)
         tail = rest[unit_end:]
         range_match = _RANGE_RE.match(tail)

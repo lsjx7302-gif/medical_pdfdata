@@ -2057,6 +2057,615 @@
         "leukocyte esterase"
       ],
       "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-LAB-000036",
+      "term_type": "laboratory",
+      "preferred_name": "淋巴细胞百分数",
+      "definition": "淋巴细胞百分数测量项目概念。",
+      "aliases": [
+        "淋巴细胞百分比"
+      ],
+      "external_mappings": [],
+      "context_keywords": [
+        "淋巴细胞百分数",
+        "淋巴细胞百分比",
+        "%"
+      ],
+      "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-LAB-000037",
+      "term_type": "laboratory",
+      "preferred_name": "中性粒细胞绝对值",
+      "definition": "中性粒细胞绝对值测量项目概念。",
+      "aliases": [],
+      "external_mappings": [],
+      "context_keywords": [
+        "中性粒细胞绝对值",
+        "10^9/L"
+      ],
+      "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-LAB-000038",
+      "term_type": "laboratory",
+      "preferred_name": "淋巴细胞绝对值",
+      "definition": "淋巴细胞绝对值测量项目概念。",
+      "aliases": [],
+      "external_mappings": [],
+      "context_keywords": [
+        "淋巴细胞绝对值",
+        "10^9/L"
+      ],
+      "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-LAB-000039",
+      "term_type": "laboratory",
+      "preferred_name": "红细胞压积",
+      "definition": "红细胞压积测量项目概念。",
+      "aliases": [
+        "血细胞比容",
+        "HCT"
+      ],
+      "external_mappings": [],
+      "context_keywords": [
+        "红细胞压积",
+        "血细胞比容",
+        "HCT",
+        "%"
+      ],
+      "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-LAB-000040",
+      "term_type": "laboratory",
+      "preferred_name": "平均红细胞体积",
+      "definition": "平均红细胞体积测量项目概念。",
+      "aliases": [
+        "MCV"
+      ],
+      "external_mappings": [],
+      "context_keywords": [
+        "平均红细胞体积",
+        "MCV",
+        "fL"
+      ],
+      "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-LAB-000041",
+      "term_type": "laboratory",
+      "preferred_name": "平均红细胞血红蛋白量",
+      "definition": "平均红细胞血红蛋白量测量项目概念。",
+      "aliases": [
+        "MCH"
+      ],
+      "external_mappings": [],
+      "context_keywords": [
+        "平均红细胞血红蛋白量",
+        "MCH",
+        "pg"
+      ],
+      "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-LAB-000042",
+      "term_type": "laboratory",
+      "preferred_name": "平均红细胞血红蛋白浓度",
+      "definition": "平均红细胞血红蛋白浓度测量项目概念。",
+      "aliases": [
+        "MCHC"
+      ],
+      "external_mappings": [],
+      "context_keywords": [
+        "平均红细胞血红蛋白浓度",
+        "MCHC",
+        "g/L"
+      ],
+      "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-LAB-000043",
+      "term_type": "laboratory",
+      "preferred_name": "谷氨酰转肽酶",
+      "definition": "谷氨酰转肽酶测量项目概念。",
+      "aliases": [
+        "γ-谷氨酰转肽酶",
+        "y-谷氨酰转肽酶",
+        "r-谷氨酰转肽酶",
+        "GGT"
+      ],
+      "external_mappings": [],
+      "context_keywords": [
+        "谷氨酰转肽酶",
+        "γ-谷氨酰转肽酶",
+        "y-谷氨酰转肽酶",
+        "r-谷氨酰转肽酶",
+        "GGT",
+        "U/L"
+      ],
+      "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-LAB-000044",
+      "term_type": "laboratory",
+      "preferred_name": "碱性磷酸酶",
+      "definition": "碱性磷酸酶测量项目概念。",
+      "aliases": [
+        "ALP"
+      ],
+      "external_mappings": [],
+      "context_keywords": [
+        "碱性磷酸酶",
+        "ALP",
+        "U/L"
+      ],
+      "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-LAB-000045",
+      "term_type": "laboratory",
+      "preferred_name": "直接胆红素",
+      "definition": "直接胆红素测量项目概念。",
+      "aliases": [
+        "DBIL"
+      ],
+      "external_mappings": [],
+      "context_keywords": [
+        "直接胆红素",
+        "DBIL",
+        "μmol/L"
+      ],
+      "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-LAB-000046",
+      "term_type": "laboratory",
+      "preferred_name": "肌酸激酶",
+      "definition": "肌酸激酶测量项目概念。",
+      "aliases": [
+        "CK"
+      ],
+      "external_mappings": [],
+      "context_keywords": [
+        "肌酸激酶",
+        "CK",
+        "U/L"
+      ],
+      "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-LAB-000047",
+      "term_type": "laboratory",
+      "preferred_name": "B型钠尿肽",
+      "definition": "B型钠尿肽测量项目概念。",
+      "aliases": [
+        "B 型钠尿肽",
+        "B型钠尿肽定量测定",
+        "脑钠肽",
+        "脑钠肽定量测定",
+        "BNP",
+        "NT-proBNP"
+      ],
+      "external_mappings": [],
+      "context_keywords": [
+        "B型钠尿肽",
+        "B 型钠尿肽",
+        "B型钠尿肽定量测定",
+        "脑钠肽",
+        "脑钠肽定量测定",
+        "BNP",
+        "NT-proBNP",
+        "pg/mL"
+      ],
+      "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-LAB-000048",
+      "term_type": "laboratory",
+      "preferred_name": "肌红蛋白",
+      "definition": "肌红蛋白测量项目概念。",
+      "aliases": [],
+      "external_mappings": [],
+      "context_keywords": [
+        "肌红蛋白",
+        "ng/mL"
+      ],
+      "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-LAB-000049",
+      "term_type": "laboratory",
+      "preferred_name": "促甲状腺激素",
+      "definition": "促甲状腺激素测量项目概念。",
+      "aliases": [
+        "促甲状腺素",
+        "TSH"
+      ],
+      "external_mappings": [],
+      "context_keywords": [
+        "促甲状腺激素",
+        "促甲状腺素",
+        "TSH",
+        "μIU/mL"
+      ],
+      "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-LAB-000050",
+      "term_type": "laboratory",
+      "preferred_name": "游离三碘甲状原氨酸",
+      "definition": "游离三碘甲状原氨酸测量项目概念。",
+      "aliases": [
+        "游离T3",
+        "FT3"
+      ],
+      "external_mappings": [],
+      "context_keywords": [
+        "游离三碘甲状原氨酸",
+        "游离T3",
+        "FT3",
+        "pg/mL"
+      ],
+      "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-LAB-000051",
+      "term_type": "laboratory",
+      "preferred_name": "游离甲状腺素",
+      "definition": "游离甲状腺素测量项目概念。",
+      "aliases": [
+        "游离T4",
+        "FT4"
+      ],
+      "external_mappings": [],
+      "context_keywords": [
+        "游离甲状腺素",
+        "游离T4",
+        "FT4",
+        "pg/dL"
+      ],
+      "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-LAB-000052",
+      "term_type": "laboratory",
+      "preferred_name": "三碘甲状原氨酸",
+      "definition": "三碘甲状原氨酸测量项目概念。",
+      "aliases": [
+        "总T3",
+        "TT3"
+      ],
+      "external_mappings": [],
+      "context_keywords": [
+        "三碘甲状原氨酸",
+        "总T3",
+        "TT3",
+        "ng/mL"
+      ],
+      "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-LAB-000053",
+      "term_type": "laboratory",
+      "preferred_name": "甲状腺素",
+      "definition": "甲状腺素测量项目概念。",
+      "aliases": [
+        "总T4",
+        "TT4"
+      ],
+      "external_mappings": [],
+      "context_keywords": [
+        "甲状腺素",
+        "总T4",
+        "TT4",
+        "μg/dL"
+      ],
+      "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-LAB-000054",
+      "term_type": "laboratory",
+      "preferred_name": "促肾上腺皮质激素",
+      "definition": "促肾上腺皮质激素测量项目概念。",
+      "aliases": [
+        "促肾上腺皮质激素测定",
+        "ACTH"
+      ],
+      "external_mappings": [],
+      "context_keywords": [
+        "促肾上腺皮质激素",
+        "促肾上腺皮质激素测定",
+        "ACTH",
+        "pg/mL"
+      ],
+      "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-LAB-000055",
+      "term_type": "laboratory",
+      "preferred_name": "皮质醇",
+      "definition": "皮质醇测量项目概念。",
+      "aliases": [
+        "皮质醇测定"
+      ],
+      "external_mappings": [],
+      "context_keywords": [
+        "皮质醇",
+        "皮质醇测定",
+        "ng/dL"
+      ],
+      "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-LAB-000056",
+      "term_type": "laboratory",
+      "preferred_name": "醛固酮",
+      "definition": "醛固酮测量项目概念。",
+      "aliases": [
+        "醛固酮测定"
+      ],
+      "external_mappings": [],
+      "context_keywords": [
+        "醛固酮",
+        "醛固酮测定",
+        "ng/dL"
+      ],
+      "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-LAB-000057",
+      "term_type": "laboratory",
+      "preferred_name": "肾素",
+      "definition": "肾素测量项目概念。",
+      "aliases": [
+        "肾素活性"
+      ],
+      "external_mappings": [],
+      "context_keywords": [
+        "肾素",
+        "肾素活性",
+        "μIU/mL"
+      ],
+      "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-LAB-000058",
+      "term_type": "laboratory",
+      "preferred_name": "血管紧张素II",
+      "definition": "血管紧张素II测量项目概念。",
+      "aliases": [
+        "血管紧张素 II",
+        "AngII"
+      ],
+      "external_mappings": [],
+      "context_keywords": [
+        "血管紧张素II",
+        "血管紧张素 II",
+        "AngII",
+        "pg/dL"
+      ],
+      "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-LAB-000059",
+      "term_type": "laboratory",
+      "preferred_name": "胰岛素",
+      "definition": "胰岛素测量项目概念。",
+      "aliases": [
+        "空腹胰岛素"
+      ],
+      "external_mappings": [],
+      "context_keywords": [
+        "胰岛素",
+        "空腹胰岛素",
+        "μU/mL"
+      ],
+      "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-LAB-000060",
+      "term_type": "laboratory",
+      "preferred_name": "C肽",
+      "definition": "C肽测量项目概念。",
+      "aliases": [
+        "C 肽",
+        "C-肽"
+      ],
+      "external_mappings": [],
+      "context_keywords": [
+        "C肽",
+        "C 肽",
+        "C-肽",
+        "ng/mL"
+      ],
+      "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-LAB-000061",
+      "term_type": "laboratory",
+      "preferred_name": "血沉",
+      "definition": "血沉测量项目概念。",
+      "aliases": [
+        "红细胞沉降率",
+        "ESR"
+      ],
+      "external_mappings": [],
+      "context_keywords": [
+        "血沉",
+        "红细胞沉降率",
+        "ESR",
+        "mm/h"
+      ],
+      "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-LAB-000062",
+      "term_type": "laboratory",
+      "preferred_name": "同型半胱氨酸",
+      "definition": "同型半胱氨酸测量项目概念。",
+      "aliases": [
+        "血同型半胱氨酸",
+        "同型半胱氨酸测定",
+        "HCY"
+      ],
+      "external_mappings": [],
+      "context_keywords": [
+        "同型半胱氨酸",
+        "血同型半胱氨酸",
+        "同型半胱氨酸测定",
+        "HCY",
+        "μmol/L"
+      ],
+      "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-LAB-000063",
+      "term_type": "laboratory",
+      "preferred_name": "总铁结合力",
+      "definition": "总铁结合力测量项目概念。",
+      "aliases": [
+        "TIBC"
+      ],
+      "external_mappings": [],
+      "context_keywords": [
+        "总铁结合力",
+        "TIBC",
+        "μmol/L"
+      ],
+      "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-LAB-000064",
+      "term_type": "laboratory",
+      "preferred_name": "载脂蛋白A1",
+      "definition": "载脂蛋白A1测量项目概念。",
+      "aliases": [
+        "载脂蛋白AI",
+        "载脂蛋白 A1",
+        "载脂蛋白 Al",
+        "ApoA1",
+        "ApoAI"
+      ],
+      "external_mappings": [],
+      "context_keywords": [
+        "载脂蛋白A1",
+        "载脂蛋白AI",
+        "载脂蛋白 A1",
+        "载脂蛋白 Al",
+        "ApoA1",
+        "ApoAI",
+        "g/L"
+      ],
+      "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-LAB-000065",
+      "term_type": "laboratory",
+      "preferred_name": "载脂蛋白B",
+      "definition": "载脂蛋白B测量项目概念。",
+      "aliases": [
+        "载脂蛋白 B",
+        "ApoB"
+      ],
+      "external_mappings": [],
+      "context_keywords": [
+        "载脂蛋白B",
+        "载脂蛋白 B",
+        "ApoB",
+        "g/L"
+      ],
+      "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-LAB-000066",
+      "term_type": "laboratory",
+      "preferred_name": "补体C3",
+      "definition": "补体C3测量项目概念。",
+      "aliases": [
+        "补体 C3"
+      ],
+      "external_mappings": [],
+      "context_keywords": [
+        "补体C3",
+        "补体 C3",
+        "g/L"
+      ],
+      "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-LAB-000067",
+      "term_type": "laboratory",
+      "preferred_name": "补体C4",
+      "definition": "补体C4测量项目概念。",
+      "aliases": [
+        "补体 C4"
+      ],
+      "external_mappings": [],
+      "context_keywords": [
+        "补体C4",
+        "补体 C4",
+        "g/L"
+      ],
+      "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-LAB-000068",
+      "term_type": "laboratory",
+      "preferred_name": "纤维蛋白原",
+      "definition": "纤维蛋白原测量项目概念。",
+      "aliases": [
+        "FIB"
+      ],
+      "external_mappings": [],
+      "context_keywords": [
+        "纤维蛋白原",
+        "FIB",
+        "g/L"
+      ],
+      "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-LAB-000069",
+      "term_type": "laboratory",
+      "preferred_name": "25-羟基维生素D",
+      "definition": "25-羟基维生素D测量项目概念。",
+      "aliases": [
+        "25-羟维生素D",
+        "25-0H维生素D",
+        "25-OH维生素D",
+        "维生素 D"
+      ],
+      "external_mappings": [],
+      "context_keywords": [
+        "25-羟基维生素D",
+        "25-羟维生素D",
+        "25-0H维生素D",
+        "25-OH维生素D",
+        "维生素 D",
+        "ng/mL"
+      ],
+      "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-LAB-000070",
+      "term_type": "laboratory",
+      "preferred_name": "甲状旁腺激素",
+      "definition": "甲状旁腺激素测量项目概念。",
+      "aliases": [
+        "甲状旁腺激素测定",
+        "PTH"
+      ],
+      "external_mappings": [],
+      "context_keywords": [
+        "甲状旁腺激素",
+        "甲状旁腺激素测定",
+        "PTH",
+        "pg/mL"
+      ],
+      "negative_keywords": []
     }
   ]
 }
