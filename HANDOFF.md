@@ -11,15 +11,16 @@
 这个项目是在做“医疗 PDF 病历结构化抽取与术语标准化”。目标不是简单把 PDF 文字识别出来，而是把病历里的关键信息稳定抽成结构化数据，并同步保存到：
 
 - JSON 运行结果：`output/json/*.json`
-- 三个 CSV 表：`output/tables/当前结果_总览表.csv`
-- 三个 CSV 表：`output/tables/当前结果_血压记录表.csv`
-- 三个 CSV 表：`output/tables/当前结果_诊断表.csv`
+- 四个 CSV 表：`output/tables/当前结果_总览表.csv`
+- 四个 CSV 表：`output/tables/当前结果_血压记录表.csv`
+- 四个 CSV 表：`output/tables/当前结果_诊断表.csv`
+- 四个 CSV 表：`output/tables/当前结果_检验记录表.csv`
 - MySQL 数据库：`medical` 库中的患者、诊断、血压指标、术语映射等表
 
 重点业务要求：
 
 - 每个 PDF 系统运行时就要尽量抽出正确结果，不能依赖用户一张图一张图手工指出。
-- JSON、数据库、三个 CSV 必须同步，不能出现“CSV 对了但数据库错了”。
+- JSON、数据库、四个 CSV 必须同步，不能出现“CSV 对了但数据库错了”。
 - 患者身份要脱敏：脱敏姓名来自姓名，脱敏住院号来自住院号，不能混用。
 - 血压时间不能空；病程记录中的血压优先用病程记录时间，入院情况中的血压用入院时间，其他情况取最近合理时间。
 - “建议监测后的血压”“目标血压”“参考血压”不是实测值，不能写入血压结果。
@@ -56,7 +57,7 @@
 - 增加 `attach_report_rows()`。
 - 增加 `build_readable_report_rows()`。
 - 数据库写入改为优先使用 `report_rows`。
-- 三个 CSV 也使用同一份 `report_rows`。
+- 四个 CSV 也使用同一份 `report_rows`。
 
 当前校验结果（2026-10-16 复核，血压口径收窄之后）：
 
@@ -471,7 +472,8 @@ date_overrides 0、errors 0；血压事实仍 20 行、报表仍 19 行，19 条
 （test1 人工确认行不走 LLM）。`--no-bp-llm` 冒烟测试确认 JSON 不再出现
 `llm_bp_extraction`。
 
-配置见 `.env.example` 的 `MEDICAL_BP_LLM*`。全量试点输出在 `output_bp_llm/`（未写库）。
+配置见 `.env.example` 的 `MEDICAL_BP_LLM*`。历史试点输出目录已清理；需要时可用
+`--bp-llm` 重新生成到 `output_bp_llm/`（未写库）。
 
 ### 3.16 诊断表输出 ICD-11 编码（2026-10-29）
 
@@ -529,19 +531,57 @@ date_overrides 0、errors 0；血压事实仍 20 行、报表仍 19 行，19 条
 
 数据库已写入并核对：`diagnosis_info` 47 行、47 行 `icd11_code` 均非空，
 CSV / JSON `report_rows` / MySQL 逐行比对 0 处不一致；`diagnosis_code_mapping` 124 行，
-`clinical_indicator` 19 行与血压 CSV 一致。`terminology_mapping` 275 行
-（121 当前有效 + 154 历史），`terminology_review` 178 行（16 pending + 162 superseded）。
+`clinical_indicator` 19 行与血压 CSV 一致。`terminology_mapping` 355 行
+（121 当前有效 + 234 历史），`terminology_review` 258 行（16 pending + 242 superseded）。
 
 测试新增 7 个（别名→标准名、报表层用标准名补 ICD、重跑升级 mapping 并关闭 pending、
 ICD-11 作为疾病类唯一外部准入、队列清洗、同意书过滤、关键通知保留）。
-全套当前 183 个用例（`test_mysql_client` 71 / `test_terminology` 25 / `test_bp_llm` 20），
+全套当前 193 个用例（`test_mysql_client` 73 / `test_terminology` 25 / `test_bp_llm` 20 / `test_lab_results` 8），
 在项目 `.venv` 下通过。
+
+### 3.17 检验项目结构化第一版（2026-10-31）
+
+新增：
+
+- `core/extraction/lab_results.py`：规则抽取指标名、数值/定性值、单位、样本类型、
+  最近日期、异常标记、参考范围和原文位置；
+- `core/reporting/lab_rows.py`：检验报表行；
+- `core/reporting/report.py`：第四张 CSV `当前结果_检验记录表.csv`；
+- `core/knowledge/facts.py`：`lab_result_facts`，挂医疗事件和原文位置；
+- `db/mysql_client.py`：`lab_info` 表（报表视图，与 CSV 同源）；
+- `tests/test_lab_results.py`：8 个抽取/报表用例，另有 DB 写入用例。
+
+第一版口径和边界：
+
+- 覆盖常见血常规、肝肾功能、电解质、血脂、血糖、心肌酶、凝血、尿常规项目；
+- 只收名称后面明确出现数值或定性值（`+`/`+-`/`3+`）的项，不猜单位、不猜参考范围；
+- 异常标记优先用原文 `↑/↓` 或参考范围；尿蛋白/白细胞酯酶等定性值输出
+  `阳性/弱阳性/阴性`；
+- 标本：血细胞默认全血，生化默认血清，凝血默认血浆，尿项目尿液；
+- 时间：优先最近日期（250 字内），否则用医疗事件时间；都没有则留空；
+- 合理性窗口过滤 OCR 粘连（例如 `血红蛋白 1628g/L` 会被丢弃）；
+- 检验术语第一版**不进入术语审核队列**：报表层直接查本地概念库给标准概念 ID，
+  LOINC 和人工审核后续再接；
+- 不做：跨页表格、图片检验单、复杂参考区间、跨入院自动去重。
+
+样例 10 份结果：`lab_info` 233 行；标准概念 233/233；有单位 200/233；
+有检测时间 143/233；样本分布为血清 127 / 全血 87 / 尿液 17 / 血浆 2。
+已知限制：跨入院记录中的重复检验仍保留；约 90 行没有可定位日期；规则词表只覆盖
+常见项目，特殊检验需要继续补。
+
+> **2026-11-05 复核发现并修复**：`tools/verify_db_save.py` 只重放 JSON、不重新抽取，
+> 早期版本漏传 `report_rows`，重放时会删掉 `lab_info` 却无行可插（诊断/血压有从
+> raw 重算的兜底，检验没有）。现在该工具传入 `report_rows`，`db/mysql_client.py`
+> 的检验分支也补了 `result_to_lab_rows(raw)` 兜底；工具不再调用 `insert_record`，
+> 避免用空全文覆盖 `medical_record`（JSON 快照本身不含全文）。
+> 回归测试：`test_mysql_lab_rows_fall_back_to_facts_without_report_rows`。
+> 全量重跑后 CSV 与 MySQL 逐行 0 差异（时间显示归一后），`medical_record` 10 行全文非空。
 
 ## 4. 当前卡在哪
 
 目前没有明显运行级 blocker，最近一次状态是：
 
-- 全部测试 183 个：`test_mysql_client` 71 / `test_terminology` 25 / `test_bp_llm` 20 / `test_bp_scope` 19 / `test_bp_time_resolution` 16 / `test_terminology_learned` 10 / `test_privacy` 10 / `test_v5_facts` 7 / `test_terminology_audit` 5。
+- 全部测试 193 个：`test_mysql_client` 73 / `test_terminology` 25 / `test_lab_results` 8 / `test_bp_llm` 20 / `test_bp_scope` 19 / `test_bp_time_resolution` 16 / `test_terminology_learned` 10 / `test_privacy` 10 / `test_v5_facts` 7 / `test_terminology_audit` 5。
 - 语法检查的模块已随目录拆分更新，见第 5 节的命令。
 - `tools\verify_db_save.py`：数据库写入成功。
 - 当前 CSV 已重新生成。
@@ -551,7 +591,8 @@ ICD-11 作为疾病类唯一外部准入、队列清洗、同意书过滤、关�
 1. 诊断词库还不够完整。现在主要靠候选疾病词和规则过滤，遇到新病种或新 OCR 错字，可能需要补词库或规则。
    > 补词种改 `assets/rules/domain_rules.json` 的 `diagnosis_terms`；
    > **OCR 错字不要加到词表里**，加到 `diagnosis_ocr_corrections`。
-2. 检验项目结构化还没有像血压一样被系统化打磨。用户之前说“检验项目中所有病历，有错误的更正”，后续要重点做检验指标、单位、时间、样本类型。
+2. 检验项目结构化第一版已完成（见 3.17）：常见项目已进 `lab_info` / CSV / JSON。
+   后续重点是提高检测时间绑定率、补特殊检验词表、接 LOINC 外部编码、跨入院去重。
 3. 术语审核队列 pending 16 行（15 个术语）：11 行置信度不足、3 行概念库缺词但
    ICD-11 有命中、2 行概念库缺词且 ICD-11 无可靠命中。高频词和队列清理已做完一轮
    （见 3.16）；剩余基本是 OCR 碎片、疾病类别词和少数无可靠编码的病名，建议人工
@@ -582,21 +623,13 @@ ICD-11 作为疾病类唯一外部准入、队列清洗、同意书过滤、关�
 建议按这个顺序继续：
 
 1. 先不要大改架构，继续保持“统一出口 `report_rows`”。
-2. 给检验指标做类似血压的标准行：
-   - 指标名称
-   - 标准概念 ID
-   - 原始值
-   - 数值
-   - 单位
-   - 样本类型：血清/血浆/全血/尿液等
-   - 检测时间
-   - 异常标记
-   - 来源片段
-   - 置信度
-3. 增加检验项目过滤：
-   - 不要把病历段落当检验项目
-   - 不要把医嘱、治疗计划当检验结果
-   - 单位归一，例如 `mg·dL-1` 到 `mg/dL`
+2. 检验指标第一版标准行已完成（3.17）。后续：
+   - 提高检测时间绑定率（当前 143/233）
+   - 扩充特殊检验词表，减少未识别项目
+   - 接 LOINC 外部编码，让检验术语进入正常审核/复用
+   - 跨入院记录去重，保留“同一次检测”而不是重复原文
+   - 继续补单位归一，例如 `mg·dL-1` 到 `mg/dL`
+3. 增加检验项目过滤：不要把病历段落、医嘱、治疗计划当检验结果。
 4. 继续扩充诊断词库：
    - 先从 `output/json/*.json` 中人工抽高频疾病词
    - 加入 `assets/terminology/concepts.json`
@@ -614,7 +647,7 @@ $env:PYTHONPATH='.'; python tools\verify_db_save.py
 
 ### 6.1 不要只改 CSV
 
-用户非常明确要求：数据库、运行结果 JSON、三个 CSV 必须同步。
+用户非常明确要求：数据库、运行结果 JSON、四个 CSV 必须同步。
 
 如果只改 `output/tables/*.csv`，下一次运行一定会被覆盖，而且数据库不会同步。
 
@@ -751,7 +784,7 @@ core/reporting/     结构化字段 → 报表
 （此后只有血压口径收窄（见 3.8）、审核结论复用（见 3.9）、存档保留策略（见 3.10）、
 ICD-11 自动通过条件（见 3.11）、动态血压日期/复核状态（见 3.12）、术语审核队列
 （见 3.13）、两层判重口径（见 3.14）、动态血压 LLM 兜底（见 3.15）和诊断表
-ICD-11 编码列（见 3.16）改过行为，当前 183 个用例）。
+ICD-11 编码列（见 3.16）改过行为，当前 193 个用例）。
 
 核心代码：
 
@@ -774,6 +807,7 @@ ICD-11 编码列（见 3.16）改过行为，当前 183 个用例）。
 - `output/tables/当前结果_总览表.csv`
 - `output/tables/当前结果_血压记录表.csv`
 - `output/tables/当前结果_诊断表.csv`
+- `output/tables/当前结果_检验记录表.csv`
 
 文档（都在 `docs/`）：
 
@@ -782,7 +816,7 @@ ICD-11 编码列（见 3.16）改过行为，当前 183 个用例）。
 - `docs/项目目录结构.md` —— 目录树与领域规则表说明
 - `docs/项目说明文档_普通人版.md` —— 面向非程序员
 - `docs/terminology_service.md` —— 术语服务设计
-- `docs/数据库表说明.md` —— 18 张表逐字段说明
+- `docs/数据库表说明.md` —— 19 张表逐字段说明
 - `docs/待办事项.md` —— 未解决问题清单
 
 `output/` 是运行产物（已在 `.gitignore` 中），里面的 `*_总览表.csv` 等由 `main.py` 生成；
@@ -794,7 +828,7 @@ python tools\generate_detailed_manual.py    # 详细说明书 docx
 python tools\build_project_qa_docx.py       # 项目问答 docx
 ```
 
-测试（183 个用例）：
+测试（193 个用例）：
 
 - `tests/test_privacy.py`
 - `tests/test_mysql_client.py`
@@ -805,16 +839,18 @@ python tools\build_project_qa_docx.py       # 项目问答 docx
 - `tests/test_bp_time_resolution.py`
 - `tests/test_bp_scope.py`
 - `tests/test_bp_llm.py`
+- `tests/test_lab_results.py`
 
 ## 8. 当前样例结果快照
 
-以下数值于 2026-10-16 从 `output/` 实际读取，**不是期望值**。
+以下数值于 2026-10-31 从 `output/` 实际读取，**不是期望值**。
 
 当前 CSV 行数：
 
 - 总览：10
 - 血压：19（2026-10 口径收窄后；收窄前为 104，见 3.8。事实表 20 行，多出的 1 行来自 test.pdf 的 163/80）
 - 诊断：47
+- 检验：233（2026-10-31 第一版）
 
 `test9.pdf` 诊断实际输出（4 行）：
 

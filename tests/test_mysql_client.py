@@ -682,6 +682,82 @@ class MySQLDatetimeTests(unittest.TestCase):
         self.assertEqual(indicator_calls[0][7], "主治医师查房记录")
         self.assertEqual(indicator_calls[0][8], "minute")
 
+    def test_mysql_structured_tables_write_lab_rows(self):
+        client = MySQLClient.__new__(MySQLClient)
+        client.cursor = RecordingCursor()
+        client.conn = type("DummyConn", (), {"commit": lambda self: None})()
+        structured_json = {
+            "file_name": "case.pdf",
+            "raw": {
+                "gender": "", "age": "", "masked_name": "", "masked_identifier": "",
+                "diagnoses": [], "normalized_terms": [],
+            },
+            "report_rows": {
+                "diagnosis": [],
+                "blood_pressure": [],
+                "lab_result": [{
+                    "指标名称": "肌酐",
+                    "标准概念ID": "LC-LAB-000006",
+                    "标准名称": "肌酐",
+                    "原始值": "1694mol/L",
+                    "数值": "169",
+                    "单位": "μmol/L",
+                    "样本类型": "血清",
+                    "检测时间": "2026-05-01",
+                    "时间精度": "day",
+                    "时间来源": "医疗事件时间",
+                    "异常标记": "↑",
+                    "参考范围": "44-133",
+                    "来源片段": "肌酐 169 μmol/L",
+                    "事件类型": "progress_note",
+                    "所属章节": "病程记录",
+                    "置信度": 0.9,
+                }],
+            },
+        }
+        client._replace_structured_from_reports(
+            "P-TEST", structured_json["raw"], structured_json
+        )
+        lab_calls = [
+            params for sql, params in client.cursor.calls
+            if "INSERT INTO lab_info" in sql
+        ]
+        self.assertEqual(len(lab_calls), 1)
+        self.assertEqual(lab_calls[0][1], "肌酐")
+        self.assertEqual(lab_calls[0][2], "LC-LAB-000006")
+        self.assertEqual(lab_calls[0][5], "169")
+        self.assertEqual(lab_calls[0][6], "μmol/L")
+        self.assertEqual(lab_calls[0][8], "2026-05-01 00:00:00")
+
+    def test_mysql_lab_rows_fall_back_to_facts_without_report_rows(self):
+        client = MySQLClient.__new__(MySQLClient)
+        client.cursor = RecordingCursor()
+        client.conn = type("DummyConn", (), {"commit": lambda self: None})()
+        raw = {
+            "gender": "", "age": "", "masked_name": "", "masked_identifier": "",
+            "diagnoses": [], "normalized_terms": [],
+            "lab_result_facts": [{
+                "name": "肌酐",
+                "value": "169",
+                "raw_value": "169μmol/L",
+                "unit": "μmol/L",
+                "measurement_time": "2026-05-01",
+                "time_precision": "day",
+                "time_source": "医疗事件时间",
+                "specimen": "血清",
+                "confidence": 0.9,
+            }],
+        }
+        structured_json = {"file_name": "case.pdf", "raw": raw, "report_rows": {}}
+        client._replace_structured_from_reports("P-TEST", raw, structured_json)
+        lab_calls = [
+            params for sql, params in client.cursor.calls
+            if "INSERT INTO lab_info" in sql
+        ]
+        self.assertEqual(len(lab_calls), 1)
+        self.assertEqual(lab_calls[0][1], "肌酐")
+        self.assertEqual(lab_calls[0][5], "169")
+
     def test_icd11_diagnosis_mapping_is_written_to_mysql(self):
         client = MySQLClient.__new__(MySQLClient)
         client.cursor = RecordingCursor()

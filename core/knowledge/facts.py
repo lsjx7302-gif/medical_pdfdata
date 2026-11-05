@@ -402,6 +402,56 @@ def build_diagnosis_facts(raw, events, source_document_id=""):
     return _mark_duplicates(facts, "evidence_text")
 
 
+def build_lab_result_facts(raw, events, source_document_id="", file_name=""):
+    facts = []
+    for index, item in enumerate(raw.get("lab_results", []) or [], start=1):
+        if not isinstance(item, dict):
+            continue
+        name = clean_value(item.get("name", ""))
+        value = clean_value(item.get("value", ""))
+        if not name or not value:
+            continue
+        event_id = _event_for_position(events, item.get("source_start"))
+        event = next(
+            (event for event in events if event.get("event_id") == event_id),
+            {},
+        )
+        date_time = item.get("date_time") or event.get("event_start_time", "")
+        time_source = item.get("time_source") or ("医疗事件时间" if date_time else "")
+        lab_id = stable_id(
+            "LAB", source_document_id, index, name, value, item.get("unit", ""),
+            date_time, item.get("source_start"),
+        )
+        facts.append({
+            "lab_id": lab_id,
+            "event_id": event_id,
+            "name": name,
+            "raw_value": item.get("raw_value", value),
+            "value": value,
+            "unit": item.get("unit", ""),
+            "specimen": item.get("specimen", ""),
+            "measurement_time": date_time,
+            "time_precision": time_precision(date_time),
+            "time_source": time_source,
+            "abnormal_flag": item.get("abnormal_flag", ""),
+            "reference_range": item.get("reference_range", ""),
+            "source_document_id": source_document_id,
+            "event_type": event.get("event_type", ""),
+            "department": event.get("department", ""),
+            "section_name": event.get("event_title", ""),
+            "source_text": item.get("source_text", "")[:500],
+            "source_start": item.get("source_start"),
+            "source_end": item.get("source_end"),
+            "page_number": item.get("page_number"),
+            "confidence": item.get("confidence", 0),
+            "_dedupe_key": (
+                name, value, item.get("unit", ""), date_time,
+                event.get("event_type", ""),
+            ),
+        })
+    return facts
+
+
 def build_standardized_facts(text, raw, pdf_path=""):
     file_name = Path(pdf_path).name if pdf_path else ""
     source_document_id = stable_id("SRC", file_name, len(text), hashlib.sha1(text.encode("utf-8")).hexdigest()[:12])
@@ -421,11 +471,17 @@ def build_standardized_facts(text, raw, pdf_path=""):
             raw, events, source_document_id=source_document_id, file_name=file_name
         ),
         "diagnosis_facts": build_diagnosis_facts(raw, events, source_document_id=source_document_id),
+        "lab_result_facts": build_lab_result_facts(
+            raw, events, source_document_id=source_document_id, file_name=file_name
+        ),
     }
 
 
 def attach_fact_identifiers(raw, patient_id, visit_id):
-    for collection_name in ("source_documents", "medical_events", "blood_pressures", "diagnosis_facts"):
+    for collection_name in (
+        "source_documents", "medical_events", "blood_pressures",
+        "diagnosis_facts", "lab_result_facts",
+    ):
         for item in raw.get(collection_name, []) or []:
             if isinstance(item, dict):
                 item["patient_id"] = patient_id

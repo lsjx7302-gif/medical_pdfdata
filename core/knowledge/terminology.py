@@ -738,7 +738,7 @@ class TerminologyService:
         if mapping["code"] and key not in existing:
             candidate.setdefault("external_mappings", []).append(mapping)
 
-    def normalize_extraction(self, raw):
+    def normalize_extraction(self, raw, include_lab_results=True):
         normalized = []
         seen = set()
         for diagnosis in raw.get("diagnoses", []) or []:
@@ -773,25 +773,26 @@ class TerminologyService:
                 seen.add(marker)
                 result["source_field"] = "symptoms"
                 normalized.append(result)
-        for lab in raw.get("lab_results", []) or []:
-            name = lab.get("name", "") if isinstance(lab, dict) else str(lab)
-            if name:
-                term = clean_term_candidate(name)
-                if not is_clean_term_candidate(term, "laboratory"):
-                    continue
-                result = self.map_term(
-                    term, context=json.dumps(lab, ensure_ascii=False), term_type="laboratory"
-                )
-                if result["decision"] == "unmapped" and not is_plausible_unmapped_term(
-                    term, "laboratory"
-                ):
-                    continue
-                marker = ("laboratory", result["match_key"])
-                if marker in seen:
-                    continue
-                seen.add(marker)
-                result["source_field"] = "lab_results"
-                normalized.append(result)
+        if include_lab_results:
+            for lab in raw.get("lab_results", []) or []:
+                name = lab.get("name", "") if isinstance(lab, dict) else str(lab)
+                if name:
+                    term = clean_term_candidate(name)
+                    if not is_clean_term_candidate(term, "laboratory"):
+                        continue
+                    result = self.map_term(
+                        term, context=json.dumps(lab, ensure_ascii=False), term_type="laboratory"
+                    )
+                    if result["decision"] == "unmapped" and not is_plausible_unmapped_term(
+                        term, "laboratory"
+                    ):
+                        continue
+                    marker = ("laboratory", result["match_key"])
+                    if marker in seen:
+                        continue
+                    seen.add(marker)
+                    result["source_field"] = "lab_results"
+                    normalized.append(result)
         return normalized
 
 

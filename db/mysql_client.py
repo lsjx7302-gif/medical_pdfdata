@@ -7,6 +7,7 @@ from core.settings import get_env
 from core.extraction.blood_pressure import is_reference_blood_pressure
 from core.reporting.bp_rows import result_to_bp_rows
 from core.reporting.diagnosis_rows import result_to_diagnosis_rows
+from core.reporting.lab_rows import result_to_lab_rows
 from core.knowledge.terminology import (
     TerminologyService,
     clean_term_candidate,
@@ -93,6 +94,34 @@ class MySQLClient:
             INDEX idx_patient_id (patient_id),
             INDEX idx_diagnosis_time (diagnosis_time),
             CONSTRAINT fk_diagnosis_patient
+                FOREIGN KEY (patient_id) REFERENCES patient_info(patient_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        """)
+
+        self.cursor.execute("""
+        CREATE TABLE IF NOT EXISTS lab_info (
+            lab_id BIGINT AUTO_INCREMENT PRIMARY KEY,
+            patient_id VARCHAR(100) NOT NULL,
+            item_name VARCHAR(255),
+            standard_concept_id VARCHAR(100),
+            standard_name VARCHAR(255),
+            raw_value VARCHAR(255),
+            value VARCHAR(100),
+            unit VARCHAR(50),
+            specimen VARCHAR(50),
+            measurement_time DATETIME NULL,
+            time_precision VARCHAR(50),
+            time_source VARCHAR(100),
+            abnormal_flag VARCHAR(20),
+            reference_range VARCHAR(100),
+            source_text TEXT,
+            event_type VARCHAR(100),
+            section_name VARCHAR(100),
+            confidence DECIMAL(4,3),
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            INDEX idx_lab_patient (patient_id),
+            INDEX idx_lab_time (measurement_time),
+            CONSTRAINT fk_lab_patient
                 FOREIGN KEY (patient_id) REFERENCES patient_info(patient_id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
         """)
@@ -642,6 +671,7 @@ class MySQLClient:
     def _replace_structured_from_reports(self, patient_id, raw, structured_json):
         self.cursor.execute("DELETE FROM diagnosis_info WHERE patient_id=%s", (patient_id,))
         self.cursor.execute("DELETE FROM clinical_indicator WHERE patient_id=%s", (patient_id,))
+        self.cursor.execute("DELETE FROM lab_info WHERE patient_id=%s", (patient_id,))
         self.cursor.execute("DELETE FROM diagnosis_code_mapping WHERE patient_id=%s", (patient_id,))
         self.cleanup_pending_terminology_reviews(patient_id)
 
@@ -703,6 +733,9 @@ class MySQLClient:
                 confidence=row.get("\u7f6e\u4fe1\u5ea6") or None,
                 review_status=row.get("\u590d\u6838\u72b6\u6001", "\u5f85\u590d\u6838"),
             )
+
+        for row in prepared_rows.get("lab_result") or result_to_lab_rows(result):
+            self.insert_lab_info(patient_id, row)
 
         self.insert_terminology_mappings(patient_id, ensure_icd11_normalized_terms(raw))
         self.conn.commit()
@@ -1487,6 +1520,35 @@ class MySQLClient:
             source_section,
             event_type,
             diagnosis_basis
+        ))
+
+    def insert_lab_info(self, patient_id, row):
+        sql = """
+        INSERT INTO lab_info
+        (patient_id, item_name, standard_concept_id, standard_name,
+         raw_value, value, unit, specimen, measurement_time, time_precision,
+         time_source, abnormal_flag, reference_range, source_text,
+         event_type, section_name, confidence)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+        """
+        self.cursor.execute(sql, (
+            patient_id,
+            row.get("指标名称", ""),
+            row.get("标准概念ID", ""),
+            row.get("标准名称", ""),
+            row.get("原始值", ""),
+            row.get("数值", ""),
+            row.get("单位", ""),
+            row.get("样本类型", ""),
+            normalize_mysql_datetime(row.get("检测时间", "")),
+            row.get("时间精度", ""),
+            row.get("时间来源", ""),
+            row.get("异常标记", ""),
+            row.get("参考范围", ""),
+            row.get("来源片段", ""),
+            row.get("事件类型", ""),
+            row.get("所属章节", ""),
+            row.get("置信度") or None,
         ))
 
     def insert_indicator(

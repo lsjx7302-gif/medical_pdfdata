@@ -11,12 +11,19 @@ def verify(json_dir="output/json"):
     try:
         for path in sorted(Path(json_dir).glob("test*.json")):
             data = json.loads(path.read_text(encoding="utf-8"))
-            payload = {"file_name": path.name, "raw": data.get("raw", {})}
+            payload = {
+                "file_name": path.name,
+                "raw": data.get("raw", {}),
+                "report_rows": data.get("report_rows", {}),
+            }
             raw = payload["raw"]
             patient_id = raw.get("patient_internal_id") or make_patient_internal_id(path.name)
             visit_id = raw.get("visit_internal_id") or make_visit_internal_id(patient_id, path.name)
             try:
-                client.insert_record(visit_id, "", payload)
+                # Do not re-archive here: the JSON snapshot intentionally has no
+                # full text, so insert_record would replace the real archive
+                # with an empty string. This tool only re-verifies structured
+                # tables; inserting them calls ensure_visit_exists() itself.
                 client.insert_structured_tables(patient_id, "", payload)
                 client.cursor.execute(
                     "SELECT COUNT(*) FROM diagnosis_info WHERE patient_id=%s",

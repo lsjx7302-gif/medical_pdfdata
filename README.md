@@ -1,6 +1,6 @@
 # 医疗 PDF 病历结构化抽取
 
-把医疗 PDF 病历（含扫描件）自动整理成可查询、可统计的结构化数据：抽取**患者信息（脱敏）、血压记录、诊断**，并同步输出到 JSON、三张中文 CSV 和 MySQL。
+把医疗 PDF 病历（含扫描件）自动整理成可查询、可统计的结构化数据：抽取**患者信息（脱敏）、血压记录、诊断、检验项目**，并同步输出到 JSON、四张中文 CSV 和 MySQL。
 
 **首次接手请先读 [`HANDOFF.md`](HANDOFF.md)** —— 里面有项目背景、已完成的修复，以及一份"绝对不要踩的坑"清单。面向非技术读者的说明见 [`docs/项目说明文档_普通人版.md`](docs/项目说明文档_普通人版.md)。
 
@@ -74,7 +74,7 @@ python main.py data/raw/pdf --output-dir output --no-db
 python main.py data/raw/pdf --output-dir output --no-db --no-bp-llm
 
 # 跑测试
-python -m unittest tests.test_privacy tests.test_mysql_client tests.test_terminology tests.test_terminology_learned tests.test_terminology_audit tests.test_v5_facts tests.test_bp_time_resolution tests.test_bp_scope tests.test_bp_llm
+python -m unittest tests.test_privacy tests.test_mysql_client tests.test_terminology tests.test_terminology_learned tests.test_terminology_audit tests.test_v5_facts tests.test_bp_time_resolution tests.test_bp_scope tests.test_bp_llm tests.test_lab_results
 
 # 校验数据库写入结果
 python tools/verify_db_save.py
@@ -102,12 +102,12 @@ python tools/prune_archives.py --apply
 | 位置 | 内容 |
 |---|---|
 | `output/json/*.json` | 每个 PDF 的结构化结果（不含全文，长期保留） |
-| `output/tables/*.csv` | 总览表 / 血压记录表 / 诊断表（诊断表含与病名对齐的 ICD-11 编码/名称列） |
+| `output/tables/*.csv` | 总览表 / 血压记录表 / 诊断表 / 检验记录表（诊断表含 ICD-11 编码列） |
+| MySQL `medical` 库 | 19 张表，首次运行自动建库建表 |
 | MySQL `medical_record` | 脱敏全文 + 完整 JSON 快照，排障用，默认只留 7 天 |
 
 原始 PDF 是**输入箱，不是系统存档**：处理完成后由上游/调用方决定是否删除。
 本系统不会自动删除 `data/raw/pdf/`，样例 PDF 还要供测试使用。
-| MySQL `medical` 库 | 18 张表，首次运行自动建库建表 |
 
 ## 代码结构
 
@@ -132,6 +132,7 @@ core/
     blood_pressure.py      血压解析、过滤、时间分类、记录抽取
     bp_llm.py              动态血压页级大模型兜底（默认开启，可关闭：选页、校验、合并）
     diagnosis.py           诊断抽取（含会诊）
+    lab_results.py         检验项目抽取（指标、数值、单位、样本、时间、异常标记）
     rules.py               规则抽取入口 + 大模型兜底
     fusion.py              多来源抽取结果合并
     llm.py                 SiliconFlow 模型接口（规则抽不到时才调用）
@@ -142,9 +143,10 @@ core/
     icd_api.py             本地 ICD-11 接口客户端（服务不可用时自动熔断，不影响主流程）
 
   reporting/               结构化字段 → 报表行（JSON / CSV / 数据库共用同一份）
-    report.py              总装出口：summary / 血压 / 诊断三类行的组装
+    report.py              总装出口：summary / 血压 / 诊断 / 检验四类行的组装
     bp_rows.py             血压报表行（去重与来源优先级）
     diagnosis_rows.py      诊断报表行（乱码与会诊检查过滤）
+    lab_rows.py            检验报表行（标准概念、单位、样本、异常标记）
     corrections.py         人工修正表、补录表、重复病历映射的加载与应用
     labels.py              显示标签：治疗阶段、科室、脱敏身份
     csv_io.py              CSV 写出与中文显示映射

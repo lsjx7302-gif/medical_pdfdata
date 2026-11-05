@@ -12,6 +12,7 @@ from core.extraction.text import (
     normalize_medical_text,
 )
 from core.extraction.bp_llm import enrich_dynamic_bp_records
+from core.extraction.lab_results import extract_lab_results
 from core.knowledge.facts import build_standardized_facts
 from core.extraction.fusion import merge_results
 from core.ingest.pdf_parser import pdf_to_document
@@ -132,9 +133,15 @@ def run(pdf_path, mode=None, learned_terms=None, bp_llm=None):
 
     with timer("Merge/facts/terminology"):
         final = merge_full_text_rules(chunk_results, full_text_rules)
+        # Lab results are extracted from the cleaned full text with rules; the
+        # LLM's lab list is intentionally not trusted to invent values/units.
+        final["lab_results"] = extract_lab_results(normalized_text)
+        # Lab terminology is resolved directly in the report layer for the
+        # first version; feeding every lab item through the review queue would
+        # add dozens of pending rows without LOINC codes yet.
         final["normalized_terms"] = TerminologyService(
             learned_terms=learned_terms
-        ).normalize_extraction(final)
+        ).normalize_extraction(final, include_lab_results=False)
         final = enrich_dynamic_bp_records(
             document,
             normalized_text,

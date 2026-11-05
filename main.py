@@ -9,6 +9,7 @@ from core.pipeline import run, run_batch
 from core.reporting.bp_rows import result_to_bp_rows
 from core.reporting.csv_io import update_overall_blood_pressure_report
 from core.reporting.diagnosis_rows import result_to_diagnosis_rows
+from core.reporting.lab_rows import result_to_lab_rows
 from core.reporting.report import result_to_summary_row, save_readable_reports
 from core.extraction.identity import deidentify_medical_text, make_patient_internal_id, make_visit_internal_id
 from core.knowledge.facts import attach_fact_identifiers
@@ -61,6 +62,7 @@ def console_result_summary(result):
         "diagnosis_facts": len(raw.get("diagnosis_facts", []) or []),
         "bp_report_rows": len(report_rows.get("blood_pressure", []) or []),
         "diagnosis_report_rows": len(report_rows.get("diagnosis", []) or []),
+        "lab_report_rows": len(report_rows.get("lab_result", []) or []),
         "db_status": result.get("db_status", ""),
         "table_paths": result.get("table_paths"),
         "error": result.get("error") or result.get("db_error", ""),
@@ -106,6 +108,7 @@ def attach_report_rows(result, icd_client=None):
         "summary": [result_to_summary_row(result)],
         "blood_pressure": result_to_bp_rows(result),
         "diagnosis": result_to_diagnosis_rows(result, icd_client=icd_client),
+        "lab_result": result_to_lab_rows(result),
     }
     return result
 

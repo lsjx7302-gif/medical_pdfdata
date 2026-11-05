@@ -1612,6 +1612,451 @@
         "hyperlipidemia"
       ],
       "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-LAB-000011",
+      "term_type": "laboratory",
+      "preferred_name": "中性粒细胞百分数",
+      "definition": "中性粒细胞占白细胞总数的百分比。",
+      "aliases": [
+        "中性粒细胞百分比",
+        "中性粒细胞",
+        "NEUT%"
+      ],
+      "external_mappings": [],
+      "context_keywords": [
+        "中性粒细胞百分数",
+        "中性粒细胞百分比",
+        "中性粒细胞",
+        "NEUT%"
+      ],
+      "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-LAB-000012",
+      "term_type": "laboratory",
+      "preferred_name": "红细胞计数",
+      "definition": "单位体积血液中红细胞数量。",
+      "aliases": [
+        "红细胞",
+        "RBC",
+        "红细胞数"
+      ],
+      "external_mappings": [],
+      "context_keywords": [
+        "红细胞计数",
+        "红细胞",
+        "RBC",
+        "红细胞数"
+      ],
+      "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-LAB-000013",
+      "term_type": "laboratory",
+      "preferred_name": "尿酸",
+      "definition": "血尿酸浓度。",
+      "aliases": [
+        "血尿酸",
+        "UA",
+        "uric acid"
+      ],
+      "external_mappings": [],
+      "context_keywords": [
+        "尿酸",
+        "血尿酸",
+        "UA",
+        "uric acid"
+      ],
+      "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-LAB-000014",
+      "term_type": "laboratory",
+      "preferred_name": "碳酸氢盐",
+      "definition": "血浆碳酸氢根浓度。",
+      "aliases": [
+        "碳酸氢根",
+        "HCO3",
+        "碣酸氢盐"
+      ],
+      "external_mappings": [],
+      "context_keywords": [
+        "碳酸氢盐",
+        "碳酸氢根",
+        "HCO3",
+        "碣酸氢盐"
+      ],
+      "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-LAB-000015",
+      "term_type": "laboratory",
+      "preferred_name": "阴离子间隙",
+      "definition": "血清中未测定阴离子与未测定阳离子的差值。",
+      "aliases": [
+        "AG",
+        "anion gap"
+      ],
+      "external_mappings": [],
+      "context_keywords": [
+        "阴离子间隙",
+        "AG",
+        "anion gap"
+      ],
+      "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-LAB-000016",
+      "term_type": "laboratory",
+      "preferred_name": "离子钙",
+      "definition": "血清中游离钙浓度。",
+      "aliases": [
+        "游离钙",
+        "iCa"
+      ],
+      "external_mappings": [],
+      "context_keywords": [
+        "离子钙",
+        "游离钙",
+        "iCa"
+      ],
+      "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-LAB-000017",
+      "term_type": "laboratory",
+      "preferred_name": "丙氨酸氨基转移酶",
+      "definition": "反映肝细胞损伤的酶学指标。",
+      "aliases": [
+        "谷丙转氨酶",
+        "ALT",
+        "alanine aminotransferase"
+      ],
+      "external_mappings": [],
+      "context_keywords": [
+        "丙氨酸氨基转移酶",
+        "谷丙转氨酶",
+        "ALT",
+        "alanine aminotransferase"
+      ],
+      "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-LAB-000018",
+      "term_type": "laboratory",
+      "preferred_name": "天门冬氨酸氨基转移酶",
+      "definition": "反映肝细胞和心肌损伤的酶学指标。",
+      "aliases": [
+        "谷草转氨酶",
+        "AST",
+        "aspartate aminotransferase"
+      ],
+      "external_mappings": [],
+      "context_keywords": [
+        "天门冬氨酸氨基转移酶",
+        "谷草转氨酶",
+        "AST",
+        "aspartate aminotransferase"
+      ],
+      "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-LAB-000019",
+      "term_type": "laboratory",
+      "preferred_name": "总胆红素",
+      "definition": "血清总胆红素浓度。",
+      "aliases": [
+        "TBIL",
+        "胆红素总量"
+      ],
+      "external_mappings": [],
+      "context_keywords": [
+        "总胆红素",
+        "TBIL",
+        "胆红素总量"
+      ],
+      "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-LAB-000020",
+      "term_type": "laboratory",
+      "preferred_name": "白蛋白",
+      "definition": "血清白蛋白浓度。",
+      "aliases": [
+        "ALB",
+        "血清白蛋白"
+      ],
+      "external_mappings": [],
+      "context_keywords": [
+        "白蛋白",
+        "ALB",
+        "血清白蛋白"
+      ],
+      "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-LAB-000021",
+      "term_type": "laboratory",
+      "preferred_name": "总蛋白",
+      "definition": "血清总蛋白浓度。",
+      "aliases": [
+        "TP",
+        "血清总蛋白"
+      ],
+      "external_mappings": [],
+      "context_keywords": [
+        "总蛋白",
+        "TP",
+        "血清总蛋白"
+      ],
+      "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-LAB-000022",
+      "term_type": "laboratory",
+      "preferred_name": "高密度脂蛋白胆固醇",
+      "definition": "血清高密度脂蛋白胆固醇浓度。",
+      "aliases": [
+        "高密度脂蛋白",
+        "HDL-C",
+        "HDL"
+      ],
+      "external_mappings": [],
+      "context_keywords": [
+        "高密度脂蛋白胆固醇",
+        "高密度脂蛋白",
+        "HDL-C",
+        "HDL"
+      ],
+      "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-LAB-000023",
+      "term_type": "laboratory",
+      "preferred_name": "血清铁",
+      "definition": "血清铁浓度。",
+      "aliases": [
+        "血铁",
+        "serum iron"
+      ],
+      "external_mappings": [],
+      "context_keywords": [
+        "血清铁",
+        "血铁",
+        "serum iron"
+      ],
+      "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-LAB-000024",
+      "term_type": "laboratory",
+      "preferred_name": "铁蛋白",
+      "definition": "血清铁蛋白浓度。",
+      "aliases": [
+        "SF",
+        "ferritin"
+      ],
+      "external_mappings": [],
+      "context_keywords": [
+        "铁蛋白",
+        "SF",
+        "ferritin"
+      ],
+      "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-LAB-000025",
+      "term_type": "laboratory",
+      "preferred_name": "C反应蛋白",
+      "definition": "炎症急性期反应蛋白。",
+      "aliases": [
+        "C-反应蛋白",
+        "CRP",
+        "c-reactive protein"
+      ],
+      "external_mappings": [],
+      "context_keywords": [
+        "C反应蛋白",
+        "C-反应蛋白",
+        "CRP",
+        "c-reactive protein"
+      ],
+      "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-LAB-000026",
+      "term_type": "laboratory",
+      "preferred_name": "降钙素原",
+      "definition": "细菌感染相关的炎症标志物。",
+      "aliases": [
+        "PCT",
+        "procalcitonin"
+      ],
+      "external_mappings": [],
+      "context_keywords": [
+        "降钙素原",
+        "PCT",
+        "procalcitonin"
+      ],
+      "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-LAB-000027",
+      "term_type": "laboratory",
+      "preferred_name": "肌钙蛋白I",
+      "definition": "心肌损伤标志物。",
+      "aliases": [
+        "肌钙蛋白",
+        "cTnI",
+        "troponin I"
+      ],
+      "external_mappings": [],
+      "context_keywords": [
+        "肌钙蛋白I",
+        "肌钙蛋白",
+        "cTnI",
+        "troponin I"
+      ],
+      "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-LAB-000028",
+      "term_type": "laboratory",
+      "preferred_name": "肌酸激酶同工酶",
+      "definition": "心肌损伤相关的酶学指标。",
+      "aliases": [
+        "CK-MB",
+        "CKMB"
+      ],
+      "external_mappings": [],
+      "context_keywords": [
+        "肌酸激酶同工酶",
+        "CK-MB",
+        "CKMB"
+      ],
+      "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-LAB-000029",
+      "term_type": "laboratory",
+      "preferred_name": "乳酸脱氢酶",
+      "definition": "组织损伤相关的酶学指标。",
+      "aliases": [
+        "LDH",
+        "lactate dehydrogenase"
+      ],
+      "external_mappings": [],
+      "context_keywords": [
+        "乳酸脱氢酶",
+        "LDH",
+        "lactate dehydrogenase"
+      ],
+      "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-LAB-000030",
+      "term_type": "laboratory",
+      "preferred_name": "凝血酶原时间",
+      "definition": "外源性凝血途径的筛查指标。",
+      "aliases": [
+        "PT",
+        "凝血酶原时间"
+      ],
+      "external_mappings": [],
+      "context_keywords": [
+        "凝血酶原时间",
+        "PT",
+        "凝血酶原时间"
+      ],
+      "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-LAB-000031",
+      "term_type": "laboratory",
+      "preferred_name": "D-二聚体",
+      "definition": "纤维蛋白降解产物，用于血栓筛查。",
+      "aliases": [
+        "D二聚体",
+        "D-dimer"
+      ],
+      "external_mappings": [],
+      "context_keywords": [
+        "D-二聚体",
+        "D二聚体",
+        "D-dimer"
+      ],
+      "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-LAB-000032",
+      "term_type": "laboratory",
+      "preferred_name": "尿蛋白",
+      "definition": "尿液中蛋白定性或定量结果。",
+      "aliases": [
+        "蛋白",
+        "尿蛋白定性",
+        "proteinuria"
+      ],
+      "external_mappings": [],
+      "context_keywords": [
+        "尿蛋白",
+        "蛋白",
+        "尿蛋白定性",
+        "proteinuria"
+      ],
+      "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-LAB-000033",
+      "term_type": "laboratory",
+      "preferred_name": "尿白细胞",
+      "definition": "尿液中的白细胞计数。",
+      "aliases": [
+        "尿白细胞",
+        "urine WBC"
+      ],
+      "external_mappings": [],
+      "context_keywords": [
+        "尿白细胞",
+        "尿白细胞",
+        "urine WBC"
+      ],
+      "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-LAB-000034",
+      "term_type": "laboratory",
+      "preferred_name": "尿红细胞",
+      "definition": "尿液中的红细胞计数。",
+      "aliases": [
+        "尿红细胞",
+        "urine RBC"
+      ],
+      "external_mappings": [],
+      "context_keywords": [
+        "尿红细胞",
+        "尿红细胞",
+        "urine RBC"
+      ],
+      "negative_keywords": []
+    },
+    {
+      "local_concept_id": "LC-LAB-000035",
+      "term_type": "laboratory",
+      "preferred_name": "白细胞酯酶",
+      "definition": "尿液中白细胞酯酶定性结果。",
+      "aliases": [
+        "LE",
+        "leukocyte esterase"
+      ],
+      "external_mappings": [],
+      "context_keywords": [
+        "白细胞酯酶",
+        "LE",
+        "leukocyte esterase"
+      ],
+      "negative_keywords": []
     }
   ]
 }
