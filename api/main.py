@@ -12,7 +12,7 @@ from fastapi.responses import JSONResponse
 
 from api import service
 from api.auth import require_api_key
-from api.config import load_api_config
+from config.settings import load_api_config
 from api.schemas import (
     BatchResponse,
     ExtractResponse,

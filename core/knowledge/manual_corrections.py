@@ -3,10 +3,10 @@
 import json
 from pathlib import Path
 
-CORRECTION_SOURCE = "config/blood_pressure_corrections.json"
-_CORRECTIONS_PATH = (
-    Path(__file__).resolve().parents[2] / "config" / "blood_pressure_corrections.json"
-)
+from config.settings import MANUAL_CONFIG_DIR
+
+CORRECTION_SOURCE = "config/manual/blood_pressure_corrections.json"
+_CORRECTIONS_PATH = MANUAL_CONFIG_DIR / "blood_pressure_corrections.json"
 
 
 def load_bp_corrections():

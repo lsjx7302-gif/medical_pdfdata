@@ -3,12 +3,13 @@
 import json
 from pathlib import Path
 
+from config.settings import MANUAL_CONFIG_DIR
 from core.knowledge.manual_corrections import (
     load_bp_corrections as _load_bp_corrections,
 )
 
 
-_DUPLICATE_RECORDS_PATH = Path(__file__).resolve().parents[2] / "config" / "duplicate_medical_records.json"
+_DUPLICATE_RECORDS_PATH = MANUAL_CONFIG_DIR / "duplicate_medical_records.json"
 
 
 def _resolve_duplicate_result(result):

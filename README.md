@@ -66,8 +66,8 @@ copy .env.example .env
 | `MEDICAL_API_MAX_BATCH_FILES` | `20` |
 | `MEDICAL_API_VERSION` | `1.0.0` |
 
-> **不要把密钥写进源码。** 读取逻辑集中在 `core/settings.py`，API 配置集中在
-> `api/config.py`；优先级都是：真实环境变量 > `.env` 文件 > 代码里的默认值。
+> **不要把密钥写进源码。** 所有配置集中在 `config/settings.py`
+> （`core/settings.py` 仅兼容旧导入）；优先级：真实环境变量 > `.env` 文件 > 代码默认值。
 
 ## 常用命令
 
@@ -85,7 +85,7 @@ python main.py data/raw/pdf --output-dir output --no-db --no-bp-llm
 python -m uvicorn api.main:app --host 127.0.0.1 --port 8080
 
 # 跑测试
-python -m unittest tests.test_privacy tests.test_mysql_client tests.test_terminology tests.test_terminology_learned tests.test_terminology_audit tests.test_v5_facts tests.test_page_map tests.test_event_doctor tests.test_bp_time_resolution tests.test_bp_scope tests.test_bp_llm tests.test_lab_results tests.test_loinc_mappings tests.test_api
+python -m unittest tests.test_privacy tests.test_mysql_client tests.test_terminology tests.test_terminology_learned tests.test_terminology_audit tests.test_v5_facts tests.test_page_map tests.test_event_doctor tests.test_bp_time_resolution tests.test_bp_scope tests.test_bp_llm tests.test_lab_results tests.test_loinc_mappings tests.test_api tests.test_settings
 
 # 校验数据库写入结果
 python tools/verify_db_save.py
@@ -162,9 +162,12 @@ main.py                    程序入口：单文件/批量运行、保存 JSON�
 api/                       对外 HTTP API（FastAPI）
   main.py                  路由、鉴权、文件上传、健康检查
   service.py               抽取/批量/查询服务，复用 core.pipeline 与 report_rows
-  config.py                API 配置集中处：host/port/base URL/key/CORS/上限/版本
   auth.py                  X-API-Key 可选鉴权
   schemas.py               响应模型
+
+config/                    应用配置 + 人工校正数据
+  settings.py              所有配置集中处（.env + pydantic-settings）
+  manual/                  人工修正 JSON（血压、补录、重复病历）
 
 core/
   pipeline.py              主流程编排

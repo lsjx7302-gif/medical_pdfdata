@@ -37,7 +37,7 @@ from core.extraction.time_binding import (
     extract_datetime_info,
     iter_datetime_tokens,
 )
-from core.settings import (
+from config.settings import (
     PROJECT_ROOT,
     bp_llm_cache_enabled,
     bp_llm_disable_thinking,

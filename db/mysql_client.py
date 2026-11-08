@@ -3,7 +3,7 @@ import re
 from datetime import datetime
 
 import pymysql
-from core.settings import get_env
+from config.settings import get_env
 from core.extraction.blood_pressure import is_reference_blood_pressure
 from core.reporting.bp_rows import result_to_bp_rows
 from core.reporting.diagnosis_rows import result_to_diagnosis_rows

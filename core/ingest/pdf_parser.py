@@ -1,7 +1,6 @@
 import hashlib
 import io
 import json
-import os
 import re
 from pathlib import Path
 
@@ -9,6 +8,7 @@ import fitz
 import pytesseract
 from PIL import Image, ImageEnhance, ImageOps
 
+from config.settings import get_env
 from core.perf import timer
 from core.rules import IDENTITY_KEYWORDS, MEDICAL_KEYWORDS
 
@@ -16,7 +16,7 @@ from core.rules import IDENTITY_KEYWORDS, MEDICAL_KEYWORDS
 def _resolve_tesseract_cmd():
     """Locate tesseract.exe so the project runs on a fresh machine unchanged."""
     candidates = [
-        os.getenv("TESSERACT_CMD"),
+        get_env("TESSERACT_CMD"),
         r"D:\all_project\medical\Tesseract-OCR\tesseract.exe",
         r"D:\Tesseract-OCR\tesseract.exe",
         r"C:\Program Files\Tesseract-OCR\tesseract.exe",

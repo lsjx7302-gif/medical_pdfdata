@@ -10,7 +10,7 @@ from db.mysql_client import (
     normalize_mysql_datetime,
     pick_related_diagnosis,
 )
-from core.settings import archive_retention_days
+from config.settings import archive_retention_days
 from core.reporting.bp_rows import (
     _bp_measurement_site,
     _recover_bp_records_from_diagnoses,

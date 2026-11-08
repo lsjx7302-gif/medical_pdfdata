@@ -8,11 +8,10 @@ CSV/DB report rows and the fact table would disagree about which values exist.
 import json
 from pathlib import Path
 
+from config.settings import MANUAL_CONFIG_DIR
 
-_CONFIG_DIR = Path(__file__).resolve().parents[2] / "config"
 
-
-_BP_ADDITIONS_PATH = _CONFIG_DIR / "blood_pressure_additions.json"
+_BP_ADDITIONS_PATH = MANUAL_CONFIG_DIR / "blood_pressure_additions.json"
 
 
 # 人工补录记录的复核状态；抽取层不会产出这个值。

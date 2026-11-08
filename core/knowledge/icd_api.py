@@ -4,7 +4,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from core.settings import get_env
+from config.settings import get_env
 
 
 class ICDAPIClient:

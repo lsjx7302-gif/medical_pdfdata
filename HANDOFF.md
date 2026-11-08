@@ -86,7 +86,7 @@
 典型修复：
 
 - `test4.pdf` 原来脱敏住院号显示“未提及”，现在是 `8****9`。
-- `test4.pdf` 和 `test3.pdf` 不能再被当作同一个人。之前 `config/duplicate_medical_records.json` 里有错误映射，已经清空为 `{}`。
+- `test4.pdf` 和 `test3.pdf` 不能再被当作同一个人。之前 `config/manual/duplicate_medical_records.json` 里有错误映射，已经清空为 `{}`。
 
 ### 3.3 血压时间和血压过滤规则
 
@@ -94,8 +94,8 @@
 
 - `core/extraction/`
 - `core/reporting/report.py`
-- `config/blood_pressure_corrections.json`
-- `config/blood_pressure_additions.json`
+- `config/manual/blood_pressure_corrections.json`
+- `config/manual/blood_pressure_additions.json`
 - `tests/test_mysql_client.py`
 
 已经做的事：
@@ -258,7 +258,7 @@
   会被合成一行而不是丢弃。
 - 动态血压的时间绑定规则与复核状态分层见 **3.12**。3.8 只负责值的口径：收哪四类值、
   同值不同时段怎么判重。
-- 「同一口径」只指**数值集合**：人工修正表（`config/blood_pressure_corrections.json`）从
+- 「同一口径」只指**数值集合**：人工修正表（`config/manual/blood_pressure_corrections.json`）从
   2026-11-05 起同时作用于报表层和事实层（见 3.20）；事实层把修正前的时间/来源/类型/值
   保存在 `original_*` 列。test.pdf 的 163/80 两层日期现在都是 `2026-05-10`；事实层仍是
   2 行（全天/日间）、报表合成 1 行。
@@ -363,7 +363,7 @@ test7 3、test8 3、test9 3），5 行标成 `推定时间`（test3 3、test.pdf
 `core/reporting/csv_io.py` 补了两个来源的中文显示。测试见
 `tests/test_bp_time_resolution.py`。
 
-人工修正表（`config/blood_pressure_corrections.json`）从 2026-11-05 起同时作用于
+人工修正表（`config/manual/blood_pressure_corrections.json`）从 2026-11-05 起同时作用于
 事实层；修正前的抽取时间/来源保存在 `blood_pressure.original_*` 列，见 3.20。
 
 ### 3.13 术语审核队列分诊、OCR 变体复用与失效队列清理（2026-10-21）
@@ -427,7 +427,7 @@ test7 3、test8 3、test9 3），5 行标成 `推定时间`（test3 3、test.pdf
   `duplicate_group_id` 上。行和测量时间都保留。
 - 报表层行为不变：只有存在同值同部位的非复述正本时才丢弃副本；如果整份病历只有
   复述（test9 的动态血压值在 context 里带「出院诊断」，但它是唯一来源），仍然保留。
-- 人工修正（`config/blood_pressure_corrections.json`）从 2026-11-05 起两层共用：
+- 人工修正（`config/manual/blood_pressure_corrections.json`）从 2026-11-05 起两层共用：
   事实层写修正值，修正前的抽取值保存在 `original_*` 列；test.pdf 的 163/80
   两层日期现在一致（2026-05-10），事实层仍是 2 行、报表合成 1 行。
 
@@ -549,7 +549,7 @@ CSV / JSON `report_rows` / MySQL 逐行比对 0 处不一致；`diagnosis_code_m
 
 测试新增 7 个（别名→标准名、报表层用标准名补 ICD、重跑升级 mapping 并关闭 pending、
 ICD-11 作为疾病类唯一外部准入、队列清洗、同意书过滤、关键通知保留）。
-全套当前 225 个用例（`test_mysql_client` 73 / `test_terminology` 25 / `test_bp_llm` 20 / `test_lab_results` 18 / `test_loinc_mappings` 4 / `test_v5_facts` 11 / `test_page_map` 2 / `test_event_doctor` 3 / `test_api` 9），
+全套当前 232 个用例（`test_mysql_client` 73 / `test_terminology` 25 / `test_bp_llm` 20 / `test_lab_results` 18 / `test_loinc_mappings` 4 / `test_v5_facts` 11 / `test_page_map` 2 / `test_event_doctor` 3 / `test_api` 9 / `test_settings` 7），
 在项目 `.venv` 下通过。
 
 ### 3.17 检验项目结构化第一版（2026-10-31）
@@ -691,7 +691,7 @@ P2-1 剩余字段：`diagnosis.diagnosis_code`（废弃）、`medical_event.doct
 
 按方案 B 落地：人工修正表同时作用于报表层和事实层，事实层保留原始抽取。
 
-- `core/knowledge/manual_corrections.py` 统一加载 `config/blood_pressure_corrections.json`；
+- `core/knowledge/manual_corrections.py` 统一加载 `config/manual/blood_pressure_corrections.json`；
   `core/reporting/corrections.py` 和 `core/knowledge/facts.py` 共用，避免两套匹配逻辑。
 - `build_blood_pressure_facts()` 先按原始值匹配修正，再按修正后的测量类型做四类值过滤
   和判重；修正字段包括日期、时间来源、时间精度、事件类型、测量类型、复核状态、
@@ -718,7 +718,7 @@ P2-1 剩余字段：`diagnosis.diagnosis_code`（废弃）、`medical_event.doct
   没有“结束时间”这个概念；时间段血压才需要。
 - **`diagnosis.diagnosis_code`**：废弃字段，保留空串；实际 ICD 编码在
   `diagnosis_code_mapping`。
-- 回归测试：`tests/test_event_doctor.py` 3 个用例；全套当前 225 个用例。
+- 回归测试：`tests/test_event_doctor.py` 3 个用例；全套当前 232 个用例。
 
 ### 3.22 对外 FastAPI 服务（2026-11-05）
 
@@ -727,7 +727,7 @@ P2-1 剩余字段：`diagnosis.diagnosis_code`（废弃）、`medical_event.doct
 - `api/main.py`：路由、文件上传、鉴权、CORS、健康检查；
 - `api/service.py`：单文件/批量抽取、患者/住院查询；抽取用进程内锁串行，
   避免共享缓存竞争；
-- `api/config.py`：集中 host/port/公开 Base URL/API Key/CORS/上传上限/版本；
+- `config/settings.py`：集中 host/port/公开 Base URL/API Key/CORS/上传上限/版本；
   环境变量见 `.env.example` 的「对外 API」段；
 - `api/auth.py`：配置 `MEDICAL_API_KEY` 后要求 `X-API-Key`；
 - `api/schemas.py`：响应模型。
@@ -751,13 +751,30 @@ P2-1 剩余字段：`diagnosis.diagnosis_code`（废弃）、`medical_event.doct
 ```
 
 Swagger `/docs`；参数、示例和限制见 [`docs/api.md`](docs/api.md)。
-测试 `tests/test_api.py` 9 个用例；全套当前 225 个用例。
+测试 `tests/test_api.py` 9 个用例；全套当前 232 个用例。
+
+### 3.23 配置集中与 config/manual 重构（2026-11-08）
+
+- 新增 `config/settings.py`：pydantic-settings 的 `Settings`，集中 LLM、MySQL、
+  ICD-11、OCR、抽取模式、存档、BP LLM、API 全部环境变量；优先级仍是
+  “真实环境变量 > `.env` > 默认值”。
+- `core/settings.py` 只保留兼容 shim，旧导入继续可用；新代码直接导入
+  `config.settings`。
+- 原 `api/config.py` 合并进 `config/settings.py`，`api/main.py` / `api/auth.py`
+  改为从统一配置读取。
+- 人工修正 JSON 移到 `config/manual/`：`blood_pressure_corrections.json`、
+  `blood_pressure_additions.json`、`duplicate_medical_records.json`；
+  三个加载器统一使用 `config.settings.MANUAL_CONFIG_DIR`。
+- 新增 `tests/test_settings.py` 7 个用例；全套当前 232 个用例。
+- 重构后全量跑批 10/10 成功，MySQL 同步恢复；`correction_source` 已指向
+  `config/manual/blood_pressure_corrections.json`，检验 406 行 / 诊断 47 行 /
+  ICD-11 47 行不变。
 
 ## 4. 当前卡在哪
 
 目前没有明显运行级 blocker，最近一次状态是：
 
-- 全部测试 225 个：`test_mysql_client` 73 / `test_terminology` 25 / `test_lab_results` 18 / `test_loinc_mappings` 4 / `test_page_map` 2 / `test_event_doctor` 3 / `test_api` 9 / `test_bp_llm` 20 / `test_bp_scope` 19 / `test_bp_time_resolution` 16 / `test_terminology_learned` 10 / `test_privacy` 10 / `test_v5_facts` 11 / `test_terminology_audit` 5。
+- 全部测试 232 个：`test_mysql_client` 73 / `test_terminology` 25 / `test_lab_results` 18 / `test_loinc_mappings` 4 / `test_page_map` 2 / `test_event_doctor` 3 / `test_api` 9 / `test_settings` 7 / `test_bp_llm` 20 / `test_bp_scope` 19 / `test_bp_time_resolution` 16 / `test_terminology_learned` 10 / `test_privacy` 10 / `test_v5_facts` 11 / `test_terminology_audit` 5。
 - 语法检查的模块已随目录拆分更新，见第 5 节的命令。
 - `tools\verify_db_save.py`：数据库写入成功。
 - 当前 CSV 已重新生成。
@@ -818,7 +835,7 @@ Swagger `/docs`；参数、示例和限制见 [`docs/api.md`](docs/api.md)。
 6. 每次改完都跑：
 
 ```powershell
-python -m unittest tests.test_privacy tests.test_mysql_client tests.test_terminology tests.test_terminology_learned tests.test_terminology_audit tests.test_v5_facts tests.test_page_map tests.test_event_doctor tests.test_bp_time_resolution tests.test_bp_scope tests.test_bp_llm tests.test_lab_results tests.test_loinc_mappings tests.test_api
+python -m unittest tests.test_privacy tests.test_mysql_client tests.test_terminology tests.test_terminology_learned tests.test_terminology_audit tests.test_v5_facts tests.test_page_map tests.test_event_doctor tests.test_bp_time_resolution tests.test_bp_scope tests.test_bp_llm tests.test_lab_results tests.test_loinc_mappings tests.test_api tests.test_settings
 python -m py_compile main.py core\pipeline.py core\extraction\bp_llm.py core\extraction\lab_results.py core\knowledge\terminology.py core\knowledge\terminology_audit.py core\reporting\report.py core\reporting\lab_rows.py db\mysql_client.py tools\review_terminology.py tools\import_loinc.py tools\validate_loinc_mappings.py
 $env:PYTHONPATH='.'; python tools\verify_db_save.py
 python tools\validate_loinc_mappings.py
@@ -853,7 +870,7 @@ structured_json["report_rows"]
 
 ### 6.3 不要把 test3 和 test4 当同一个人
 
-之前 `config/duplicate_medical_records.json` 里曾有错误映射：
+之前 `config/manual/duplicate_medical_records.json` 里曾有错误映射：
 
 ```json
 {"test4.pdf": "test3.pdf"}
@@ -965,7 +982,7 @@ core/reporting/     结构化字段 → 报表
 （此后只有血压口径收窄（见 3.8）、审核结论复用（见 3.9）、存档保留策略（见 3.10）、
 ICD-11 自动通过条件（见 3.11）、动态血压日期/复核状态（见 3.12）、术语审核队列
 （见 3.13）、两层判重口径（见 3.14）、动态血压 LLM 兜底（见 3.15）和诊断表
-ICD-11 编码列（见 3.16）、检验 LOINC 列（见 3.18）改过行为，当前 225 个用例）。
+ICD-11 编码列（见 3.16）、检验 LOINC 列（见 3.18）改过行为，当前 232 个用例）。
 
 核心代码：
 
@@ -979,9 +996,9 @@ ICD-11 编码列（见 3.16）、检验 LOINC 列（见 3.18）改过行为，�
 
 配置：
 
-- `config/duplicate_medical_records.json`
-- `config/blood_pressure_corrections.json`
-- `config/blood_pressure_additions.json`
+- `config/manual/duplicate_medical_records.json`
+- `config/manual/blood_pressure_corrections.json`
+- `config/manual/blood_pressure_additions.json`
 
 结果：
 
@@ -1011,7 +1028,7 @@ python tools\generate_detailed_manual.py    # 详细说明书 docx
 python tools\build_project_qa_docx.py       # 项目问答 docx
 ```
 
-测试（225 个用例）：
+测试（232 个用例）：
 
 - `tests/test_privacy.py`
 - `tests/test_mysql_client.py`
@@ -1027,6 +1044,7 @@ python tools\build_project_qa_docx.py       # 项目问答 docx
 - `tests/test_page_map.py`
 - `tests/test_event_doctor.py`
 - `tests/test_api.py`
+- `tests/test_settings.py`
 
 ## 8. 当前样例结果快照
 

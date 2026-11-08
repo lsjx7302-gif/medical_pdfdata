@@ -4,7 +4,7 @@ import secrets
 
 from fastapi import Header, HTTPException
 
-from api.config import load_api_config
+from config.settings import load_api_config
 
 
 def require_api_key(x_api_key: str | None = Header(default=None, alias="X-API-Key")):

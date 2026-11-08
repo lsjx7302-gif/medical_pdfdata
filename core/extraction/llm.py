@@ -1,6 +1,6 @@
 import requests
 
-from core.settings import get_env, require_env
+from config.settings import get_env, require_env
 
 
 BASE_URL = get_env("SILICONFLOW_BASE_URL", "https://api.siliconflow.cn/v1").rstrip("/")

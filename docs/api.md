@@ -16,7 +16,7 @@
 
 ## 配置项（集中管理）
 
-API 自己的配置全部集中在 [`api/config.py`](../api/config.py)，可覆盖项都写在
+API 自己的配置全部集中在 [`config/settings.py`](../config/settings.py)，可覆盖项都写在
 [`.env.example`](../.env.example) 的「对外 API」段；真实环境变量优先于 `.env`。
 
 | 变量 | 默认值 | 说明 |

@@ -1,7 +1,7 @@
-import os
 import re
 from pathlib import Path
 
+from config.settings import get_env
 from core.ingest.chunker import split_text
 from core.extraction.rules import (
     extract_by_rules,
@@ -84,7 +84,7 @@ def merge_full_text_rules(chunk_results, full_text_rules):
 
 
 def normalize_mode(mode=None):
-    value = (mode or os.getenv("MEDICAL_EXTRACT_MODE") or "fast").strip().lower()
+    value = (mode or get_env("MEDICAL_EXTRACT_MODE") or "fast").strip().lower()
     return value if value in {"fast", "accurate"} else "fast"
 
 

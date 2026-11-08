@@ -14,7 +14,7 @@ from core.reporting.report import result_to_summary_row, save_readable_reports
 from core.extraction.identity import deidentify_medical_text, make_patient_internal_id, make_visit_internal_id
 from core.knowledge.facts import attach_fact_identifiers
 from core.knowledge.icd_api import ICDAPIClient
-from core.settings import archive_retention_days
+from config.settings import archive_retention_days
 from db.mysql_client import MySQLClient
 
 
