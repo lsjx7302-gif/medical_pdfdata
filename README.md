@@ -84,8 +84,12 @@ python main.py data/raw/pdf --output-dir output --no-db --no-bp-llm
 # 启动对外 API（Swagger: http://127.0.0.1:8080/docs）
 python -m uvicorn api.main:app --host 127.0.0.1 --port 8080
 
+# 初始化/升级数据库结构（Alembic）
+python -m alembic upgrade head
+python -m alembic current
+
 # 跑测试
-python -m unittest tests.test_privacy tests.test_mysql_client tests.test_terminology tests.test_terminology_learned tests.test_terminology_audit tests.test_v5_facts tests.test_page_map tests.test_event_doctor tests.test_bp_time_resolution tests.test_bp_scope tests.test_bp_llm tests.test_lab_results tests.test_loinc_mappings tests.test_api tests.test_settings
+python -m unittest tests.test_privacy tests.test_mysql_client tests.test_terminology tests.test_terminology_learned tests.test_terminology_audit tests.test_v5_facts tests.test_page_map tests.test_event_doctor tests.test_bp_time_resolution tests.test_bp_scope tests.test_bp_llm tests.test_lab_results tests.test_loinc_mappings tests.test_api tests.test_settings tests.test_migrations
 
 # 校验数据库写入结果
 python tools/verify_db_save.py
@@ -204,7 +208,19 @@ core/
     labels.py              显示标签：治疗阶段、科室、脱敏身份
     csv_io.py              CSV 写出与中文显示映射
 
-db/mysql_client.py         建表与写入 MySQL
+db/                        MySQL 持久层
+  mysql_client.py         MySQLClient facade（mixin 组合）
+  schema.py               24 张表建表/兼容迁移 DDL
+  helpers.py              时间、数值、血压辅助函数
+  base_repository.py      患者/住院/连接
+  archive_repository.py   全文存档
+  fact_repository.py      V5 事实表
+  report_repository.py    报表表
+  terminology_repository.py 术语映射与审核
+
+migrations/                Alembic 迁移（0001_baseline + 后续版本）
+alembic.ini
+pyproject.toml             打包、依赖、ruff/mypy/pytest 配置
 config/                    人工校正规则、血压补录、重复病历映射
 assets/terminology/        标准概念库、同义词库、单位表（源数据，不是输出）
 docs/                      说明文档

@@ -549,7 +549,7 @@ CSV / JSON `report_rows` / MySQL 逐行比对 0 处不一致；`diagnosis_code_m
 
 测试新增 7 个（别名→标准名、报表层用标准名补 ICD、重跑升级 mapping 并关闭 pending、
 ICD-11 作为疾病类唯一外部准入、队列清洗、同意书过滤、关键通知保留）。
-全套当前 232 个用例（`test_mysql_client` 73 / `test_terminology` 25 / `test_bp_llm` 20 / `test_lab_results` 18 / `test_loinc_mappings` 4 / `test_v5_facts` 11 / `test_page_map` 2 / `test_event_doctor` 3 / `test_api` 9 / `test_settings` 7），
+全套当前 234 个用例（`test_mysql_client` 73 / `test_terminology` 25 / `test_bp_llm` 20 / `test_lab_results` 18 / `test_loinc_mappings` 4 / `test_v5_facts` 11 / `test_page_map` 2 / `test_event_doctor` 3 / `test_api` 9 / `test_settings` 7 / `test_migrations` 2），
 在项目 `.venv` 下通过。
 
 ### 3.17 检验项目结构化第一版（2026-10-31）
@@ -718,7 +718,7 @@ P2-1 剩余字段：`diagnosis.diagnosis_code`（废弃）、`medical_event.doct
   没有“结束时间”这个概念；时间段血压才需要。
 - **`diagnosis.diagnosis_code`**：废弃字段，保留空串；实际 ICD 编码在
   `diagnosis_code_mapping`。
-- 回归测试：`tests/test_event_doctor.py` 3 个用例；全套当前 232 个用例。
+- 回归测试：`tests/test_event_doctor.py` 3 个用例；全套当前 234 个用例。
 
 ### 3.22 对外 FastAPI 服务（2026-11-05）
 
@@ -751,7 +751,7 @@ P2-1 剩余字段：`diagnosis.diagnosis_code`（废弃）、`medical_event.doct
 ```
 
 Swagger `/docs`；参数、示例和限制见 [`docs/api.md`](docs/api.md)。
-测试 `tests/test_api.py` 9 个用例；全套当前 232 个用例。
+测试 `tests/test_api.py` 9 个用例；全套当前 234 个用例。
 
 ### 3.23 配置集中与 config/manual 重构（2026-11-08）
 
@@ -765,16 +765,37 @@ Swagger `/docs`；参数、示例和限制见 [`docs/api.md`](docs/api.md)。
 - 人工修正 JSON 移到 `config/manual/`：`blood_pressure_corrections.json`、
   `blood_pressure_additions.json`、`duplicate_medical_records.json`；
   三个加载器统一使用 `config.settings.MANUAL_CONFIG_DIR`。
-- 新增 `tests/test_settings.py` 7 个用例；全套当前 232 个用例。
+- 新增 `tests/test_settings.py` 7 个用例；全套当前 234 个用例。
 - 重构后全量跑批 10/10 成功，MySQL 同步恢复；`correction_source` 已指向
   `config/manual/blood_pressure_corrections.json`，检验 406 行 / 诊断 47 行 /
   ICD-11 47 行不变。
+
+### 3.24 db 拆分、pyproject 与 Alembic（2026-11-08）
+
+- `db/mysql_client.py` 从 86KB 单文件拆成职责模块：
+  `schema.py`（24 张表 DDL）、`terminology_repository.py`（术语同步/审核）、
+  `report_repository.py`（报表表）、`fact_repository.py`（V5 事实表）、
+  `archive_repository.py`（全文存档）、`base_repository.py`（患者/住院/连接）、
+  `helpers.py`（时间/数值/血压辅助），`mysql_client.py` 只保留 `MySQLClient`
+  组合门面和 `__init__`；对外方法名不变。
+- 新增 `pyproject.toml`：项目元数据、依赖、`ruff` / `mypy` / `pytest` 配置；
+  `requirements.txt` 同步加入 `alembic` / `SQLAlchemy`。
+- 新增 Alembic：`alembic.ini`、`migrations/env.py`、`migrations/versions/0001_baseline.py`。
+  baseline 由 `db/schema.py` 自动提取：24 张 CREATE TABLE + 44 条 ALTER；
+  对已有库可重复执行（`IF NOT EXISTS` + 忽略重复列/索引错误）。
+- 已验证：临时库 `upgrade head` 建出 24 张表 + `alembic_version`，
+  `downgrade base` 可完整回退；正式库已到 `0001_baseline (head)`，
+  10 个患者 / 406 检验 / 47 诊断 / 20 血压事实不变。
+- 以后改表：新增 Alembic 迁移并 `alembic upgrade head`，不要再往
+  `db/schema.py` 的 ALTER 列表里追加；`MySQLClient.ensure_tables()` 仅保留
+  作为首次运行兜底。
+- 新增 `tests/test_migrations.py` 2 个用例；全套当前 234 个用例。
 
 ## 4. 当前卡在哪
 
 目前没有明显运行级 blocker，最近一次状态是：
 
-- 全部测试 232 个：`test_mysql_client` 73 / `test_terminology` 25 / `test_lab_results` 18 / `test_loinc_mappings` 4 / `test_page_map` 2 / `test_event_doctor` 3 / `test_api` 9 / `test_settings` 7 / `test_bp_llm` 20 / `test_bp_scope` 19 / `test_bp_time_resolution` 16 / `test_terminology_learned` 10 / `test_privacy` 10 / `test_v5_facts` 11 / `test_terminology_audit` 5。
+- 全部测试 234 个：`test_mysql_client` 73 / `test_terminology` 25 / `test_lab_results` 18 / `test_loinc_mappings` 4 / `test_page_map` 2 / `test_event_doctor` 3 / `test_api` 9 / `test_settings` 7 / `test_migrations` 2 / `test_bp_llm` 20 / `test_bp_scope` 19 / `test_bp_time_resolution` 16 / `test_terminology_learned` 10 / `test_privacy` 10 / `test_v5_facts` 11 / `test_terminology_audit` 5。
 - 语法检查的模块已随目录拆分更新，见第 5 节的命令。
 - `tools\verify_db_save.py`：数据库写入成功。
 - 当前 CSV 已重新生成。
@@ -798,7 +819,9 @@ Swagger `/docs`；参数、示例和限制见 [`docs/api.md`](docs/api.md)。
    docker compose up -d
    ```
 
-   首次连接时 `db/mysql_client.py` 会自动建库建表，无需手工初始化。数据存在命名卷 `medical-mysql-data` 里，`docker compose down` 不会丢，只有 `down -v` 才会删除。
+   首次连接时 `MySQLClient()` 会通过 `db/schema.py` 自动建库建表，无需手工初始化；
+   已有库的结构升级用 `python -m alembic upgrade head`。数据存在命名卷
+   `medical-mysql-data` 里，`docker compose down` 不会丢，只有 `down -v` 才会删除。
 
 5. ICD-11 编码依赖 `docker-compose.yml` 里的 `icd-api` 服务。**服务不可用时流程照常运行**（`core/knowledge/icd_api.py` 有熔断，不会拖慢），但 `diagnosis_code_mapping` 会写 0 条、`terminology_mapping` 的 `icd11_*` 字段为空、`terminology_review` 待审数量会明显减少。
 
@@ -835,8 +858,8 @@ Swagger `/docs`；参数、示例和限制见 [`docs/api.md`](docs/api.md)。
 6. 每次改完都跑：
 
 ```powershell
-python -m unittest tests.test_privacy tests.test_mysql_client tests.test_terminology tests.test_terminology_learned tests.test_terminology_audit tests.test_v5_facts tests.test_page_map tests.test_event_doctor tests.test_bp_time_resolution tests.test_bp_scope tests.test_bp_llm tests.test_lab_results tests.test_loinc_mappings tests.test_api tests.test_settings
-python -m py_compile main.py core\pipeline.py core\extraction\bp_llm.py core\extraction\lab_results.py core\knowledge\terminology.py core\knowledge\terminology_audit.py core\reporting\report.py core\reporting\lab_rows.py db\mysql_client.py tools\review_terminology.py tools\import_loinc.py tools\validate_loinc_mappings.py
+python -m unittest tests.test_privacy tests.test_mysql_client tests.test_terminology tests.test_terminology_learned tests.test_terminology_audit tests.test_v5_facts tests.test_page_map tests.test_event_doctor tests.test_bp_time_resolution tests.test_bp_scope tests.test_bp_llm tests.test_lab_results tests.test_loinc_mappings tests.test_api tests.test_settings tests.test_migrations
+python -m py_compile main.py core\pipeline.py core\extraction\bp_llm.py core\extraction\lab_results.py core\knowledge\terminology.py core\knowledge\terminology_audit.py core\reporting\report.py core\reporting\lab_rows.py db\mysql_client.py db\schema.py db\helpers.py db\base_repository.py db\archive_repository.py db\fact_repository.py db\report_repository.py db\terminology_repository.py migrations\env.py migrations\versions\0001_baseline.py tools\review_terminology.py tools\import_loinc.py tools\validate_loinc_mappings.py
 $env:PYTHONPATH='.'; python tools\verify_db_save.py
 python tools\validate_loinc_mappings.py
 ```
@@ -982,7 +1005,7 @@ core/reporting/     结构化字段 → 报表
 （此后只有血压口径收窄（见 3.8）、审核结论复用（见 3.9）、存档保留策略（见 3.10）、
 ICD-11 自动通过条件（见 3.11）、动态血压日期/复核状态（见 3.12）、术语审核队列
 （见 3.13）、两层判重口径（见 3.14）、动态血压 LLM 兜底（见 3.15）和诊断表
-ICD-11 编码列（见 3.16）、检验 LOINC 列（见 3.18）改过行为，当前 232 个用例）。
+ICD-11 编码列（见 3.16）、检验 LOINC 列（见 3.18）改过行为，当前 234 个用例）。
 
 核心代码：
 
@@ -992,7 +1015,8 @@ ICD-11 编码列（见 3.16）、检验 LOINC 列（见 3.18）改过行为，�
 - `core/extraction/`（动态血压 LLM 兜底在 `core/extraction/bp_llm.py`）
 - `core/reporting/report.py`
 - `core/knowledge/terminology.py`
-- `db/mysql_client.py`
+- `db/mysql_client.py`（组合门面）+ `db/schema.py` / `db/*_repository.py` / `db/helpers.py`
+- `migrations/`（Alembic 迁移）、`alembic.ini`
 
 配置：
 
@@ -1028,7 +1052,7 @@ python tools\generate_detailed_manual.py    # 详细说明书 docx
 python tools\build_project_qa_docx.py       # 项目问答 docx
 ```
 
-测试（232 个用例）：
+测试（234 个用例）：
 
 - `tests/test_privacy.py`
 - `tests/test_mysql_client.py`
@@ -1045,6 +1069,7 @@ python tools\build_project_qa_docx.py       # 项目问答 docx
 - `tests/test_event_doctor.py`
 - `tests/test_api.py`
 - `tests/test_settings.py`
+- `tests/test_migrations.py`
 
 ## 8. 当前样例结果快照
 

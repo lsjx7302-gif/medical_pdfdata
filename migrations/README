@@ -1,0 +1,25 @@
+# Alembic migrations
+
+The baseline (`versions/0001_baseline.py`) is generated from `db/schema.py` and
+contains the current 24-table schema plus all legacy `ALTER TABLE` statements.
+
+## Commands
+
+```powershell
+# create database + apply all migrations
+.\.venv\Scripts\python.exe -m alembic upgrade head
+
+# mark an existing database as already at the latest revision
+.\.venv\Scripts\python.exe -m alembic stamp head
+
+# add a future migration (write DDL manually; target_metadata is None)
+.\.venv\Scripts\python.exe -m alembic revision -m "add ..."
+```
+
+`MySQLClient()` still calls `ensure_tables()` for first-run bootstrap. The
+baseline is idempotent: `CREATE TABLE IF NOT EXISTS` and duplicate-column
+`ALTER` errors are ignored, so it can be applied to an existing database.
+
+For a future schema change, add a migration file and run `alembic upgrade head`;
+do not add another `ALTER TABLE` statement to `db/schema.py` unless you also
+update the baseline/migration history.
