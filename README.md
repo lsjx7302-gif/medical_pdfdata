@@ -58,8 +58,16 @@ copy .env.example .env
 | `MEDICAL_BP_LLM_MAX_TOKENS` | `8192` |
 | `MEDICAL_BP_LLM_DISABLE_THINKING` | `0`（供应商不支持 thinking 参数时保持 `0`） |
 | `MEDICAL_BP_LLM_CACHE` | `1`（缓存已成功的页级响应） |
+| `MEDICAL_API_HOST` / `_PORT` | `127.0.0.1` / `8080` |
+| `MEDICAL_API_PUBLIC_BASE_URL` | `http://127.0.0.1:8080`（Swagger servers 和根路径展示） |
+| `MEDICAL_API_KEY` | 空（不鉴权；生产环境必填） |
+| `MEDICAL_API_CORS_ORIGINS` | `*` |
+| `MEDICAL_API_MAX_UPLOAD_MB` | `50` |
+| `MEDICAL_API_MAX_BATCH_FILES` | `20` |
+| `MEDICAL_API_VERSION` | `1.0.0` |
 
-> **不要把密钥写进源码。** 读取逻辑集中在 `core/settings.py`，优先级是：真实环境变量 > `.env` 文件 > 代码里的默认值。
+> **不要把密钥写进源码。** 读取逻辑集中在 `core/settings.py`，API 配置集中在
+> `api/config.py`；优先级都是：真实环境变量 > `.env` 文件 > 代码里的默认值。
 
 ## 常用命令
 
@@ -154,6 +162,7 @@ main.py                    程序入口：单文件/批量运行、保存 JSON�
 api/                       对外 HTTP API（FastAPI）
   main.py                  路由、鉴权、文件上传、健康检查
   service.py               抽取/批量/查询服务，复用 core.pipeline 与 report_rows
+  config.py                API 配置集中处：host/port/base URL/key/CORS/上限/版本
   auth.py                  X-API-Key 可选鉴权
   schemas.py               响应模型
 

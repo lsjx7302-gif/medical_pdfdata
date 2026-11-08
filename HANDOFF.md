@@ -727,6 +727,8 @@ P2-1 剩余字段：`diagnosis.diagnosis_code`（废弃）、`medical_event.doct
 - `api/main.py`：路由、文件上传、鉴权、CORS、健康检查；
 - `api/service.py`：单文件/批量抽取、患者/住院查询；抽取用进程内锁串行，
   避免共享缓存竞争；
+- `api/config.py`：集中 host/port/公开 Base URL/API Key/CORS/上传上限/版本；
+  环境变量见 `.env.example` 的「对外 API」段；
 - `api/auth.py`：配置 `MEDICAL_API_KEY` 后要求 `X-API-Key`；
 - `api/schemas.py`：响应模型。
 

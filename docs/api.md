@@ -14,6 +14,30 @@
 - OpenAPI：`http://127.0.0.1:8080/openapi.json`
 - 也可以用 `python api/main.py`（读取 `MEDICAL_API_HOST/PORT`）。
 
+## 配置项（集中管理）
+
+API 自己的配置全部集中在 [`api/config.py`](../api/config.py)，可覆盖项都写在
+[`.env.example`](../.env.example) 的「对外 API」段；真实环境变量优先于 `.env`。
+
+| 变量 | 默认值 | 说明 |
+|---|---|---|
+| `MEDICAL_API_HOST` | `127.0.0.1` | uvicorn 监听地址 |
+| `MEDICAL_API_PORT` | `8080` | uvicorn 监听端口 |
+| `MEDICAL_API_PUBLIC_BASE_URL` | `http://<host>:<port>` | 对外展示的 Base URL；写入 OpenAPI `servers` 和根路径 |
+| `MEDICAL_API_KEY` | 空 | 设置后 `/api/v1/*` 必须带 `X-API-Key` |
+| `MEDICAL_API_CORS_ORIGINS` | `*` | 逗号分隔的允许来源 |
+| `MEDICAL_API_MAX_UPLOAD_MB` | `50` | 单文件上限 |
+| `MEDICAL_API_MAX_BATCH_FILES` | `20` | 单批文件数上限 |
+| `MEDICAL_API_VERSION` | `1.0.0` | `/health` 和 OpenAPI 显示的版本 |
+
+其他服务地址也都在 `.env.example` 按段集中：
+
+- `SILICONFLOW_BASE_URL`：大模型接口
+- `MEDICAL_DB_HOST` / `MEDICAL_DB_PORT`：MySQL
+- `ICD_API_BASE_URL`：ICD-11 服务
+
+修改 host/port/CORS/上限/版本后需要重启 uvicorn；API Key 在每次请求时读取。
+
 ## 鉴权
 
 设置 `MEDICAL_API_KEY` 后，所有 `/api/v1/*` 请求必须带：
