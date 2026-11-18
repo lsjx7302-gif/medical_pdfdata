@@ -15,6 +15,7 @@ from api.internal_auth import require_internal_token
 from api.stateless_service import contract_version, extract_payload, rebuild_payload
 from api.uploads import save_upload_pdf
 from config.settings import load_api_config
+from core.knowledge.terminology_decision import build_decision_plan
 
 
 router = APIRouter(
@@ -30,6 +31,17 @@ class RebuildRequest(BaseModel):
     pdf_path: str = ""
     learned_terms: list[dict[str, Any]] = Field(default_factory=list)
     manual_changes: list[dict[str, Any]] = Field(default_factory=list)
+
+
+class TerminologyDecisionPlanRequest(BaseModel):
+    review_id: int
+    reviewer: str
+    status: str
+    selected_concept_id: str | None = None
+    comment: str = ""
+    review: dict[str, Any]
+    concept_exists: bool | None = None
+    contract_version: int | None = None
 
 
 def _json_list(value, field_name):
@@ -95,3 +107,11 @@ def rebuild(request: RebuildRequest):
     if payload.get("status") != "success":
         raise HTTPException(status_code=422, detail=payload)
     return payload
+
+
+@router.post("/terminology/decision-plan")
+def terminology_decision_plan(request: TerminologyDecisionPlanRequest):
+    try:
+        return build_decision_plan(request.model_dump())
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc

@@ -131,6 +131,55 @@ class InternalApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["status"], "success")
 
+    def test_terminology_decision_plan_returns_plan(self):
+        response = self.client.post(
+            "/internal/v1/terminology/decision-plan",
+            json={
+                "contract_version": 1,
+                "review_id": 12,
+                "reviewer": "alice",
+                "status": "corrected",
+                "selected_concept_id": "LC-DIS-000007",
+                "comment": "ok",
+                "concept_exists": True,
+                "review": {
+                    "mapping_id": 34,
+                    "status": "pending",
+                    "terminology_version": "2026.07.1",
+                    "term_type": "disease",
+                    "normalized_term": "心力衰竭",
+                    "raw_term": "慢性心力衰竭急性发作",
+                    "current_concept_id": "LC-DIS-000007",
+                },
+            },
+            headers=self._headers(),
+        )
+        self.assertEqual(response.status_code, 200)
+        decision = response.json()["decision"]
+        self.assertEqual(decision["review_status"], "corrected")
+        self.assertEqual(decision["mapping_decision"], "human_corrected")
+        self.assertTrue(decision["learned"]["match_key"])
+
+    def test_terminology_decision_plan_rejects_invalid_status(self):
+        response = self.client.post(
+            "/internal/v1/terminology/decision-plan",
+            json={
+                "review_id": 12,
+                "reviewer": "alice",
+                "status": "corrected",
+                "concept_exists": True,
+                "review": {
+                    "mapping_id": 34,
+                    "status": "pending",
+                    "terminology_version": "2026.07.1",
+                    "term_type": "disease",
+                    "normalized_term": "心力衰竭",
+                },
+            },
+            headers=self._headers(),
+        )
+        self.assertEqual(response.status_code, 422)
+
     def test_internal_token_is_separate_from_public_api_key(self):
         with patch.dict(
             os.environ,

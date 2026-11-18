@@ -119,6 +119,30 @@ GET  /api/v1/rebuild-jobs/{jobId}
 
 > 报表表（`clinical_indicator` / `diagnosis_info` / `lab_info`）按 patient 重建；同一 patient 有多个 visit 时，重建其中一个 visit 会重算该 patient 的报表行（与 Python CLI 口径一致）。样例库每个患者一个 visit。
 
+## 术语审核 API
+
+```text
+GET  /api/v1/terminology/reviews?status=pending&limit=&offset=
+GET  /api/v1/terminology/reviews/stats
+GET  /api/v1/terminology/reviews/{reviewId}
+POST /api/v1/terminology/reviews/{reviewId}/resolve   # REVIEWER/ADMIN
+GET  /api/v1/terminology/concepts?keyword=&limit=     # 只读概念搜索
+```
+
+`resolve` 请求：
+
+```json
+{"status": "corrected", "conceptId": "LC-DIS-000007", "comment": "纠正到心力衰竭"}
+```
+
+- `status`：`approved` / `corrected` / `rejected`；
+- `corrected` 必须带 `conceptId`，`rejected` 不允许带概念；
+- Java 把 pending 审核快照发给 Python `/internal/v1/terminology/decision-plan`，Python 校验规则并返回落库计划（含归一化后的 `match_key`）；
+- Java 在单事务内更新 `terminology_review`、`terminology_mapping`，upsert `terminology_learned`，写 `audit_log`；
+- 审核结论沉淀后，同一术语（含 OCR 变体）在后续抽取中直接复用，不再进入 pending。
+
+`/internal/v1/terminology/catalog` 暂未实现；首期 Java 直接只读 `terminology_concept` 做概念搜索，概念主数据仍以 `assets/terminology/concepts.json` 为源。
+
 ## 数据库与 Flyway
 
 默认连接 `jdbc:mysql://127.0.0.1:3306/medical`，可用环境变量覆盖：
@@ -236,7 +260,7 @@ clinical_indicator 19 / diagnosis_info 47 / lab_info 406
 
 ## 规划
 
-- 术语审核：Python `decision-plan` / `catalog` 接口与 Java 审核动作。
 - 真实 `medical` 库应用 Alembic `0002_review_support` 并做端到端联调。
 - artifact 下载（重建后的 JSON / CSV）。
+- 术语概念 `catalog` 导入与主数据维护。
 - 详见 [`../docs/管理后端实施方案.md`](../docs/管理后端实施方案.md)。

@@ -21,6 +21,8 @@ import org.springframework.web.client.RestClient;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.hospital.medical.admin.integration.python.dto.ExtractionPayload;
+import com.hospital.medical.admin.integration.python.dto.TerminologyDecisionPlan;
+import com.hospital.medical.admin.integration.python.dto.TerminologyDecisionPlanRequest;
 
 class PythonServiceClientTests {
 
@@ -100,6 +102,67 @@ class PythonServiceClientTests {
 
         assertEquals("success", payload.status());
         assertEquals("V-TEST", payload.visitId());
+        server.verify();
+    }
+
+    @Test
+    void terminologyDecisionPlanSendsSnapshotAndParsesPlan() {
+        RestClient.Builder builder = RestClient.builder();
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        PythonServiceClient client = new PythonServiceClient(
+                builder.baseUrl("http://python:8080").build()
+        );
+
+        server.expect(requestTo(
+                        "http://python:8080/internal/v1/terminology/decision-plan"))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(content().string(containsString("\"review_id\":12")))
+                .andExpect(content().string(containsString(
+                        "\"current_concept_id\":\"LC-DIS-000007\"")))
+                .andExpect(content().string(containsString("\"concept_exists\":true")))
+                .andRespond(withSuccess(
+                        "{\"contract_version\":1,\"status\":\"success\","
+                                + "\"decision\":{\"review_id\":12,\"mapping_id\":34,"
+                                + "\"review_status\":\"corrected\",\"reviewer\":\"reviewer\","
+                                + "\"selected_concept_id\":\"LC-DIS-000007\","
+                                + "\"selected_terminology_version\":\"2026.07.1\","
+                                + "\"comment_text\":\"ok\","
+                                + "\"mapping_concept_id\":\"LC-DIS-000007\","
+                                + "\"mapping_decision\":\"human_corrected\","
+                                + "\"learned\":{\"raw_term\":\"慢性心力衰竭急性发作\","
+                                + "\"normalized_term\":\"心力衰竭\",\"match_key\":\"心力衰竭\","
+                                + "\"term_type\":\"disease\",\"concept_id\":\"LC-DIS-000007\","
+                                + "\"decision\":\"human_corrected\","
+                                + "\"terminology_version\":\"2026.07.1\","
+                                + "\"reviewer\":\"reviewer\",\"source_review_id\":12,"
+                                + "\"source_mapping_id\":34,\"comment_text\":\"ok\"}},"
+                                + "\"warnings\":[]}",
+                        MediaType.APPLICATION_JSON
+                ));
+
+        TerminologyDecisionPlan plan = client.terminologyDecisionPlan(
+                new TerminologyDecisionPlanRequest(
+                        1,
+                        12L,
+                        "reviewer",
+                        "corrected",
+                        "LC-DIS-000007",
+                        "ok",
+                        new TerminologyDecisionPlanRequest.Review(
+                                34L,
+                                "pending",
+                                "2026.07.1",
+                                "disease",
+                                "心力衰竭",
+                                "慢性心力衰竭急性发作",
+                                "LC-DIS-000007"
+                        ),
+                        true
+                )
+        );
+
+        assertEquals("human_corrected", plan.decision().mappingDecision());
+        assertEquals("心力衰竭", plan.decision().learned().matchKey());
         server.verify();
     }
 

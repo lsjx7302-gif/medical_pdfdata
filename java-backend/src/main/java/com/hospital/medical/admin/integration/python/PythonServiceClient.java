@@ -15,6 +15,8 @@ import org.springframework.web.util.UriComponentsBuilder;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.hospital.medical.admin.integration.python.dto.ExtractionPayload;
+import com.hospital.medical.admin.integration.python.dto.TerminologyDecisionPlan;
+import com.hospital.medical.admin.integration.python.dto.TerminologyDecisionPlanRequest;
 
 /**
  * Client for the Python service's token-protected internal API. Java never
@@ -28,6 +30,38 @@ public class PythonServiceClient {
 
     public PythonServiceClient(RestClient pythonRestClient) {
         this.restClient = pythonRestClient;
+    }
+
+    /**
+     * Ask Python to validate one terminology review decision and return the
+     * exact row values Java must write. Python never touches MySQL here.
+     */
+    public TerminologyDecisionPlan terminologyDecisionPlan(
+            TerminologyDecisionPlanRequest request
+    ) {
+        try {
+            TerminologyDecisionPlan plan = restClient.post()
+                    .uri("/internal/v1/terminology/decision-plan")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(request)
+                    .retrieve()
+                    .body(TerminologyDecisionPlan.class);
+            if (plan == null) {
+                throw new PythonServiceException(
+                        502, "empty response from Python decision plan"
+                );
+            }
+            return plan;
+        } catch (RestClientResponseException exception) {
+            throw new PythonServiceException(
+                    exception.getStatusCode().value(),
+                    exception.getResponseBodyAsString()
+            );
+        } catch (ResourceAccessException exception) {
+            throw new PythonServiceException(
+                    502, "Python service unavailable: " + exception.getMessage()
+            );
+        }
     }
 
     /**
