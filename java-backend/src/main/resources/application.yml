@@ -1,0 +1,41 @@
+server:
+  port: ${MEDICAL_ADMIN_PORT:8081}
+
+spring:
+  application:
+    name: medical-admin
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:mysql://127.0.0.1:3306/medical?characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&connectionCollation=utf8mb4_unicode_ci}
+    username: ${SPRING_DATASOURCE_USERNAME:root}
+    password: ${SPRING_DATASOURCE_PASSWORD:root}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  flyway:
+    enabled: true
+    baseline-on-migrate: true
+    baseline-version: 0
+    locations: classpath:db/migration
+  jackson:
+    serialization:
+      write-dates-as-timestamps: false
+    time-zone: Asia/Shanghai
+
+medical:
+  admin:
+    version: 0.1.0
+    jwt:
+      secret: ${MEDICAL_ADMIN_JWT_SECRET:dev-only-change-me-please-32-bytes-minimum}
+      ttl-seconds: ${MEDICAL_ADMIN_JWT_TTL_SECONDS:3600}
+    bootstrap:
+      enabled: ${MEDICAL_ADMIN_BOOTSTRAP_ENABLED:true}
+      username: ${MEDICAL_ADMIN_BOOTSTRAP_USERNAME:admin}
+      password: ${MEDICAL_ADMIN_BOOTSTRAP_PASSWORD:admin123}
+    archive-retention-days: ${MEDICAL_ARCHIVE_RETENTION_DAYS:7}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: never

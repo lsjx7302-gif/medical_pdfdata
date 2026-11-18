@@ -2,6 +2,8 @@
 
 交接日期：2026-07-24　最后更新：2026-10-24
 
+> **目录变更（2026-11-09）**：Python 抽取代码已移到 `python-service/`。本文中的相对路径（`main.py`、`core/`、`db/`、`config/`、`output/`、`data/`、`tests/` 等）均相对 `python-service/`。仓库根目录还有 `java-backend/`（Spring Boot 管理后端）、`docs/` 和 `docker-compose.yml`。
+
 这份文档写给完全没有上下文的新对话。请先读完再继续改项目，尤其是“绝对不要踩的坑”部分。
 
 ## 1. 我们在做什么任务

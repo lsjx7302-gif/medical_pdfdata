@@ -37,3 +37,25 @@ backups/
 # 不要提交到版本库。
 .env
 *.local.json
+
+# ---- python-service 运行产物 ----
+python-service/.venv/
+python-service/output/
+python-service/output_*/
+python-service/backups/
+python-service/tmp/*
+python-service/data/raw/pdf/
+python-service/data/raw/lonic2.80/
+python-service/data/raw/loinc/
+python-service/data/interim/cache/
+
+# ---- Java 管理后端 ----
+java-backend/target/
+java-backend/.env
+java-backend/.idea/
+*.class
+
+# ---- 前端（后续） ----
+frontend/node_modules/
+frontend/dist/
+frontend/.env

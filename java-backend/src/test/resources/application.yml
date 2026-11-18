@@ -1,0 +1,27 @@
+# Unit/Web tests must not require a running MySQL. Flyway and the DB health
+# indicator are disabled here; FlywayMigrationTests overrides both with
+# environment variables when run against a temporary database.
+spring:
+  datasource:
+    url: jdbc:mysql://127.0.0.1:1/medical_test?connectTimeout=1000
+    username: test
+    password: test
+    hikari:
+      initialization-fail-timeout: -1
+  flyway:
+    enabled: false
+    baseline-on-migrate: true
+    baseline-version: 0
+    locations: classpath:db/migration
+
+management:
+  health:
+    db:
+      enabled: false
+
+medical:
+  admin:
+    bootstrap:
+      enabled: false
+    jwt:
+      secret: test-only-secret-32-bytes-minimum-value
