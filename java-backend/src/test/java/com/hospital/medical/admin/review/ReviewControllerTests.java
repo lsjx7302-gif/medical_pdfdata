@@ -1,5 +1,8 @@
 package com.hospital.medical.admin.review;
 
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -14,6 +17,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
 import com.hospital.medical.admin.common.PageResponse;
@@ -94,6 +98,28 @@ class ReviewControllerTests {
                 )
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.tasksSeen").value(2));
+    }
+
+    @Test
+    void resolveWithCorrectionUsesCorrectionFlow() throws Exception {
+        when(taskService.resolveWithCorrection(
+                eq(1L), eq(1L), eq("reviewer"), eq("CORRECTED"), eq("fix"), any()
+        )).thenReturn(Map.of("id", 1, "status", "RESOLVED"));
+
+        mockMvc.perform(
+                        post("/api/v1/reviews/1/resolve")
+                                .header("Authorization", token("REVIEWER"))
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"resolution\":\"CORRECTED\",\"comment\":\"fix\","
+                                        + "\"correction\":{\"operation\":\"UPSERT\","
+                                        + "\"payload\":{\"systolic\":\"130\"}}}")
+                )
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("RESOLVED"));
+
+        verify(taskService).resolveWithCorrection(
+                eq(1L), eq(1L), eq("reviewer"), eq("CORRECTED"), eq("fix"), any()
+        );
     }
 
     private String token(String role) {

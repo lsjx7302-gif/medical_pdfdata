@@ -4,6 +4,10 @@ server:
 spring:
   application:
     name: medical-admin
+  servlet:
+    multipart:
+      max-file-size: ${MEDICAL_API_MAX_UPLOAD_MB:50}MB
+      max-request-size: ${MEDICAL_API_MAX_UPLOAD_MB:50}MB
   datasource:
     url: ${SPRING_DATASOURCE_URL:jdbc:mysql://127.0.0.1:3306/medical?characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&connectionCollation=utf8mb4_unicode_ci}
     username: ${SPRING_DATASOURCE_USERNAME:root}
@@ -20,6 +24,10 @@ spring:
     time-zone: Asia/Shanghai
 
 medical:
+  python:
+    base-url: ${MEDICAL_PYTHON_BASE_URL:http://127.0.0.1:8080}
+    service-token: ${MEDICAL_PYTHON_SERVICE_TOKEN:}
+    timeout-seconds: ${MEDICAL_REBUILD_TIMEOUT_SECONDS:300}
   admin:
     version: 0.1.0
     jwt:

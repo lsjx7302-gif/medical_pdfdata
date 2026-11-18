@@ -77,6 +77,16 @@ public class ReviewController {
             @Valid @RequestBody ResolveReviewRequest request,
             JwtAuthenticationToken authentication
     ) {
+        if (request.correction() != null) {
+            return taskService.resolveWithCorrection(
+                    id,
+                    actorId(authentication),
+                    actorName(authentication),
+                    request.resolution(),
+                    request.comment() == null ? "" : request.comment(),
+                    request.correction()
+            );
+        }
         return taskService.resolve(
                 id,
                 actorId(authentication),

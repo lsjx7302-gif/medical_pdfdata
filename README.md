@@ -71,7 +71,16 @@ cd python-service
 
 ### Java 管理后端
 
-Java 17 + Maven 3.9+，代码在 `java-backend/`。启动方式在骨架完成后补充。
+Java 17 + Maven 3.9+，代码在 `java-backend/`：
+
+```powershell
+cd java-backend
+$env:MEDICAL_ADMIN_JWT_SECRET='<32+ bytes random>'
+$env:MEDICAL_PYTHON_SERVICE_TOKEN='<与 Python 内部 token 一致>'
+mvn spring-boot:run
+```
+
+启动前确保 MySQL 可用并已应用 Alembic 临床表迁移；Flyway 只创建管理表。接口与权限见 [`java-backend/README.md`](java-backend/README.md)。
 
 ### 数据库迁移
 

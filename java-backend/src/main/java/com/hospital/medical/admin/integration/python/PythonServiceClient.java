@@ -1,0 +1,144 @@
+package com.hospital.medical.admin.integration.python;
+
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import org.springframework.core.io.ByteArrayResource;
+import org.springframework.http.MediaType;
+import org.springframework.http.client.MultipartBodyBuilder;
+import org.springframework.stereotype.Service;
+import org.springframework.web.client.ResourceAccessException;
+import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientResponseException;
+import org.springframework.web.util.UriComponentsBuilder;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.hospital.medical.admin.integration.python.dto.ExtractionPayload;
+
+/**
+ * Client for the Python service's token-protected internal API. Java never
+ * writes clinical tables from here; it receives a stateless payload and
+ * persists it through {@code ClinicalPersistenceService}.
+ */
+@Service
+public class PythonServiceClient {
+
+    private final RestClient restClient;
+
+    public PythonServiceClient(RestClient pythonRestClient) {
+        this.restClient = pythonRestClient;
+    }
+
+    /**
+     * Upload one PDF to the stateless extraction endpoint. The response is a
+     * full Java-facing payload and is persisted by the caller.
+     */
+    public ExtractionPayload extract(
+            byte[] content,
+            String fileName,
+            String contentType,
+            String mode,
+            Boolean bpLlm,
+            JsonNode learnedTerms,
+            JsonNode manualChanges
+    ) {
+        MultipartBodyBuilder body = new MultipartBodyBuilder();
+        body.part("file", new ByteArrayResource(content) {
+            @Override
+            public String getFilename() {
+                return fileName;
+            }
+        }).contentType(mediaType(contentType));
+        body.part("learned_terms", jsonArray(learnedTerms));
+        body.part("manual_changes", jsonArray(manualChanges));
+
+        UriComponentsBuilder uri = UriComponentsBuilder.fromPath("/internal/v1/extract");
+        if (mode != null && !mode.isBlank()) {
+            uri.queryParam("mode", mode);
+        }
+        if (bpLlm != null) {
+            uri.queryParam("bp_llm", bpLlm);
+        }
+
+        try {
+            ExtractionPayload payload = restClient.post()
+                    .uri(uri.build().toUriString())
+                    .contentType(MediaType.MULTIPART_FORM_DATA)
+                    .body(body.build())
+                    .retrieve()
+                    .body(ExtractionPayload.class);
+            if (payload == null) {
+                throw new PythonServiceException(502, "empty response from Python extraction");
+            }
+            return payload;
+        } catch (RestClientResponseException exception) {
+            throw new PythonServiceException(
+                    exception.getStatusCode().value(),
+                    exception.getResponseBodyAsString()
+            );
+        } catch (ResourceAccessException exception) {
+            throw new PythonServiceException(
+                    502, "Python service unavailable: " + exception.getMessage()
+            );
+        }
+    }
+
+    /**
+     * Rebuild report rows from an archived raw payload plus active manual
+     * changes and learned terminology. This call must never touch MySQL.
+     */
+    public ExtractionPayload rebuild(
+            JsonNode raw,
+            String rawText,
+            String fileName,
+            String pdfPath,
+            JsonNode learnedTerms,
+            JsonNode manualChanges
+    ) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("raw", raw == null ? Map.of() : raw);
+        body.put("raw_text", rawText == null ? "" : rawText);
+        body.put("file_name", fileName == null ? "" : fileName);
+        body.put("pdf_path", pdfPath == null ? "" : pdfPath);
+        body.put("learned_terms", learnedTerms == null ? List.of() : learnedTerms);
+        body.put("manual_changes", manualChanges == null ? List.of() : manualChanges);
+
+        try {
+            ExtractionPayload payload = restClient.post()
+                    .uri("/internal/v1/rebuild")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(body)
+                    .retrieve()
+                    .body(ExtractionPayload.class);
+            if (payload == null) {
+                throw new PythonServiceException(502, "empty response from Python rebuild");
+            }
+            return payload;
+        } catch (RestClientResponseException exception) {
+            throw new PythonServiceException(
+                    exception.getStatusCode().value(),
+                    exception.getResponseBodyAsString()
+            );
+        } catch (ResourceAccessException exception) {
+            throw new PythonServiceException(
+                    502, "Python service unavailable: " + exception.getMessage()
+            );
+        }
+    }
+
+    private MediaType mediaType(String contentType) {
+        if (contentType == null || contentType.isBlank()) {
+            return MediaType.APPLICATION_PDF;
+        }
+        try {
+            return MediaType.parseMediaType(contentType);
+        } catch (IllegalArgumentException exception) {
+            return MediaType.APPLICATION_PDF;
+        }
+    }
+
+    private String jsonArray(JsonNode node) {
+        return node == null ? "[]" : node.toString();
+    }
+}

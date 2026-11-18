@@ -1,6 +1,6 @@
 # Java 管理后端
 
-Spring Boot 3.3 + Java 17 的医疗数据管理后端。当前只有骨架和健康检查，尚未接入 MySQL/Flyway。
+Spring Boot 3.3 + Java 17 的医疗数据管理后端。已接入 MySQL/Flyway 管理表、JWT/RBAC、临床落库、只读查询、审核任务、`manual_change` 修正层和单 visit 重建。
 
 ## 启动
 
@@ -68,7 +68,56 @@ POST /api/v1/reviews/{id}/reopen           # REVIEWER/ADMIN
 POST /api/v1/reviews/{id}/comment          # REVIEWER/ADMIN
 ```
 
-当前审核动作会写 `review_action` 和 `audit_log`。真正的 `manual_change` 写入与重建在下一阶段接入；所以现在的 `resolve` 只记录审核结论，不修改临床数据。
+当前审核动作会写 `review_action` 和 `audit_log`。`resolve` 可以只记录结论，也可以带 `correction` 走完整闭环：
+
+```json
+{
+  "resolution": "CORRECTED",
+  "comment": "把时间改成病程记录时间",
+  "correction": {
+    "operation": "UPSERT",
+    "payload": {"measurement_time": "2026-05-01 09:30:00", "review_status": "人工确认"},
+    "identity": {"originalTime": "2026-05-01"}
+  }
+}
+```
+
+带 `correction` 时，Java 先写 `manual_change`，再调用 Python 重建该 visit，成功落库后才把任务标记 `RESOLVED`。重建失败时任务保持未解决、修正保持 `ACTIVE`；如果修正匹配不到任何记录，修正会被标成 `ORPHANED` 并返回 409。
+
+## 抽取与修正/重建 API
+
+抽取（`multipart/form-data`，字段名 `file`；可选查询参数 `mode=fast|accurate`、`bpLlm=true|false`）：
+
+```text
+POST /api/v1/extractions                     # REVIEWER/ADMIN
+```
+
+Java 会把 `terminology_learned` 和该文件名下的 `ACTIVE` 修正一起传给 Python `/internal/v1/extract`，成功后在单事务内落库、标记 applied/orphan 修正并写审计。
+
+```text
+GET  /api/v1/manual-changes?status=&entityType=&patientId=&visitId=&limit=&offset=
+GET  /api/v1/manual-changes/orphans
+GET  /api/v1/manual-changes/{id}
+POST /api/v1/manual-changes                  # REVIEWER/ADMIN
+PATCH /api/v1/manual-changes/{id}            # REVIEWER/ADMIN
+POST /api/v1/manual-changes/{id}/retire      # REVIEWER/ADMIN
+POST /api/v1/manual-changes/{id}/reapply     # REVIEWER/ADMIN
+
+POST /api/v1/visits/{visitId}/rebuild        # REVIEWER/ADMIN
+GET  /api/v1/rebuild-jobs/{jobId}
+```
+
+修正层规则：
+
+- `entityType`：`BP` / `DIAGNOSIS` / `LAB` / `EVENT` / `PATIENT`；
+- `operation`：`UPSERT` / `DELETE` / `APPEND`；`EVENT` 只支持 `UPSERT`/`DELETE`，`PATIENT` 只支持 `UPSERT`；
+- `targetLayer`：当前只支持 `BOTH`（`REPORT` 预留给后续版本）；
+- 同一 `(entityType, entityKey)` 同时只能有一条 `ACTIVE`，重复创建返回 409；
+- 人工修正按 `entityKey` 匹配，匹配不到时标为 `ORPHANED`，不会被静默丢弃。
+
+重建输入是 `medical_record` 里的 `structured_json.raw_original`、当前 visit 的 `ACTIVE` 修正和 `terminology_learned`，通过 Python `/internal/v1/rebuild` 生成 effective payload，再由 Java 事务落库。归档过期时返回 409，修正保持 `ACTIVE`，等下次抽取生效。
+
+> 报表表（`clinical_indicator` / `diagnosis_info` / `lab_info`）按 patient 重建；同一 patient 有多个 visit 时，重建其中一个 visit 会重算该 patient 的报表行（与 Python CLI 口径一致）。样例库每个患者一个 visit。
 
 ## 数据库与 Flyway
 
@@ -78,6 +127,11 @@ POST /api/v1/reviews/{id}/comment          # REVIEWER/ADMIN
 SPRING_DATASOURCE_URL
 SPRING_DATASOURCE_USERNAME
 SPRING_DATASOURCE_PASSWORD
+
+MEDICAL_PYTHON_BASE_URL               # 默认 http://127.0.0.1:8080
+MEDICAL_PYTHON_SERVICE_TOKEN          # 与 Python MEDICAL_INTERNAL_SERVICE_TOKEN 一致
+MEDICAL_REBUILD_TIMEOUT_SECONDS       # 默认 300
+MEDICAL_API_MAX_UPLOAD_MB             # multipart 单文件上限，默认 50
 ```
 
 Flyway 只管理新的管理表（`app_user`、`review_task`、`manual_change`、`audit_log`、`rebuild_job` 等）；现有 24 张临床表仍由 Python/Alembic 管理。`SchemaGuardTests` 会阻止 Flyway 对临床表做 DDL。
@@ -122,6 +176,17 @@ $env:SPRING_DATASOURCE_PASSWORD='root'
 $env:MEDICAL_ADMIN_BOOTSTRAP_ENABLED='true'
 $env:MEDICAL_ADMIN_BOOTSTRAP_PASSWORD='secret123'
 mvn test -Dtest=AuthBootstrapIntegrationTests
+```
+
+`manual_change` 生命周期集成测试同样需要临时库：
+
+```powershell
+$env:MEDICAL_MANUAL_CHANGE_TEST='true'
+$env:SPRING_FLYWAY_ENABLED='true'
+$env:SPRING_DATASOURCE_URL='jdbc:mysql://127.0.0.1:3306/medical_manual_test?characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&connectionCollation=utf8mb4_unicode_ci&allowPublicKeyRetrieval=true&useSSL=false'
+$env:SPRING_DATASOURCE_USERNAME='root'
+$env:SPRING_DATASOURCE_PASSWORD='root'
+mvn test -Dtest=ManualChangeServiceIntegrationTests
 ```
 
 ## 临床落库 parity
@@ -171,7 +236,7 @@ clinical_indicator 19 / diagnosis_info 47 / lab_info 406
 
 ## 规划
 
-- Flyway 管理表：用户、审核任务、`manual_change`、审计、重建任务。
-- 临床表通过 JdbcTemplate 读写；JPA 只用于查询。
-- Python 抽取服务内部接口：`/internal/v1/extract`、`/internal/v1/rebuild`。
+- 术语审核：Python `decision-plan` / `catalog` 接口与 Java 审核动作。
+- 真实 `medical` 库应用 Alembic `0002_review_support` 并做端到端联调。
+- artifact 下载（重建后的 JSON / CSV）。
 - 详见 [`../docs/管理后端实施方案.md`](../docs/管理后端实施方案.md)。

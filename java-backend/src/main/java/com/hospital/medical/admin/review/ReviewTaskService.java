@@ -14,20 +14,34 @@ import org.springframework.web.server.ResponseStatusException;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.hospital.medical.admin.common.PageResponse;
+import com.hospital.medical.admin.manualchange.ManualChangeService;
+import com.hospital.medical.admin.manualchange.dto.ManualChangeRequest;
+import com.hospital.medical.admin.rebuild.RebuildService;
+import com.hospital.medical.admin.review.dto.ReviewCorrectionRequest;
 
 /**
- * Review-task queries and human actions. Resolution writes review_action and
- * audit_log; data corrections are layered on top in the next step.
+ * Review-task queries and human actions. A resolution may carry a correction;
+ * in that case Java writes manual_change, asks Python to rebuild the visit and
+ * persists the effective result before marking the task RESOLVED.
  */
 @Service
 public class ReviewTaskService {
 
     private final JdbcTemplate jdbcTemplate;
     private final ObjectMapper objectMapper;
+    private final ManualChangeService manualChangeService;
+    private final RebuildService rebuildService;
 
-    public ReviewTaskService(JdbcTemplate jdbcTemplate, ObjectMapper objectMapper) {
+    public ReviewTaskService(
+            JdbcTemplate jdbcTemplate,
+            ObjectMapper objectMapper,
+            ManualChangeService manualChangeService,
+            RebuildService rebuildService
+    ) {
         this.jdbcTemplate = jdbcTemplate;
         this.objectMapper = objectMapper;
+        this.manualChangeService = manualChangeService;
+        this.rebuildService = rebuildService;
     }
 
     public PageResponse<Map<String, Object>> list(
@@ -105,6 +119,75 @@ public class ReviewTaskService {
         writeAudit(actorId, actorName, "REVIEW_RESOLVE", task,
                 Map.of("status", "RESOLVED", "resolution", resolution));
         return get(id);
+    }
+
+    /**
+     * Resolve a task by writing a manual change and rebuilding its visit.
+     *
+     * This method is intentionally not transactional: if the rebuild fails the
+     * manual change must stay ACTIVE for the next extraction, while the task
+     * remains open. The persisted rebuild itself is transactional.
+     */
+    public Map<String, Object> resolveWithCorrection(
+            long id,
+            long actorId,
+            String actorName,
+            String resolution,
+            String comment,
+            ReviewCorrectionRequest correction
+    ) {
+        Map<String, Object> task = requireTask(id);
+        String visitId = text(task, "visit_id");
+        String entityType = text(task, "entity_type");
+        String entityKey = text(task, "entity_key");
+        if (visitId.isBlank()) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "review task has no visit scope; create the manual change and rebuild manually"
+            );
+        }
+        if (entityType.isBlank() || entityKey.isBlank()) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT, "review task is missing entity_type or entity_key"
+            );
+        }
+
+        ManualChangeRequest changeRequest = new ManualChangeRequest(
+                entityType,
+                entityKey,
+                nullableText(task, "fallback_key"),
+                nullableText(task, "patient_id"),
+                visitId,
+                null,
+                correction.operation(),
+                "BOTH",
+                correction.payload(),
+                correction.identity(),
+                id,
+                firstNonBlank(correction.comment(), comment, "review " + id)
+        );
+        Map<String, Object> change = manualChangeService.create(
+                changeRequest, actorId, actorName
+        );
+        long changeId = ((Number) change.get("id")).longValue();
+
+        rebuildService.rebuildVisit(visitId, actorId, actorName, id, comment);
+
+        Map<String, Object> applied = manualChangeService.get(changeId);
+        if ("ORPHANED".equals(text(applied, "status"))) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "correction did not match any record; the manual change is ORPHANED"
+            );
+        }
+
+        return resolve(
+                id,
+                actorId,
+                actorName,
+                firstNonBlank(resolution, "CORRECTION_APPLIED"),
+                comment == null ? "" : comment
+        );
     }
 
     @Transactional
@@ -234,6 +317,20 @@ public class ReviewTaskService {
     private String text(Map<String, Object> row, String key) {
         Object value = row.get(key);
         return value == null ? "" : String.valueOf(value);
+    }
+
+    private String nullableText(Map<String, Object> row, String key) {
+        Object value = row.get(key);
+        return value == null ? null : String.valueOf(value);
+    }
+
+    private String firstNonBlank(String... values) {
+        for (String value : values) {
+            if (value != null && !value.isBlank()) {
+                return value;
+            }
+        }
+        return "";
     }
 
     private String toJson(Object value) {
