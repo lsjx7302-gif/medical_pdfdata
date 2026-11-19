@@ -68,11 +68,20 @@ public class TerminologyPersistenceService {
                     supersedePendingForMapping(
                             existing.id(), "重跑后该术语已满足自动通过条件"
                     );
+                } else if (decision.startsWith("human_")
+                        && !existingDecision.startsWith("human_")) {
+                    // A learned human decision now applies to this term.
+                    updateMappingResult(existing.id(), term, rawTerm, evidence);
+                    supersedePendingForMapping(existing.id(), "人工审核结论已沉淀");
                 } else if ("disease".equals(termType) && !icdCode.isBlank()) {
                     updateMappingIcd(existing.id(), term, evidence);
                 }
                 if ("disease".equals(termType) && !icdCode.isBlank()) {
                     insertDiagnosisCodeMapping(patientId, term, existing.id());
+                }
+                if (!existingDecision.startsWith("human_")
+                        && "auto_approved".equals(decision)) {
+                    ensureConfirmationReview(existing.id(), termType, normalizedTerm, version);
                 }
                 continue;
             }
@@ -90,6 +99,8 @@ public class TerminologyPersistenceService {
                                 + "VALUES (?, 'pending')",
                         mappingId
                 );
+            } else if ("auto_approved".equals(decision)) {
+                ensureConfirmationReview(mappingId, termType, normalizedTerm, version);
             }
         }
         supersedeStaleReviews(patientId, seen);
@@ -255,8 +266,51 @@ public class TerminologyPersistenceService {
         jdbcTemplate.update(
                 "UPDATE terminology_review SET status = 'superseded', "
                         + "reviewer = 'system', comment_text = ?, reviewed_at = NOW() "
-                        + "WHERE mapping_id = ? AND status = 'pending'",
+                        + "WHERE mapping_id = ? "
+                        + "AND status IN ('pending','pending_confirmation')",
                 comment,
+                mappingId
+        );
+    }
+
+    /**
+     * Auto-approved terms still need a clinician's confirmation. Create at most
+     * one open confirmation review per term, and never for a learned term.
+     */
+    private void ensureConfirmationReview(
+            long mappingId, String termType, String normalizedTerm, String version
+    ) {
+        Integer open = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM terminology_review r "
+                        + "JOIN terminology_mapping m ON m.mapping_id = r.mapping_id "
+                        + "WHERE r.status IN ('pending','pending_confirmation') "
+                        + "AND m.term_type = ? "
+                        + "AND COALESCE(m.normalized_term, m.raw_term) = ? "
+                        + "AND m.terminology_version = ?",
+                Integer.class,
+                termType,
+                normalizedTerm,
+                version
+        );
+        if (open != null && open > 0) {
+            return;
+        }
+        Integer learned = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM terminology_learned "
+                        + "WHERE term_type = ? AND terminology_version = ? "
+                        + "AND (normalized_term = ? OR raw_term = ?)",
+                Integer.class,
+                termType,
+                version,
+                normalizedTerm,
+                normalizedTerm
+        );
+        if (learned != null && learned > 0) {
+            return;
+        }
+        jdbcTemplate.update(
+                "INSERT INTO terminology_review (mapping_id, status) "
+                        + "VALUES (?, 'pending_confirmation')",
                 mappingId
         );
     }

@@ -58,5 +58,32 @@ class AuthBootstrapIntegrationTests {
         assertNotNull(me.getBody());
         assertEquals("admin", me.getBody().get("username"));
         assertEquals("ADMIN", me.getBody().get("role"));
+
+        String refreshToken = (String) login.getBody().get("refreshToken");
+        assertNotNull(refreshToken);
+
+        ResponseEntity<Map> refreshed = restTemplate.postForEntity(
+                "/api/v1/auth/refresh",
+                Map.of("refreshToken", refreshToken),
+                Map.class
+        );
+        assertEquals(HttpStatus.OK, refreshed.getStatusCode());
+        assertNotNull(refreshed.getBody());
+        String rotatedToken = (String) refreshed.getBody().get("refreshToken");
+        assertNotNull(rotatedToken);
+
+        ResponseEntity<Map> logout = restTemplate.postForEntity(
+                "/api/v1/auth/logout",
+                Map.of("refreshToken", rotatedToken),
+                Map.class
+        );
+        assertEquals(HttpStatus.OK, logout.getStatusCode());
+
+        ResponseEntity<Map> reused = restTemplate.postForEntity(
+                "/api/v1/auth/refresh",
+                Map.of("refreshToken", rotatedToken),
+                Map.class
+        );
+        assertEquals(HttpStatus.UNAUTHORIZED, reused.getStatusCode());
     }
 }

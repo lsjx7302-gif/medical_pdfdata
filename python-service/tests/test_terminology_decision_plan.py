@@ -81,8 +81,20 @@ class TerminologyDecisionPlanTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "not active"):
             build_decision_plan(make_request(concept_exists=False))
 
+    def test_pending_confirmation_review_is_accepted(self):
+        plan = build_decision_plan(
+            make_request(
+                status="approved",
+                selected_concept_id=None,
+                review={"status": "pending_confirmation"},
+            )
+        )
+
+        self.assertEqual(plan["decision"]["review_status"], "approved")
+        self.assertEqual(plan["decision"]["mapping_decision"], "human_approved")
+
     def test_non_pending_review_is_rejected(self):
-        with self.assertRaisesRegex(ValueError, "not pending"):
+        with self.assertRaisesRegex(ValueError, "not open"):
             build_decision_plan(make_request(review={"status": "approved"}))
 
     def test_unknown_status_is_rejected(self):

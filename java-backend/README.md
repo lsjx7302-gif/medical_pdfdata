@@ -20,9 +20,12 @@ curl http://127.0.0.1:8081/actuator/health
 
 ## 登录与权限
 
-- `POST /api/v1/auth/login`：`{"username":"admin","password":"..."}`，返回 JWT。
+- `POST /api/v1/auth/login`：`{"username":"admin","password":"..."}`，返回 access token 和 refresh token。
+- `POST /api/v1/auth/refresh`：`{"refreshToken":"..."}`，轮换 refresh token 并返回新的 token 对；旧 token 立即失效。
+- `POST /api/v1/auth/logout`：`{"refreshToken":"..."}`，撤销 refresh token；接口不要求 access token，重复调用幂等。
 - `GET /api/v1/auth/me`：`Authorization: Bearer <token>`，返回当前用户。
 - 角色：`VIEWER` / `REVIEWER` / `ADMIN`。
+- refresh token 只存 SHA-256 哈希，有效期由 `MEDICAL_ADMIN_REFRESH_TTL_SECONDS` 控制（默认 30 天）。
 - 首次启动且 `app_user` 为空时，会创建初始管理员：
   - `MEDICAL_ADMIN_BOOTSTRAP_ENABLED`（默认 true）
   - `MEDICAL_ADMIN_BOOTSTRAP_USERNAME`（默认 `admin`）
@@ -122,12 +125,22 @@ GET  /api/v1/rebuild-jobs/{jobId}
 ## 术语审核 API
 
 ```text
-GET  /api/v1/terminology/reviews?status=pending&limit=&offset=
+GET  /api/v1/terminology/reviews?status=&limit=&offset=
 GET  /api/v1/terminology/reviews/stats
 GET  /api/v1/terminology/reviews/{reviewId}
 POST /api/v1/terminology/reviews/{reviewId}/resolve   # REVIEWER/ADMIN
+POST /api/v1/terminology/reviews/enqueue-auto-approved # ADMIN
 GET  /api/v1/terminology/concepts?keyword=&limit=     # 只读概念搜索
 ```
+
+审核队列包含两类：
+
+- `pending`：抽取时置信度不足或概念库缺词，需要人工判断；
+- `pending_confirmation`：系统 `auto_approved` 但未经医护确认，仍需人工复核。
+
+默认查询（不传 `status`）同时返回这两类。`mapping_decision` 字段会标明来源是 `auto_approved` 还是 `needs_review`/`unmapped`。
+
+`POST /terminology/reviews/enqueue-auto-approved` 把已有 `auto_approved` 术语按“术语类型 + 归一化文本 + 版本”去重回填为 `pending_confirmation`，可重复执行；已有未关闭审核或已沉淀 learned 的术语会跳过。
 
 `resolve` 请求：
 
@@ -137,11 +150,30 @@ GET  /api/v1/terminology/concepts?keyword=&limit=     # 只读概念搜索
 
 - `status`：`approved` / `corrected` / `rejected`；
 - `corrected` 必须带 `conceptId`，`rejected` 不允许带概念；
-- Java 把 pending 审核快照发给 Python `/internal/v1/terminology/decision-plan`，Python 校验规则并返回落库计划（含归一化后的 `match_key`）；
+- Java 把审核快照发给 Python `/internal/v1/terminology/decision-plan`，Python 校验规则并返回落库计划（含归一化后的 `match_key`）；
 - Java 在单事务内更新 `terminology_review`、`terminology_mapping`，upsert `terminology_learned`，写 `audit_log`；
 - 审核结论沉淀后，同一术语（含 OCR 变体）在后续抽取中直接复用，不再进入 pending。
 
+> 当前样例库：3 条 `pending` + 62 条 `pending_confirmation`（62 个不同 auto_approved 术语）。审核前端尚未实现，目前通过 API/CLI 操作。
+
 `/internal/v1/terminology/catalog` 暂未实现；首期 Java 直接只读 `terminology_concept` 做概念搜索，概念主数据仍以 `assets/terminology/concepts.json` 为源。
+
+## Artifact 与审计
+
+```text
+GET /api/v1/visits/{visitId}/artifacts/{name}   # REVIEWER/ADMIN
+GET /api/v1/audit-logs?actorId=&action=&entityType=&entityKey=&patientId=&visitId=&limit=&offset=  # ADMIN
+```
+
+Artifact 直接读取 `medical_record.structured_json`，支持：
+
+- `json`：完整归档结构；
+- `raw`：抽取层原始结果；
+- `raw_original`：应用人工修正前的原始结果；
+- `report_rows`：报表标准行。
+
+归档不存在或 artifact 不存在返回 404；CSV artifact 暂未提供（报表 CSV 仍由 Python 报表管线生成）。
+审计查询把 `before_json` / `after_json` 解析为 `before` / `after` 返回。
 
 ## 数据库与 Flyway
 
@@ -156,6 +188,7 @@ MEDICAL_PYTHON_BASE_URL               # 默认 http://127.0.0.1:8080
 MEDICAL_PYTHON_SERVICE_TOKEN          # 与 Python MEDICAL_INTERNAL_SERVICE_TOKEN 一致
 MEDICAL_REBUILD_TIMEOUT_SECONDS       # 默认 300
 MEDICAL_API_MAX_UPLOAD_MB             # multipart 单文件上限，默认 50
+MEDICAL_ADMIN_REFRESH_TTL_SECONDS     # refresh token 有效期，默认 2592000（30 天）
 ```
 
 Flyway 只管理新的管理表（`app_user`、`review_task`、`manual_change`、`audit_log`、`rebuild_job` 等）；现有 24 张临床表仍由 Python/Alembic 管理。`SchemaGuardTests` 会阻止 Flyway 对临床表做 DDL。
@@ -260,7 +293,8 @@ clinical_indicator 19 / diagnosis_info 47 / lab_info 406
 
 ## 规划
 
-- 真实 `medical` 库应用 Alembic `0002_review_support` 并做端到端联调。
-- artifact 下载（重建后的 JSON / CSV）。
+- 面向业务的直接 CRUD 路由（血压/诊断/检验/事件/患者）。
+- 用户/角色管理 API。
 - 术语概念 `catalog` 导入与主数据维护。
+- CSV artifact（JSON artifact 已支持）。
 - 详见 [`../docs/管理后端实施方案.md`](../docs/管理后端实施方案.md)。

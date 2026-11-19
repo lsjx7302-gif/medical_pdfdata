@@ -11,6 +11,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -33,12 +34,16 @@ public class TerminologyReviewService {
 
     private static final Set<String> REVIEW_STATUSES =
             Set.of("approved", "corrected", "rejected");
+    private static final Set<String> FILTER_STATUSES =
+            Set.of("pending", "pending_confirmation", "approved", "corrected",
+                    "rejected", "superseded");
 
     private static final String REVIEW_SELECT =
             "SELECT r.review_id, r.mapping_id, r.status AS review_status, "
                     + "r.created_at, m.patient_id, m.source_field, m.raw_term, "
                     + "m.normalized_term, m.term_type, "
                     + "m.concept_id AS current_concept_id, m.confidence, "
+                    + "m.decision AS mapping_decision, "
                     + "m.match_evidence, m.terminology_version "
                     + "FROM terminology_review r "
                     + "JOIN terminology_mapping m ON m.mapping_id = r.mapping_id ";
@@ -67,17 +72,31 @@ public class TerminologyReviewService {
             String status, int limit, int offset
     ) {
         String effective = status == null || status.isBlank()
-                ? "pending" : requireStatus(status);
-        Long total = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM terminology_review WHERE status = ?",
-                Long.class,
-                effective
-        );
-        List<Map<String, Object>> rows = jdbcTemplate.queryForList(
-                REVIEW_SELECT + "WHERE r.status = ? "
-                        + "ORDER BY m.confidence DESC, r.created_at LIMIT ? OFFSET ?",
-                effective, limit, offset
-        );
+                ? null : requireFilterStatus(status);
+        String where = effective == null
+                ? "WHERE r.status IN ('pending','pending_confirmation')"
+                : "WHERE r.status = ?";
+
+        Long total = effective == null
+                ? jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM terminology_review r " + where, Long.class
+                )
+                : jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM terminology_review r " + where,
+                        Long.class,
+                        effective
+                );
+        List<Map<String, Object>> rows = effective == null
+                ? jdbcTemplate.queryForList(
+                        REVIEW_SELECT + where
+                                + " ORDER BY m.confidence DESC, r.created_at LIMIT ? OFFSET ?",
+                        limit, offset
+                )
+                : jdbcTemplate.queryForList(
+                        REVIEW_SELECT + where
+                                + " ORDER BY m.confidence DESC, r.created_at LIMIT ? OFFSET ?",
+                        effective, limit, offset
+                );
         return new PageResponse<>(
                 total == null ? 0 : total,
                 limit,
@@ -98,14 +117,91 @@ public class TerminologyReviewService {
         result.put("pending", count(
                 "SELECT COUNT(*) FROM terminology_review WHERE status = 'pending'"
         ));
+        result.put("pending_confirmation", count(
+                "SELECT COUNT(*) FROM terminology_review "
+                        + "WHERE status = 'pending_confirmation'"
+        ));
         result.put("pending_distinct_terms", count(
                 "SELECT COUNT(DISTINCT CONCAT(m.term_type, ':', "
                         + "COALESCE(m.normalized_term, m.raw_term))) "
                         + "FROM terminology_review r "
                         + "JOIN terminology_mapping m ON m.mapping_id = r.mapping_id "
-                        + "WHERE r.status = 'pending'"
+                        + "WHERE r.status IN ('pending','pending_confirmation')"
+        ));
+        result.put("auto_approved_distinct_terms", count(
+                "SELECT COUNT(*) FROM ("
+                        + "SELECT DISTINCT m.term_type, "
+                        + "COALESCE(m.normalized_term, m.raw_term), "
+                        + "m.terminology_version FROM terminology_mapping m "
+                        + "WHERE m.decision = 'auto_approved') t"
         ));
         result.put("learned", count("SELECT COUNT(*) FROM terminology_learned"));
+        return result;
+    }
+
+    /**
+     * Enqueue one confirmation review per distinct auto-approved term. Existing
+     * open reviews and terms already confirmed in terminology_learned are
+     * skipped, so the endpoint is idempotent.
+     */
+    @Transactional
+    public Map<String, Object> enqueueAutoApproved(long actorId, String actorName) {
+        List<Map<String, Object>> rows = jdbcTemplate.queryForList(
+                "SELECT m.term_type, COALESCE(m.normalized_term, m.raw_term) "
+                        + "AS term_text, m.terminology_version, "
+                        + "MIN(m.mapping_id) AS mapping_id "
+                        + "FROM terminology_mapping m "
+                        + "WHERE m.decision = 'auto_approved' "
+                        + "AND NOT EXISTS ("
+                        + "  SELECT 1 FROM terminology_review r "
+                        + "  JOIN terminology_mapping om ON om.mapping_id = r.mapping_id "
+                        + "  WHERE r.status IN ('pending','pending_confirmation') "
+                        + "    AND om.term_type = m.term_type "
+                        + "    AND COALESCE(om.normalized_term, om.raw_term) "
+                        + "        = COALESCE(m.normalized_term, m.raw_term) "
+                        + "    AND om.terminology_version = m.terminology_version"
+                        + ") "
+                        + "AND NOT EXISTS ("
+                        + "  SELECT 1 FROM terminology_learned l "
+                        + "  WHERE l.term_type = m.term_type "
+                        + "    AND l.terminology_version = m.terminology_version "
+                        + "    AND (l.normalized_term = COALESCE(m.normalized_term, m.raw_term) "
+                        + "      OR l.raw_term = COALESCE(m.normalized_term, m.raw_term))"
+                        + ") "
+                        + "GROUP BY m.term_type, "
+                        + "COALESCE(m.normalized_term, m.raw_term), "
+                        + "m.terminology_version"
+        );
+
+        int enqueued = 0;
+        for (Map<String, Object> row : rows) {
+            Object mappingId = row.get("mapping_id");
+            if (mappingId == null) {
+                continue;
+            }
+            jdbcTemplate.update(
+                    "INSERT INTO terminology_review (mapping_id, status) "
+                            + "VALUES (?, 'pending_confirmation')",
+                    mappingId
+            );
+            enqueued++;
+        }
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("enqueued", enqueued);
+        result.put("status", "pending_confirmation");
+        result.put("scanned", rows.size());
+        auditService.record(
+                actorId,
+                actorName,
+                "TERMINOLOGY_ENQUEUE_AUTO_APPROVED",
+                "TERMINOLOGY_REVIEW",
+                "auto_approved",
+                null,
+                null,
+                null,
+                result
+        );
         return result;
     }
 
@@ -131,8 +227,10 @@ public class TerminologyReviewService {
         String status = requireStatus(statusInput);
         String selectedConceptId = blankToNull(conceptId);
         Map<String, Object> row = requireReview(reviewId);
-        if (!"pending".equals(text(row, "review_status"))) {
-            throw conflict("review is not pending");
+        String reviewStatus = text(row, "review_status");
+        if (!"pending".equals(reviewStatus)
+                && !"pending_confirmation".equals(reviewStatus)) {
+            throw conflict("review is not open");
         }
 
         String terminologyVersion = text(row, "terminology_version");
@@ -160,7 +258,7 @@ public class TerminologyReviewService {
                 comment == null ? "" : comment,
                 new TerminologyDecisionPlanRequest.Review(
                         longValue(row, "mapping_id"),
-                        "pending",
+                        reviewStatus,
                         terminologyVersion,
                         text(row, "term_type"),
                         text(row, "normalized_term"),
@@ -224,7 +322,8 @@ public class TerminologyReviewService {
                     "UPDATE terminology_review SET status = ?, reviewer = ?, "
                             + "selected_concept_id = ?, selected_terminology_version = ?, "
                             + "comment_text = ?, reviewed_at = NOW() "
-                            + "WHERE review_id = ? AND status = 'pending'",
+                            + "WHERE review_id = ? "
+                            + "AND status IN ('pending','pending_confirmation')",
                     decision.reviewStatus(),
                     decision.reviewer(),
                     decision.selectedConceptId(),
@@ -340,6 +439,19 @@ public class TerminologyReviewService {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
                     "status must be approved, corrected, or rejected"
+            );
+        }
+        return normalized;
+    }
+
+    private String requireFilterStatus(String value) {
+        String normalized = value == null
+                ? "" : value.trim().toLowerCase(Locale.ROOT);
+        if (!FILTER_STATUSES.contains(normalized)) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "status must be pending, pending_confirmation, approved, "
+                            + "corrected, rejected, or superseded"
             );
         }
         return normalized;

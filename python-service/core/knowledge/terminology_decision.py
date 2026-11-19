@@ -68,8 +68,8 @@ def build_decision_plan(request):
         )
 
     review_status = _text(review.get("status"), "review.status")
-    if review_status and review_status != "pending":
-        raise ValueError("review is not pending")
+    if review_status and review_status not in ("pending", "pending_confirmation"):
+        raise ValueError("review is not open")
 
     terminology_version = _text(
         review.get("terminology_version"),

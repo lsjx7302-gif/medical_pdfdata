@@ -44,6 +44,16 @@ public class TerminologyReviewController {
         return service.stats();
     }
 
+    @PostMapping("/reviews/enqueue-auto-approved")
+    @PreAuthorize("hasRole('ADMIN')")
+    public Map<String, Object> enqueueAutoApproved(
+            JwtAuthenticationToken authentication
+    ) {
+        return service.enqueueAutoApproved(
+                CurrentActor.id(authentication), CurrentActor.name(authentication)
+        );
+    }
+
     @GetMapping("/reviews/{id}")
     public Map<String, Object> get(@PathVariable long id) {
         return service.get(id);

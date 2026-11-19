@@ -33,6 +33,7 @@ medical:
     jwt:
       secret: ${MEDICAL_ADMIN_JWT_SECRET:dev-only-change-me-please-32-bytes-minimum}
       ttl-seconds: ${MEDICAL_ADMIN_JWT_TTL_SECONDS:3600}
+    refresh-token-ttl-seconds: ${MEDICAL_ADMIN_REFRESH_TTL_SECONDS:2592000}
     bootstrap:
       enabled: ${MEDICAL_ADMIN_BOOTSTRAP_ENABLED:true}
       username: ${MEDICAL_ADMIN_BOOTSTRAP_USERNAME:admin}
