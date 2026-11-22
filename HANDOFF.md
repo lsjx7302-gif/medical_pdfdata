@@ -1049,9 +1049,9 @@ ICD-11 编码列（见 3.16）、检验 LOINC 列（见 3.18）改过行为，�
 那几份 `.docx` / `.pptx` 说明书是 **`tools/` 下脚本生成的临时产物，不在仓库里**：
 
 ```powershell
-python tools\generate_project_docx.py       # 项目说明 docx
-python tools\generate_detailed_manual.py    # 详细说明书 docx
-python tools\build_project_qa_docx.py       # 项目问答 docx
+python tools\docs\generate_project_docx.py       # 项目说明 docx
+python tools\docs\generate_detailed_manual.py    # 详细说明书 docx
+python tools\docs\build_project_qa_docx.py       # 项目问答 docx
 ```
 
 测试（234 个用例）：
@@ -1127,3 +1127,59 @@ python tools\build_project_qa_docx.py       # 项目问答 docx
 ## 9. 给下一位 Codex 的一句话
 
 用户最在意的是：不要只会“按截图修一行”。要把每个问题沉淀成规则和测试，让系统下次运行就自动给出正确结果，并保证 JSON、数据库、CSV 完全同步。
+
+## 10. 架构收口记录（2026-11-20）
+
+本轮按「先收边界、再理依赖、最后清理」处理了目录架构评审中的问题。历史章节
+（尤其 3.22/3.23 中「`save_db` 默认 true」「`ensure_tables()` 首次运行兜底」）
+描述的是当时状态，已被本节取代。
+
+### 10.1 单一写库方
+
+- `POST /api/v1/extract` 与 `/batch` 的 `save_db` 默认改为 `false`。
+- 默认 `MEDICAL_STATELESS=1` 时，公开 API 传 `save_db=true` 返回 400；
+  只有显式设置 `MEDICAL_STATELESS=0` 的旧单体模式才允许 Python 写库。
+- 患者/住院查询端点（`/api/v1/patients*`、`/api/v1/visits/{id}`）在 OpenAPI 中
+  标记 `deprecated`，前端应改用 Java 管理后端。
+- 旧写库逻辑从 `main.py` 移到 `db/legacy_writer.py`，CLI 仍可显式写库
+  （`main.py` 默认行为不变；`--no-db` 关闭）。
+
+### 10.2 单一 DDL 真相源
+
+- 新增 `MEDICAL_DB_AUTO_MIGRATE`（默认 `0`）。`MySQLClient` 默认不再调用
+  `ensure_tables()`；表不存在时直接报错并提示 `alembic upgrade head`。
+- `db/schema.py` 的 DDL 仅作为开发兜底保留；`test_migrations.py` 新增
+  「schema.py 建表清单 == Alembic baseline TABLES」的防漂移测试。
+- 管理表仍归 Flyway，`SchemaGuardTests` 继续禁止其触碰临床表。
+
+### 10.3 Python 依赖方向
+
+- 新增 `core/orchestration.py`：记录 ID、`report_rows` 等抽取后处理，
+  CLI 与 HTTP 共用，不依赖数据库。
+- `api/service.py`、`api/stateless_service.py` 不再 `import main as cli`。
+- 裸 SQL 从 `api/service.py` 移到 `db/query_repository.py`。
+- `core/settings.py` 兼容 shim 已删除；`core/rules.py` 更名为
+  `core/domain_rules.py`，避免与 `core/extraction/rules.py` 混淆。
+
+### 10.4 Java 包约定
+
+- 统一为扁平 feature 包：`clinical/` 下不再有 `web|query|persistence|artifact`
+  子包；`TerminologyPersistenceService` 归入 `terminology/`。
+- 测试同步移到 `clinical/`，包名与主代码一致。
+
+### 10.5 契约与 CI
+
+- `/internal/v1` 全部响应改为 Pydantic `response_model`
+  （`api/internal_schemas.py`）。
+- 新增 `docs/contracts/internal-openapi.json` 快照，由
+  `tools/export_internal_openapi.py` 生成/校验；Java 侧
+  `ContractSchemaTests` 反射比对 DTO 字段，字段缺失会直接失败。
+- 新增 `.github/workflows/ci.yml`：Python 单测 + 契约快照检查 + Java 单测。
+- 文档工具移到 `tools/docs/`；`docs/` 保持为共享文档目录。
+
+### 10.6 验证
+
+- Python：`PYTHONPATH=. python -m unittest discover -s tests -p "test_*.py"`
+  282 个用例通过。
+- Java：`mvn test` 96 个用例通过（8 个需要外部数据库的集成测试按环境变量跳过）。
+- 契约快照：`PYTHONPATH=. python tools/export_internal_openapi.py --check` 通过。

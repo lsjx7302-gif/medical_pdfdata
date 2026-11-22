@@ -1,4 +1,4 @@
-package com.hospital.medical.admin.clinical.web;
+package com.hospital.medical.admin.clinical;
 
 import static org.hamcrest.Matchers.containsString;
 import static org.mockito.Mockito.when;
@@ -15,7 +15,6 @@ import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.hospital.medical.admin.clinical.artifact.ArtifactService;
 import com.hospital.medical.admin.security.JwtService;
 import com.hospital.medical.admin.user.AppUser;
 

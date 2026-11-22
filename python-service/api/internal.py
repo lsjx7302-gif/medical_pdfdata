@@ -12,6 +12,11 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Upload
 from pydantic import BaseModel, Field
 
 from api.internal_auth import require_internal_token
+from api.internal_schemas import (
+    InternalDecisionPlanResponse,
+    InternalExtractionResponse,
+    InternalHealthResponse,
+)
 from api.stateless_service import contract_version, extract_payload, rebuild_payload
 from api.uploads import save_upload_pdf
 from config.settings import load_api_config
@@ -60,7 +65,7 @@ def _json_list(value, field_name):
     return parsed
 
 
-@router.get("/health")
+@router.get("/health", response_model=InternalHealthResponse)
 def health():
     return {
         "status": "ok",
@@ -69,7 +74,7 @@ def health():
     }
 
 
-@router.post("/extract")
+@router.post("/extract", response_model=InternalExtractionResponse)
 def extract(
     file: UploadFile = File(...),
     mode: str | None = Query(None),
@@ -94,7 +99,7 @@ def extract(
     return payload
 
 
-@router.post("/rebuild")
+@router.post("/rebuild", response_model=InternalExtractionResponse)
 def rebuild(request: RebuildRequest):
     payload = rebuild_payload(
         request.raw,
@@ -109,7 +114,10 @@ def rebuild(request: RebuildRequest):
     return payload
 
 
-@router.post("/terminology/decision-plan")
+@router.post(
+    "/terminology/decision-plan",
+    response_model=InternalDecisionPlanResponse,
+)
 def terminology_decision_plan(request: TerminologyDecisionPlanRequest):
     try:
         return build_decision_plan(request.model_dump())

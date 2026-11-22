@@ -5,7 +5,7 @@ import re
 from core.extraction.sections import bp_stage_context, classify_bp_stage, locate_bp_section, nearest_admission_index, nearest_department
 from core.extraction.text import clean_value
 from core.extraction.time_binding import _historical_admission_anchor, event_type_from_relative_time, extract_bp_datetime, extract_datetime, extract_datetime_info, extract_relative_time_text, iter_datetime_tokens, nearest_labeled_datetime, resolve_history_bp_time
-from core.rules import PROGRESS_NOTE_HEADINGS
+from core.domain_rules import PROGRESS_NOTE_HEADINGS
 
 
 # 报表层（CSV、clinical_indicator）和事实表（blood_pressure）只保留动态血压报告

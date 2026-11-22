@@ -1,4 +1,4 @@
-package com.hospital.medical.admin.clinical.persistence;
+package com.hospital.medical.admin.clinical;
 
 import java.math.BigDecimal;
 import java.sql.Timestamp;
@@ -18,6 +18,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.hospital.medical.admin.integration.python.dto.ExtractionPayload;
+import com.hospital.medical.admin.terminology.TerminologyPersistenceService;
 
 /**
  * Writes one extraction payload into the clinical tables. This mirrors the

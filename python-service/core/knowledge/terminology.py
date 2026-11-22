@@ -7,7 +7,7 @@ from pathlib import Path
 
 from core.extraction.diagnosis import apply_ocr_corrections
 from core.knowledge.icd_api import ICDAPIClient
-from core.rules import (
+from core.domain_rules import (
     ATTRIBUTE_GROUPS,
     NON_TERM_PHRASES,
     PROTECTED_QUALIFIERS,

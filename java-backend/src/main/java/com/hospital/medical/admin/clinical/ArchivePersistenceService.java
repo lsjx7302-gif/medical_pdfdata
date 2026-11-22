@@ -1,4 +1,4 @@
-package com.hospital.medical.admin.clinical.persistence;
+package com.hospital.medical.admin.clinical;
 
 import java.util.LinkedHashMap;
 import java.util.Map;

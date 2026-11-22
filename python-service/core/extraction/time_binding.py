@@ -4,7 +4,7 @@ import re
 from datetime import datetime, timedelta
 
 from core.extraction.text import clean_value
-from core.rules import PROGRESS_NOTE_HEADINGS
+from core.domain_rules import PROGRESS_NOTE_HEADINGS
 
 
 _DATETIME_PATTERNS = [

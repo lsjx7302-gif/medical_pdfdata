@@ -22,10 +22,16 @@ copy .env.example .env
 # 3. 启动 MySQL 和 ICD-11 编码服务（compose 文件在仓库根目录）
 docker compose -f ..\docker-compose.yml up -d
 
-# 4. 跑批量处理（默认读 data/raw/pdf，结果写 output）
+# 4. 应用临床表结构（首次/升级必做；运行期不会自动建表）
+..\.venv\Scripts\python.exe -m alembic upgrade head
+
+# 5. 跑批量处理（默认读 data/raw/pdf，结果写 output）
 $env:PYTHONPATH='.'
 ..\.venv\Scripts\python.exe -u main.py data/raw/pdf --output-dir output
 ```
+
+> 表结构由 Alembic 管理。`MySQLClient` 默认不再运行期建表；仅本地开发可设
+> `MEDICAL_DB_AUTO_MIGRATE=1` 临时兜底。
 
 `requirements.txt` 里记录了三个**非 pip 依赖**的安装方式：Tesseract OCR 本体（含中文语言包 `chi_sim`）、MySQL、ICD-11 服务。
 
@@ -67,9 +73,11 @@ copy .env.example .env
 | `MEDICAL_API_MAX_UPLOAD_MB` | `50` |
 | `MEDICAL_API_MAX_BATCH_FILES` | `20` |
 | `MEDICAL_API_VERSION` | `1.0.0` |
+| `MEDICAL_STATELESS` | `1`（Python 不写临床表；公开 API 传 `save_db=true` 返回 400） |
+| `MEDICAL_DB_AUTO_MIGRATE` | `0`（仅开发可设 `1`，允许运行期建表/补列） |
 
-> **不要把密钥写进源码。** 所有配置集中在 `config/settings.py`
-> （`core/settings.py` 仅兼容旧导入）；优先级：真实环境变量 > `.env` 文件 > 代码默认值。
+> **不要把密钥写进源码。** 所有配置集中在 `config/settings.py`；
+> 优先级：真实环境变量 > `.env` 文件 > 代码默认值。
 
 ## 常用命令
 
@@ -91,7 +99,8 @@ python -m alembic upgrade head
 python -m alembic current
 
 # 跑测试
-python -m unittest tests.test_privacy tests.test_mysql_client tests.test_terminology tests.test_terminology_learned tests.test_terminology_audit tests.test_v5_facts tests.test_page_map tests.test_event_doctor tests.test_bp_time_resolution tests.test_bp_scope tests.test_bp_llm tests.test_lab_results tests.test_loinc_mappings tests.test_api tests.test_settings tests.test_migrations
+$env:PYTHONPATH='.'
+python -m unittest discover -s tests -p "test_*.py"
 
 # 校验数据库写入结果
 python tools/verify_db_save.py
@@ -154,7 +163,9 @@ FastAPI 服务入口 `api/main.py`，复用 CLI 同一条流水线和 `report_ro
 - 查询：`GET /api/v1/patients`、`/api/v1/patients/{id}`、`/api/v1/visits/{id}`
 - 健康检查：`GET /health`、`GET /health/ready`
 - 设置 `MEDICAL_API_KEY` 后需带 `X-API-Key`；不设置则开放（仅限内网开发）
-- API 默认只返回 `report_rows`，`save_db=true` 时同步写 MySQL，不写 `output/` 文件
+- API 默认只返回 `report_rows`，不写 MySQL；临床表由 Java 管理后端统一写入。
+  仅旧单体模式（`MEDICAL_STATELESS=0`）允许 `save_db=true`
+- 患者/住院查询端点已废弃，OpenAPI 标记 `deprecated`，请改用 Java 管理后端
 
 完整参数、响应示例和限制见 [`docs/api.md`](docs/api.md)。
 

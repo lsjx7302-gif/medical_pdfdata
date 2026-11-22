@@ -18,6 +18,28 @@ class MigrationTests(unittest.TestCase):
             self.assertIn(table, module.TABLES)
         self.assertGreaterEqual(len(module.ALTERS), 40)
 
+    def test_runtime_schema_matches_alembic_baseline(self):
+        """db/schema.py must not drift from the Alembic-owned clinical schema."""
+        import inspect
+        import re
+
+        from db.schema import SchemaMixin
+
+        path = ROOT / "migrations" / "versions" / "0001_baseline.py"
+        spec = importlib.util.spec_from_file_location("alembic_baseline_parity", path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+
+        source = inspect.getsource(SchemaMixin.ensure_tables)
+        ddl_tables = set(
+            re.findall(
+                r"CREATE\s+TABLE\s+IF\s+NOT\s+EXISTS\s+`?(\w+)`?",
+                source,
+                re.IGNORECASE,
+            )
+        )
+        self.assertEqual(ddl_tables, set(module.TABLES))
+
     def test_review_support_migration_shape(self):
         path = ROOT / "migrations" / "versions" / "0002_review_support.py"
         spec = importlib.util.spec_from_file_location("alembic_review_support", path)

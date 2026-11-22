@@ -39,7 +39,7 @@ from core.knowledge.manual_records import (
     load_bp_additions,
     manual_bp_keys,
 )
-from core.rules import EVENT_HEADINGS
+from core.domain_rules import EVENT_HEADINGS
 
 
 FACT_VERSION = "v5.0"

@@ -3,9 +3,6 @@
 All environment-backed values live here. Precedence is:
 
     real environment variable > ./.env > field default
-
-``core/settings.py`` remains as a compatibility shim for old imports; new code
-should import from this module directly.
 """
 
 import os
@@ -44,6 +41,8 @@ class Settings(BaseSettings):
     medical_db_port: str = "3306"
     medical_db_user: str = "root"
     medical_db_password: str = "root"
+    # Runtime DDL is a dev-only convenience; production must run Alembic.
+    medical_db_auto_migrate: str | None = None
 
     # ICD-11
     icd_api_base_url: str = "http://localhost:8000"
@@ -123,6 +122,25 @@ def _env_int(name, default, minimum=None):
     if minimum is not None and value < minimum:
         return default
     return value
+
+
+def stateless_mode():
+    """Whether Python must leave clinical writes to the Java backend.
+
+    Defaults to true (``MEDICAL_STATELESS=1``). The public API rejects
+    ``save_db=true`` in this mode; the legacy CLI writer is unaffected because
+    it is an explicit operator action.
+    """
+    return _env_flag("MEDICAL_STATELESS", True)
+
+
+def db_auto_migrate_enabled():
+    """Whether MySQLClient may create/alter tables at runtime.
+
+    Off by default. Production schema changes must go through Alembic; turn
+    this on only for local development or a throwaway database.
+    """
+    return _env_flag("MEDICAL_DB_AUTO_MIGRATE", False)
 
 
 def archive_retention_days():

@@ -7,12 +7,12 @@ is the sole writer of clinical tables; Python only returns structured payloads.
 from copy import deepcopy
 from pathlib import Path
 
-import main as cli
 from config.settings import get_env
 from core.extraction.identity import deidentify_medical_text
 from core.knowledge.icd_api import ICDAPIClient
 from core.knowledge.terminology_payload import persistable_terms
 from core.manual_overlay import apply_manual_changes
+from core.orchestration import attach_record_identifiers, attach_report_rows
 from core.pipeline import run
 
 
@@ -126,10 +126,10 @@ def extract_payload(
     if result.get("status") != "success":
         return _payload(result, {}, "")
 
-    cli.attach_record_identifiers(result, pdf_path)
+    attach_record_identifiers(result, pdf_path)
     raw_original = deepcopy(result.get("raw", {}))
     overlay = apply_manual_changes(result, manual_changes)
-    cli.attach_report_rows(result, icd_client=ICDAPIClient())
+    attach_report_rows(result, icd_client=ICDAPIClient())
 
     raw_text, _ = deidentify_medical_text(result.get("raw_text", ""))
     raw = result.get("raw", {})
@@ -165,11 +165,9 @@ def rebuild_payload(
         "chunks": 0,
     }
     raw_original = deepcopy(raw)
-    cli.attach_record_identifiers(result, source_path)
+    attach_record_identifiers(result, source_path)
     overlay = apply_manual_changes(result, manual_changes)
-    cli.attach_report_rows(
-        result, icd_client=icd_client or ICDAPIClient()
-    )
+    attach_report_rows(result, icd_client=icd_client or ICDAPIClient())
     return _payload(
         result,
         raw_original,

@@ -28,7 +28,7 @@ import org.springframework.web.server.ResponseStatusException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.hospital.medical.admin.audit.AuditService;
-import com.hospital.medical.admin.clinical.persistence.ClinicalPersistenceService;
+import com.hospital.medical.admin.clinical.ClinicalPersistenceService;
 import com.hospital.medical.admin.integration.python.PythonServiceClient;
 import com.hospital.medical.admin.integration.python.dto.ExtractionPayload;
 import com.hospital.medical.admin.manualchange.ManualChangeService;

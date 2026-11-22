@@ -18,7 +18,7 @@ from core.extraction.fusion import merge_results
 from core.ingest.pdf_parser import pdf_to_document
 from core.perf import timer
 from core.knowledge.terminology import TerminologyService
-from core.rules import CHUNK_MEDICAL_KEYWORDS, SEMANTIC_KEYWORDS
+from core.domain_rules import CHUNK_MEDICAL_KEYWORDS, SEMANTIC_KEYWORDS
 
 
 FAST_CHUNK_SIZE = 1800

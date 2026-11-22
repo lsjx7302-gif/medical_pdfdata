@@ -1,4 +1,4 @@
-package com.hospital.medical.admin.clinical.web;
+package com.hospital.medical.admin.clinical;
 
 import java.nio.charset.StandardCharsets;
 
@@ -13,7 +13,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.hospital.medical.admin.clinical.artifact.ArtifactService;
 
 @RestController
 @RequestMapping("/api/v1/visits")

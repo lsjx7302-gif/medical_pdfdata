@@ -102,6 +102,32 @@ class InternalApiTests(unittest.TestCase):
         self.assertIn("report_rows", body)
         self.assertIn("raw_original", body)
 
+    def test_extract_accepts_integer_manual_change_ids(self):
+        payload = dict(
+            FAKE_PAYLOAD,
+            overlay={
+                "applied_change_ids": [1, 2],
+                "orphan_change_ids": [3],
+                "revision": 2,
+            },
+        )
+        with patch("api.internal.extract_payload", return_value=payload):
+            response = self.client.post(
+                "/internal/v1/extract",
+                files={
+                    "file": (
+                        "case.pdf",
+                        b"%PDF-1.4\n% test",
+                        "application/pdf",
+                    )
+                },
+                headers=self._headers(),
+            )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.json()["overlay"]["applied_change_ids"], [1, 2]
+        )
+
     def test_extract_rejects_non_pdf(self):
         response = self.client.post(
             "/internal/v1/extract",

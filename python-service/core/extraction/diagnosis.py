@@ -6,7 +6,7 @@ from core.extraction.blood_pressure import parse_bp, valid_bp
 from core.extraction.sections import extract_department, nearest_department, section_text
 from core.extraction.text import clean_value
 from core.extraction.time_binding import extract_date, extract_datetime
-from core.rules import DIAGNOSIS_OCR_CORRECTIONS, DIAGNOSIS_TERMS
+from core.domain_rules import DIAGNOSIS_OCR_CORRECTIONS, DIAGNOSIS_TERMS
 
 
 def apply_ocr_corrections(text):

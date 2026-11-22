@@ -1,4 +1,4 @@
-package com.hospital.medical.admin.clinical.web;
+package com.hospital.medical.admin.clinical;
 
 import java.util.List;
 import java.util.Map;
@@ -12,7 +12,6 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
-import com.hospital.medical.admin.clinical.query.ClinicalQueryService;
 import com.hospital.medical.admin.common.PageResponse;
 
 @RestController

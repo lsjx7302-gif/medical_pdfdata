@@ -85,6 +85,45 @@ class ApiTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 400)
 
+    def test_extract_defaults_to_no_database_write(self):
+        with patch.dict(os.environ, {"MEDICAL_STATELESS": "1"}, clear=False):
+            with patch("api.main.service.process_pdf", return_value=FAKE_EXTRACT) as process:
+                response = self.client.post(
+                    "/api/v1/extract",
+                    files={"file": ("case.pdf", b"%PDF-1.4\n% test", "application/pdf")},
+                )
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(process.call_args.kwargs["save_db"])
+
+    def test_extract_rejects_save_db_in_stateless_mode(self):
+        with patch.dict(os.environ, {"MEDICAL_STATELESS": "1"}, clear=False):
+            with patch("api.main.service.process_pdf") as process:
+                response = self.client.post(
+                    "/api/v1/extract",
+                    files={"file": ("case.pdf", b"%PDF-1.4\n% test", "application/pdf")},
+                    params={"save_db": "true"},
+                )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("stateless", response.json()["detail"])
+        process.assert_not_called()
+
+    def test_extract_allows_save_db_when_stateless_disabled(self):
+        with patch.dict(os.environ, {"MEDICAL_STATELESS": "0"}, clear=False):
+            with patch("api.main.service.process_pdf", return_value=FAKE_EXTRACT) as process:
+                response = self.client.post(
+                    "/api/v1/extract",
+                    files={"file": ("case.pdf", b"%PDF-1.4\n% test", "application/pdf")},
+                    params={"save_db": "true"},
+                )
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(process.call_args.kwargs["save_db"])
+
+    def test_legacy_query_endpoints_are_marked_deprecated(self):
+        paths = self.client.get("/openapi.json").json()["paths"]
+        self.assertTrue(paths["/api/v1/patients"]["get"]["deprecated"])
+        self.assertTrue(paths["/api/v1/patients/{patient_id}"]["get"]["deprecated"])
+        self.assertTrue(paths["/api/v1/visits/{visit_id}"]["get"]["deprecated"])
+
     def test_extract_returns_report_rows(self):
         with patch("api.main.service.process_pdf", return_value=FAKE_EXTRACT):
             response = self.client.post(

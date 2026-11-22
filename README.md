@@ -3,7 +3,9 @@
 本仓库包含两个独立服务，共享 MySQL `medical` 库：
 
 - **`python-service/`**：PDF/OCR/LLM 抽取、术语/ICD-11/LOINC 归一、事实与报表生成、FastAPI 接口。
-- **`java-backend/`**：Spring Boot 管理后端，负责用户/角色、人工审核、CRUD、审计和重建编排。
+  默认 **stateless**：只产出 payload，不写临床表。
+- **`java-backend/`**：Spring Boot 管理后端，负责用户/角色、人工审核、CRUD、审计和重建编排，
+  并且是 **临床表的唯一写入方**。
 - **`frontend/`**：后续前端独立目录。
 
 ## 目录结构
@@ -14,7 +16,7 @@ pdf_medical_v4_qwen/
 │   ├── main.py              程序入口
 │   ├── api/                 FastAPI（公开接口 + 内部接口）
 │   ├── core/                抽取/术语/事实/报表
-│   ├── db/                  数据访问（legacy/迁移用）
+│   ├── db/                  数据访问（CLI 旧写库路径 + 只读查询）
 │   ├── config/              配置 + 人工修正 JSON
 │   ├── migrations/          Alembic 临床表迁移
 │   ├── tests/               Python 测试
@@ -59,6 +61,9 @@ copy .env.example .env
 cd ..
 docker compose up -d
 cd python-service
+
+# 应用临床表结构（首次/升级必做；运行期不会自动建表）
+..\.venv\Scripts\python.exe -m alembic upgrade head
 
 # 跑样例
 ..\.venv\Scripts\python.exe -u main.py data/raw/pdf --output-dir output

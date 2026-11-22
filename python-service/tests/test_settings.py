@@ -7,10 +7,12 @@ from config.settings import (
     Settings,
     archive_retention_days,
     bp_llm_enabled,
+    db_auto_migrate_enabled,
     get_env,
     get_settings,
     load_api_config,
     reload_settings,
+    stateless_mode,
 )
 
 
@@ -65,10 +67,15 @@ class SettingsTests(unittest.TestCase):
         self.assertTrue((MANUAL_CONFIG_DIR / "blood_pressure_additions.json").is_file())
         self.assertTrue((MANUAL_CONFIG_DIR / "duplicate_medical_records.json").is_file())
 
-    def test_core_settings_shim(self):
-        from core.settings import get_env as shim_get_env
-
-        self.assertEqual(shim_get_env("MEDICAL_DB_HOST"), get_env("MEDICAL_DB_HOST"))
+    def test_stateless_and_migration_flags(self):
+        with patch.dict(os.environ, {"MEDICAL_STATELESS": "1"}, clear=False):
+            self.assertTrue(stateless_mode())
+        with patch.dict(os.environ, {"MEDICAL_STATELESS": "0"}, clear=False):
+            self.assertFalse(stateless_mode())
+        with patch.dict(os.environ, {"MEDICAL_DB_AUTO_MIGRATE": "0"}, clear=False):
+            self.assertFalse(db_auto_migrate_enabled())
+        with patch.dict(os.environ, {"MEDICAL_DB_AUTO_MIGRATE": "1"}, clear=False):
+            self.assertTrue(db_auto_migrate_enabled())
 
 
 if __name__ == "__main__":

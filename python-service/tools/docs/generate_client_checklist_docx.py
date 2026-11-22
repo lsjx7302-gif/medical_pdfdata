@@ -1,7 +1,7 @@
 """Generate the focused client confirmation checklist as a Word document.
 
 Run from the repository root:
-    .venv/Scripts/python.exe python-service/tools/generate_client_checklist_docx.py
+    .venv/Scripts/python.exe python-service/tools/docs/generate_client_checklist_docx.py
 """
 
 from pathlib import Path
@@ -15,7 +15,7 @@ from docx.oxml.ns import qn
 from docx.shared import Cm, Pt, RGBColor
 
 
-OUTPUT = Path(__file__).resolve().parents[2] / "docs" / "病例项目甲方确认清单.docx"
+OUTPUT = Path(__file__).resolve().parents[3] / "docs" / "病例项目甲方确认清单.docx"
 
 ACCENT = "0B6B5E"
 ACCENT_DARK = "084C43"

@@ -10,7 +10,7 @@ from PIL import Image, ImageEnhance, ImageOps
 
 from config.settings import get_env
 from core.perf import timer
-from core.rules import IDENTITY_KEYWORDS, MEDICAL_KEYWORDS
+from core.domain_rules import IDENTITY_KEYWORDS, MEDICAL_KEYWORDS
 
 
 def _resolve_tesseract_cmd():

@@ -1,4 +1,4 @@
-package com.hospital.medical.admin.clinical.artifact;
+package com.hospital.medical.admin.clinical;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;

@@ -38,10 +38,10 @@ class StatelessServiceTests(unittest.TestCase):
         with patch(
             "api.stateless_service.run", return_value=fake_result
         ), patch(
-            "api.stateless_service.cli.attach_record_identifiers",
+            "api.stateless_service.attach_record_identifiers",
             side_effect=attach_ids,
         ), patch(
-            "api.stateless_service.cli.attach_report_rows",
+            "api.stateless_service.attach_report_rows",
             side_effect=attach_rows,
         ), patch(
             "api.stateless_service.deidentify_medical_text",
@@ -78,10 +78,10 @@ class StatelessServiceTests(unittest.TestCase):
             return result
 
         with patch(
-            "api.stateless_service.cli.attach_record_identifiers",
+            "api.stateless_service.attach_record_identifiers",
             side_effect=attach_ids,
         ), patch(
-            "api.stateless_service.cli.attach_report_rows",
+            "api.stateless_service.attach_report_rows",
             side_effect=attach_rows,
         ), patch(
             "api.stateless_service.ICDAPIClient"

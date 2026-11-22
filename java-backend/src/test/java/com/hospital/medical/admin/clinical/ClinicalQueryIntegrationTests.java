@@ -1,4 +1,4 @@
-package com.hospital.medical.admin.clinical.web;
+package com.hospital.medical.admin.clinical;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;

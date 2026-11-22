@@ -57,9 +57,13 @@ X-API-Key: your-key
 | GET | `/health/ready` | 就绪检查（数据库不可用时 503） |
 | POST | `/api/v1/extract` | 上传单个 PDF，抽取并返回 `report_rows` |
 | POST | `/api/v1/extract/batch` | 上传多个 PDF，逐个返回结果 |
-| GET | `/api/v1/patients` | 患者列表（`limit` / `offset`） |
-| GET | `/api/v1/patients/{patient_id}` | 患者详情 + 最新报表行 |
-| GET | `/api/v1/visits/{visit_id}` | 住院详情 + 事件/血压/诊断事实 |
+| GET | `/api/v1/patients` | **已废弃**；请改用 Java 管理后端 |
+| GET | `/api/v1/patients/{patient_id}` | **已废弃**；请改用 Java 管理后端 |
+| GET | `/api/v1/visits/{visit_id}` | **已废弃**；请改用 Java 管理后端 |
+
+> 部署架构中 **Java 管理后端是临床表的唯一写入方**，也是前端查询接口的归属方。
+> Python 侧的三个查询端点仅为兼容旧调用保留，OpenAPI 中标记为 `deprecated`，
+> 后续版本会移除。
 
 ### POST /api/v1/extract
 
@@ -71,7 +75,7 @@ X-API-Key: your-key
 
 | 参数 | 默认 | 说明 |
 |---|---|---|
-| `save_db` | `true` | 是否写入 MySQL（`medical` 库） |
+| `save_db` | `false` | 是否写入 MySQL（`medical` 库）。默认 stateless 模式（`MEDICAL_STATELESS=1`）下传 `true` 会返回 400 |
 | `include_raw` | `false` | 是否返回 `raw`（默认只返回 `report_rows` 和计数） |
 | `bp_llm` | 服务默认 | `true`/`false` 强制开关动态血压 LLM 兜底 |
 | `mode` | 服务默认 | `fast` / `accurate` |
@@ -79,7 +83,7 @@ X-API-Key: your-key
 示例（curl）：
 
 ```bash
-curl -X POST "http://127.0.0.1:8080/api/v1/extract?save_db=true" \
+curl -X POST "http://127.0.0.1:8080/api/v1/extract" \
   -H "X-API-Key: your-key" \
   -F "file=@data/raw/pdf/test2.pdf"
 ```
@@ -115,7 +119,9 @@ curl -X POST "http://127.0.0.1:8080/api/v1/extract?save_db=true" \
 说明：
 
 - 不返回脱敏全文；`include_raw=true` 才返回 `raw`，其中仍只含脱敏片段。
-- API 不写 `output/json` / `output/tables`，只返回 JSON 响应并按 `save_db` 写 MySQL；
+- API 不写 `output/json` / `output/tables`，只返回 JSON 响应。默认不写 MySQL：
+  临床表由 Java 管理后端通过 `/internal/v1/extract` 取数后写入。
+  仅在旧单体模式下（`MEDICAL_STATELESS=0`）才允许 `save_db=true`。
   需要文件产物请用 CLI `main.py`。
 - 抽取在进程内串行执行（共享缓存），单个请求可能耗时几十秒到数分钟；
   想快可加 `bp_llm=false`。
@@ -182,8 +188,9 @@ curl -X POST "http://127.0.0.1:8080/api/v1/extract?save_db=true" \
 
 - 单文件默认 50MB，单批默认 20 个文件；用 `MEDICAL_API_MAX_UPLOAD_MB` /
   `MEDICAL_API_MAX_BATCH_FILES` 调整。
-- PDF 先写入临时目录，请求结束即删除；`save_db=true` 时全文只按
-  `MEDICAL_ARCHIVE_RETENTION_DAYS` 进入 `medical_record` 存档。
+- PDF 先写入临时目录，请求结束即删除。默认模式不落库；只有旧单体模式
+  （`MEDICAL_STATELESS=0` 且 `save_db=true`）才按
+  `MEDICAL_ARCHIVE_RETENTION_DAYS` 写入 `medical_record` 存档。
 - 不是异步任务队列：大文件/批量请求会占用工作线程；生产环境建议放在反向代理后，
   用 `uvicorn --workers 1`（抽取共享缓存，串行更安全）或后续接任务队列。
 - 响应字段沿用项目统一的中文列名（与 CSV/`report_rows` 一致）。

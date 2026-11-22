@@ -12,7 +12,7 @@ from pathlib import Path
 from core.reporting.corrections import _resolve_duplicate_result
 from core.reporting.labels import _display_identifiers, _normalize_department
 from core.reporting.source_keys import dump_fact_ids, report_source_key
-from core.rules import DIAGNOSIS_TERMS
+from core.domain_rules import DIAGNOSIS_TERMS
 
 
 ICD11_CODE_COLUMN = "ICD-11编码"

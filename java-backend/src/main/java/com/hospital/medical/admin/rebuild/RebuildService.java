@@ -17,7 +17,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.hospital.medical.admin.audit.AuditService;
-import com.hospital.medical.admin.clinical.persistence.ClinicalPersistenceService;
+import com.hospital.medical.admin.clinical.ClinicalPersistenceService;
 import com.hospital.medical.admin.integration.python.PythonServiceClient;
 import com.hospital.medical.admin.integration.python.PythonServiceException;
 import com.hospital.medical.admin.integration.python.dto.ExtractionPayload;

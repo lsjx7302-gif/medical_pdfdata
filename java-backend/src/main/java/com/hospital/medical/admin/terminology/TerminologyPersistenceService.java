@@ -1,4 +1,4 @@
-package com.hospital.medical.admin.clinical.persistence;
+package com.hospital.medical.admin.terminology;
 
 import java.math.BigDecimal;
 import java.sql.PreparedStatement;

@@ -1,4 +1,9 @@
-"""FastAPI entry point: upload PDFs for extraction and query stored results."""
+"""FastAPI entry point: upload PDFs for extraction.
+
+The deployed architecture makes the Java management backend the sole writer of
+clinical tables, so extraction is stateless by default. The ``/api/v1`` query
+endpoints are legacy and will be removed once the frontend moves to Java.
+"""
 
 import tempfile
 from contextlib import asynccontextmanager
@@ -14,7 +19,7 @@ from api import service
 from api.auth import require_api_key
 from api.internal import router as internal_router
 from api.uploads import save_upload_pdf
-from config.settings import load_api_config
+from config.settings import load_api_config, stateless_mode
 from api.schemas import (
     BatchResponse,
     ExtractResponse,
@@ -38,8 +43,8 @@ app = FastAPI(
     title="Medical PDF Extraction API",
     version=CONFIG.version,
     description=(
-        "医疗 PDF 病历结构化抽取与查询接口。抽取结果复用统一出口 report_rows，"
-        "可通过 save_db=true 同步写入 MySQL。"
+        "医疗 PDF 病历结构化抽取接口。抽取结果复用统一出口 report_rows，"
+        "默认只返回结果、不写数据库（临床表由 Java 管理后端写入）。"
     ),
     servers=[{"url": CONFIG.public_base_url}],
     lifespan=lifespan,
@@ -53,6 +58,19 @@ app.add_middleware(
 )
 
 router = APIRouter(prefix="/api/v1", dependencies=[Depends(require_api_key)])
+
+
+def _reject_legacy_db_write(save_db: bool) -> None:
+    """Refuse writes while Python is stateless (the default)."""
+    if save_db and stateless_mode():
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "save_db 已停用：当前为 stateless 模式（MEDICAL_STATELESS=1），"
+                "临床表由 Java 管理后端写入。"
+                "如确需旧单体模式，请设置 MEDICAL_STATELESS=0。"
+            ),
+        )
 
 
 @app.get("/", include_in_schema=False)
@@ -96,11 +114,12 @@ def ready():
 @router.post("/extract", response_model=ExtractResponse)
 def extract(
     file: UploadFile = File(...),
-    save_db: bool = Query(True),
+    save_db: bool = Query(False, description="写入 MySQL；stateless 模式下会被拒绝"),
     include_raw: bool = Query(False),
     bp_llm: bool | None = Query(None),
     mode: str | None = Query(None),
 ):
+    _reject_legacy_db_write(save_db)
     with tempfile.TemporaryDirectory(prefix="medical_api_") as tmp:
         path = save_upload_pdf(
             file, tmp, CONFIG.max_upload_bytes, CONFIG.max_upload_mb
@@ -123,11 +142,12 @@ def extract(
 @router.post("/extract/batch", response_model=BatchResponse)
 def extract_batch(
     files: list[UploadFile] = File(...),
-    save_db: bool = Query(True),
+    save_db: bool = Query(False, description="写入 MySQL；stateless 模式下会被拒绝"),
     include_raw: bool = Query(False),
     bp_llm: bool | None = Query(None),
     mode: str | None = Query(None),
 ):
+    _reject_legacy_db_write(save_db)
     if not files:
         raise HTTPException(status_code=400, detail="no files uploaded")
     if len(files) > CONFIG.max_batch_files:
@@ -155,7 +175,12 @@ def extract_batch(
     return result
 
 
-@router.get("/patients", response_model=PatientListResponse)
+@router.get(
+    "/patients",
+    response_model=PatientListResponse,
+    deprecated=True,
+    summary="[已废弃] 患者列表；请改用 Java 管理后端 /api/v1/patients",
+)
 def patients(
     limit: int = Query(50, ge=1, le=500),
     offset: int = Query(0, ge=0),
@@ -163,7 +188,12 @@ def patients(
     return jsonable_encoder(service.list_patients(limit=limit, offset=offset))
 
 
-@router.get("/patients/{patient_id}", response_model=PatientDetailResponse)
+@router.get(
+    "/patients/{patient_id}",
+    response_model=PatientDetailResponse,
+    deprecated=True,
+    summary="[已废弃] 患者详情；请改用 Java 管理后端",
+)
 def patient_detail(patient_id: str):
     result = service.get_patient(patient_id)
     if result is None:
@@ -171,7 +201,12 @@ def patient_detail(patient_id: str):
     return jsonable_encoder(result)
 
 
-@router.get("/visits/{visit_id}", response_model=VisitDetailResponse)
+@router.get(
+    "/visits/{visit_id}",
+    response_model=VisitDetailResponse,
+    deprecated=True,
+    summary="[已废弃] 住院详情；请改用 Java 管理后端 /api/v1/visits",
+)
 def visit_detail(visit_id: str):
     result = service.get_visit(visit_id)
     if result is None:

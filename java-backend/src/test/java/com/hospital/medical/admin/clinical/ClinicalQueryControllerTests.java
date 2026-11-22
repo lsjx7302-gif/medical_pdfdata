@@ -1,4 +1,4 @@
-package com.hospital.medical.admin.clinical.web;
+package com.hospital.medical.admin.clinical;
 
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -16,7 +16,6 @@ import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.MockMvc;
 
-import com.hospital.medical.admin.clinical.query.ClinicalQueryService;
 import com.hospital.medical.admin.common.PageResponse;
 
 @SpringBootTest

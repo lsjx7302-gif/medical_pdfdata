@@ -1,4 +1,4 @@
-package com.hospital.medical.admin.clinical.artifact;
+package com.hospital.medical.admin.clinical;
 
 import java.util.List;
 import java.util.Locale;
