@@ -1,0 +1,243 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.hospital.medical.admin.clinical.ClinicalPersistenceMapper">
+
+    <insert id="upsertPatient">
+        INSERT INTO patient_info (
+            patient_id, gender, age, masked_name, masked_identifier
+        ) VALUES (
+            #{patientId}, #{gender}, #{age}, #{maskedName}, #{maskedIdentifier}
+        )
+        ON DUPLICATE KEY UPDATE
+            gender=VALUES(gender), age=VALUES(age),
+            masked_name=VALUES(masked_name),
+            masked_identifier=VALUES(masked_identifier)
+    </insert>
+
+    <insert id="ensureVisit">
+        INSERT INTO visit (visit_id) VALUES (#{visitId})
+        ON DUPLICATE KEY UPDATE visit_id=VALUES(visit_id)
+    </insert>
+
+    <delete id="deleteDiagnosisByVisit">
+        DELETE FROM `diagnosis` WHERE visit_id = #{visitId}
+    </delete>
+
+    <delete id="deleteBloodPressureByVisit">
+        DELETE FROM blood_pressure WHERE visit_id = #{visitId}
+    </delete>
+
+    <delete id="deleteMedicalEventsByVisit">
+        DELETE FROM medical_event WHERE visit_id = #{visitId}
+    </delete>
+
+    <delete id="deleteSourceDocumentsByVisit">
+        DELETE FROM source_document WHERE visit_id = #{visitId}
+    </delete>
+
+    <insert id="insertSourceDocument">
+        INSERT INTO source_document (
+            source_document_id, patient_id, visit_id, file_name, pdf_path,
+            document_type, raw_text_hash
+        ) VALUES (
+            #{sourceDocumentId}, #{patientId}, #{visitId}, #{fileName},
+            #{pdfPath}, #{documentType}, #{rawTextHash}
+        )
+        ON DUPLICATE KEY UPDATE
+            patient_id=VALUES(patient_id), visit_id=VALUES(visit_id),
+            file_name=VALUES(file_name), pdf_path=VALUES(pdf_path),
+            document_type=VALUES(document_type),
+            raw_text_hash=VALUES(raw_text_hash)
+    </insert>
+
+    <insert id="insertMedicalEvent">
+        INSERT INTO medical_event (
+            event_id, patient_id, visit_id, event_type, event_title,
+            event_start_time, event_end_time, time_precision, department,
+            doctor, page_start, page_end, source_document_id, source_start,
+            source_end, raw_text, confidence
+        ) VALUES (
+            #{eventId}, #{patientId}, #{visitId}, #{eventType}, #{eventTitle},
+            #{eventStartTime}, #{eventEndTime}, #{timePrecision}, #{department},
+            #{doctor}, #{pageStart}, #{pageEnd}, #{sourceDocumentId},
+            #{sourceStart}, #{sourceEnd}, #{rawText}, #{confidence}
+        )
+        ON DUPLICATE KEY UPDATE
+            patient_id=VALUES(patient_id), visit_id=VALUES(visit_id),
+            event_type=VALUES(event_type), event_title=VALUES(event_title),
+            event_start_time=VALUES(event_start_time),
+            event_end_time=VALUES(event_end_time),
+            time_precision=VALUES(time_precision),
+            department=VALUES(department), doctor=VALUES(doctor),
+            page_start=VALUES(page_start), page_end=VALUES(page_end),
+            source_document_id=VALUES(source_document_id),
+            source_start=VALUES(source_start), source_end=VALUES(source_end),
+            raw_text=VALUES(raw_text), confidence=VALUES(confidence)
+    </insert>
+
+    <insert id="insertBloodPressure">
+        INSERT INTO blood_pressure (
+            bp_id, patient_id, visit_id, event_id, systolic, diastolic, unit,
+            measurement_time, measurement_time_text, time_precision,
+            record_time, record_time_text, time_source, time_confidence,
+            event_type, department, source_document, page_number, source_text,
+            confidence, duplicate_group_id, is_duplicate, measurement_type,
+            review_status, original_measurement_time, original_value,
+            original_time_source, original_time_precision,
+            original_measurement_type, original_event_type,
+            original_review_status, correction_source, is_manually_corrected,
+            manual_change_id, is_suppressed
+        ) VALUES (
+            #{bpId}, #{patientId}, #{visitId}, #{eventId}, #{systolic},
+            #{diastolic}, #{unit}, #{measurementTime}, #{measurementTimeText},
+            #{timePrecision}, #{recordTime}, #{recordTimeText}, #{timeSource},
+            #{timeConfidence}, #{eventType}, #{department}, #{sourceDocument},
+            #{pageNumber}, #{sourceText}, #{confidence}, #{duplicateGroupId},
+            #{isDuplicate}, #{measurementType}, #{reviewStatus},
+            #{originalMeasurementTime}, #{originalValue},
+            #{originalTimeSource}, #{originalTimePrecision},
+            #{originalMeasurementType}, #{originalEventType},
+            #{originalReviewStatus}, #{correctionSource},
+            #{isManuallyCorrected}, #{manualChangeId}, #{isSuppressed}
+        )
+        ON DUPLICATE KEY UPDATE
+            patient_id=VALUES(patient_id), visit_id=VALUES(visit_id),
+            event_id=VALUES(event_id), systolic=VALUES(systolic),
+            diastolic=VALUES(diastolic), unit=VALUES(unit),
+            measurement_time=VALUES(measurement_time),
+            measurement_time_text=VALUES(measurement_time_text),
+            record_time=VALUES(record_time),
+            record_time_text=VALUES(record_time_text),
+            time_precision=VALUES(time_precision),
+            time_source=VALUES(time_source),
+            time_confidence=VALUES(time_confidence),
+            event_type=VALUES(event_type), department=VALUES(department),
+            source_document=VALUES(source_document),
+            page_number=VALUES(page_number), source_text=VALUES(source_text),
+            confidence=VALUES(confidence),
+            duplicate_group_id=VALUES(duplicate_group_id),
+            is_duplicate=VALUES(is_duplicate),
+            measurement_type=VALUES(measurement_type),
+            review_status=VALUES(review_status),
+            original_measurement_time=VALUES(original_measurement_time),
+            original_value=VALUES(original_value),
+            original_time_source=VALUES(original_time_source),
+            original_time_precision=VALUES(original_time_precision),
+            original_measurement_type=VALUES(original_measurement_type),
+            original_event_type=VALUES(original_event_type),
+            original_review_status=VALUES(original_review_status),
+            correction_source=VALUES(correction_source),
+            is_manually_corrected=VALUES(is_manually_corrected),
+            manual_change_id=VALUES(manual_change_id),
+            is_suppressed=VALUES(is_suppressed)
+    </insert>
+
+    <insert id="insertDiagnosisFact">
+        INSERT INTO `diagnosis` (
+            diagnosis_id, patient_id, visit_id, event_id, raw_diagnosis,
+            normalized_diagnosis, diagnosis_code, diagnosis_status,
+            diagnosis_type, diagnosis_time, diagnosis_time_text,
+            time_precision, department, event_type, evidence_text,
+            page_number, time_source, confidence, duplicate_group_id,
+            is_duplicate, is_noise, manual_change_id, is_suppressed,
+            review_status
+        ) VALUES (
+            #{diagnosisId}, #{patientId}, #{visitId}, #{eventId},
+            #{rawDiagnosis}, #{normalizedDiagnosis}, #{diagnosisCode},
+            #{diagnosisStatus}, #{diagnosisType}, #{diagnosisTime},
+            #{diagnosisTimeText}, #{timePrecision}, #{department},
+            #{eventType}, #{evidenceText}, #{pageNumber}, #{timeSource},
+            #{confidence}, #{duplicateGroupId}, #{isDuplicate}, #{isNoise},
+            #{manualChangeId}, #{isSuppressed}, #{reviewStatus}
+        )
+        ON DUPLICATE KEY UPDATE
+            patient_id=VALUES(patient_id), visit_id=VALUES(visit_id),
+            event_id=VALUES(event_id), raw_diagnosis=VALUES(raw_diagnosis),
+            normalized_diagnosis=VALUES(normalized_diagnosis),
+            diagnosis_code=VALUES(diagnosis_code),
+            diagnosis_status=VALUES(diagnosis_status),
+            diagnosis_type=VALUES(diagnosis_type),
+            diagnosis_time=VALUES(diagnosis_time),
+            diagnosis_time_text=VALUES(diagnosis_time_text),
+            time_precision=VALUES(time_precision),
+            department=VALUES(department), event_type=VALUES(event_type),
+            evidence_text=VALUES(evidence_text),
+            page_number=VALUES(page_number), time_source=VALUES(time_source),
+            confidence=VALUES(confidence),
+            duplicate_group_id=VALUES(duplicate_group_id),
+            is_duplicate=VALUES(is_duplicate), is_noise=VALUES(is_noise),
+            manual_change_id=VALUES(manual_change_id),
+            is_suppressed=VALUES(is_suppressed),
+            review_status=VALUES(review_status)
+    </insert>
+
+    <delete id="deleteDiagnosisInfoByPatient">
+        DELETE FROM diagnosis_info WHERE patient_id = #{patientId}
+    </delete>
+
+    <delete id="deleteClinicalIndicatorsByPatient">
+        DELETE FROM clinical_indicator WHERE patient_id = #{patientId}
+    </delete>
+
+    <delete id="deleteLabInfoByPatient">
+        DELETE FROM lab_info WHERE patient_id = #{patientId}
+    </delete>
+
+    <insert id="insertClinicalIndicator">
+        INSERT INTO clinical_indicator (
+            patient_id, blood_pressure_value, detection_time, abnormal_level,
+            related_diagnosis, measurement_type, treatment_stage, time_source,
+            time_precision, time_text, time_start, time_end, event_type,
+            event_time, relative_time, section_name, source_text, confidence,
+            review_status, trend_timestamp, visit_id, source_fact_id,
+            source_fact_ids_json, source_key, manual_change_id, is_suppressed
+        ) VALUES (
+            #{patientId}, #{bloodPressureValue}, #{detectionTime},
+            #{abnormalLevel}, #{relatedDiagnosis}, #{measurementType},
+            #{treatmentStage}, #{timeSource}, #{timePrecision}, #{timeText},
+            #{timeStart}, #{timeEnd}, #{eventType}, #{eventTime},
+            #{relativeTime}, #{sectionName}, #{sourceText}, #{confidence},
+            #{reviewStatus}, #{trendTimestamp}, #{visitId}, #{sourceFactId},
+            #{sourceFactIdsJson}, #{sourceKey}, #{manualChangeId},
+            #{isSuppressed}
+        )
+    </insert>
+
+    <insert id="insertDiagnosisInfo">
+        INSERT INTO diagnosis_info (
+            patient_id, disease_name, icd11_code, icd11_title, department,
+            diagnosis_time, diagnosis_type, certainty, time_source,
+            source_section, event_type, diagnosis_basis, visit_id,
+            source_fact_id, source_fact_ids_json, source_key, is_noise,
+            review_status, confidence, manual_change_id, is_suppressed
+        ) VALUES (
+            #{patientId}, #{diseaseName}, #{icd11Code}, #{icd11Title},
+            #{department}, #{diagnosisTime}, #{diagnosisType}, #{certainty},
+            #{timeSource}, #{sourceSection}, #{eventType}, #{diagnosisBasis},
+            #{visitId}, #{sourceFactId}, #{sourceFactIdsJson}, #{sourceKey},
+            #{isNoise}, #{reviewStatus}, #{confidence}, #{manualChangeId},
+            #{isSuppressed}
+        )
+    </insert>
+
+    <insert id="insertLabInfo">
+        INSERT INTO lab_info (
+            patient_id, item_name, standard_concept_id, standard_name,
+            raw_value, `value`, `unit`, specimen, measurement_time,
+            time_precision, time_source, abnormal_flag, reference_range,
+            source_text, event_type, section_name, confidence, loinc_code,
+            loinc_title, visit_id, source_fact_id, source_key, review_status,
+            manual_change_id, is_suppressed
+        ) VALUES (
+            #{patientId}, #{itemName}, #{standardConceptId}, #{standardName},
+            #{rawValue}, #{value}, #{unit}, #{specimen}, #{measurementTime},
+            #{timePrecision}, #{timeSource}, #{abnormalFlag},
+            #{referenceRange}, #{sourceText}, #{eventType}, #{sectionName},
+            #{confidence}, #{loincCode}, #{loincTitle}, #{visitId},
+            #{sourceFactId}, #{sourceKey}, #{reviewStatus}, #{manualChangeId},
+            #{isSuppressed}
+        )
+    </insert>
+
+</mapper>

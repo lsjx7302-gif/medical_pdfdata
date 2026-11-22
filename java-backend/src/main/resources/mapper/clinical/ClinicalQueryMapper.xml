@@ -1,0 +1,144 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.hospital.medical.admin.clinical.ClinicalQueryMapper">
+
+    <sql id="patientColumns">
+        patient_id, masked_name, masked_identifier, gender, age, created_at,
+        updated_at
+    </sql>
+
+    <sql id="visitIdsForPatient">
+        SELECT visit_id FROM medical_event WHERE patient_id = #{patientId}
+        UNION SELECT visit_id FROM blood_pressure WHERE patient_id = #{patientId}
+        UNION SELECT visit_id FROM `diagnosis` WHERE patient_id = #{patientId}
+    </sql>
+
+    <select id="countPatients" resultType="long">
+        SELECT COUNT(*) FROM patient_info
+    </select>
+
+    <select id="selectPatients" resultType="java.util.LinkedHashMap">
+        SELECT <include refid="patientColumns"/>
+        FROM patient_info
+        ORDER BY created_at DESC, patient_id
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countPatient" resultType="long">
+        SELECT COUNT(*) FROM patient_info WHERE patient_id = #{patientId}
+    </select>
+
+    <select id="selectPatientSummary" resultType="java.util.LinkedHashMap">
+        SELECT <include refid="patientColumns"/>
+        FROM patient_info
+        WHERE patient_id = #{patientId}
+    </select>
+
+    <select id="selectVisitsForPatient" resultType="java.util.LinkedHashMap">
+        SELECT v.visit_id, v.created_at
+        FROM visit v
+        WHERE v.visit_id IN (<include refid="visitIdsForPatient"/>)
+        ORDER BY v.created_at DESC, v.visit_id
+    </select>
+
+    <select id="countVisits" resultType="long">
+        SELECT COUNT(*) FROM visit
+    </select>
+
+    <select id="selectVisits" resultType="java.util.LinkedHashMap">
+        SELECT visit_id, created_at
+        FROM visit
+        ORDER BY created_at DESC, visit_id
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countVisitsForPatient" resultType="long">
+        SELECT COUNT(*) FROM (<include refid="visitIdsForPatient"/>) visits
+    </select>
+
+    <select id="selectVisitsPageForPatient" resultType="java.util.LinkedHashMap">
+        SELECT v.visit_id, v.created_at
+        FROM visit v
+        WHERE v.visit_id IN (<include refid="visitIdsForPatient"/>)
+        ORDER BY v.created_at DESC, v.visit_id
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countVisit" resultType="long">
+        SELECT COUNT(*) FROM visit WHERE visit_id = #{visitId}
+    </select>
+
+    <select id="selectEvents" resultType="java.util.LinkedHashMap">
+        SELECT event_id, event_type, event_title, event_start_time,
+               event_end_time, time_precision, department, doctor, page_start,
+               page_end, source_start, source_end, confidence
+        FROM medical_event
+        WHERE visit_id = #{visitId}
+        ORDER BY source_start
+    </select>
+
+    <select id="selectBloodPressures" resultType="java.util.LinkedHashMap">
+        SELECT * FROM blood_pressure
+        WHERE visit_id = #{visitId}
+        ORDER BY measurement_time
+    </select>
+
+    <select id="selectDiagnoses" resultType="java.util.LinkedHashMap">
+        SELECT * FROM `diagnosis`
+        WHERE visit_id = #{visitId}
+        ORDER BY diagnosis_time
+    </select>
+
+    <select id="selectLabs" resultType="java.util.LinkedHashMap">
+        SELECT * FROM lab_info
+        WHERE patient_id = #{patientId}
+        ORDER BY measurement_time
+    </select>
+
+    <select id="selectClinicalIndicators" resultType="java.util.LinkedHashMap">
+        SELECT * FROM clinical_indicator
+        WHERE patient_id = #{patientId}
+        ORDER BY detection_time
+    </select>
+
+    <select id="selectDiagnosisInfos" resultType="java.util.LinkedHashMap">
+        SELECT * FROM diagnosis_info
+        WHERE patient_id = #{patientId}
+        ORDER BY diagnosis_time
+    </select>
+
+    <select id="selectSourceDocuments" resultType="java.util.LinkedHashMap">
+        SELECT source_document_id, file_name, pdf_path, document_type,
+               raw_text_hash, created_at
+        FROM source_document
+        WHERE visit_id = #{visitId}
+        ORDER BY source_document_id
+    </select>
+
+    <select id="selectLatestArchiveCreatedAt" resultType="java.sql.Timestamp">
+        SELECT created_at FROM medical_record
+        WHERE visit_id = #{visitId}
+        ORDER BY created_at DESC LIMIT 1
+    </select>
+
+    <select id="selectPatientIdForVisit" resultType="java.lang.String">
+        SELECT patient_id FROM (
+            SELECT patient_id, 1 AS priority
+            FROM medical_event WHERE visit_id = #{visitId}
+            UNION ALL
+            SELECT patient_id, 2 AS priority
+            FROM blood_pressure WHERE visit_id = #{visitId}
+            UNION ALL
+            SELECT patient_id, 3 AS priority
+            FROM `diagnosis` WHERE visit_id = #{visitId}
+            UNION ALL
+            SELECT patient_id, 4 AS priority
+            FROM source_document WHERE visit_id = #{visitId}
+        ) candidates
+        WHERE patient_id IS NOT NULL
+        ORDER BY priority
+        LIMIT 1
+    </select>
+
+</mapper>

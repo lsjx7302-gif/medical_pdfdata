@@ -10,13 +10,20 @@ import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.hospital.medical.admin.clinical.dto.BloodPressureRow;
+import com.hospital.medical.admin.clinical.dto.ClinicalIndicatorRow;
+import com.hospital.medical.admin.clinical.dto.DiagnosisFactRow;
+import com.hospital.medical.admin.clinical.dto.DiagnosisInfoRow;
+import com.hospital.medical.admin.clinical.dto.LabInfoRow;
+import com.hospital.medical.admin.clinical.dto.MedicalEventRow;
+import com.hospital.medical.admin.clinical.dto.PatientUpsertRow;
+import com.hospital.medical.admin.clinical.dto.SourceDocumentRow;
 import com.hospital.medical.admin.integration.python.dto.ExtractionPayload;
 import com.hospital.medical.admin.terminology.TerminologyPersistenceService;
 
@@ -30,18 +37,18 @@ public class ClinicalPersistenceService {
 
     private static final Pattern NUMBER = Pattern.compile("\\d{2,3}");
 
-    private final JdbcTemplate jdbcTemplate;
+    private final ClinicalPersistenceMapper mapper;
     private final ObjectMapper objectMapper;
     private final TerminologyPersistenceService terminologyPersistence;
     private final ArchivePersistenceService archivePersistence;
 
     public ClinicalPersistenceService(
-            JdbcTemplate jdbcTemplate,
+            ClinicalPersistenceMapper mapper,
             ObjectMapper objectMapper,
             TerminologyPersistenceService terminologyPersistence,
             ArchivePersistenceService archivePersistence
     ) {
-        this.jdbcTemplate = jdbcTemplate;
+        this.mapper = mapper;
         this.objectMapper = objectMapper;
         this.terminologyPersistence = terminologyPersistence;
         this.archivePersistence = archivePersistence;
@@ -81,13 +88,7 @@ public class ClinicalPersistenceService {
     }
 
     private void upsertPatient(String patientId, JsonNode patient, JsonNode raw) {
-        jdbcTemplate.update(
-                "INSERT INTO patient_info "
-                        + "(patient_id, gender, age, masked_name, masked_identifier) "
-                        + "VALUES (?, ?, ?, ?, ?) "
-                        + "ON DUPLICATE KEY UPDATE gender=VALUES(gender), age=VALUES(age), "
-                        + "masked_name=VALUES(masked_name), "
-                        + "masked_identifier=VALUES(masked_identifier)",
+        mapper.upsertPatient(new PatientUpsertRow(
                 patientId,
                 firstNonBlank(text(patient, "gender"), text(raw, "gender")),
                 firstNonBlank(text(patient, "age"), text(raw, "age")),
@@ -97,22 +98,18 @@ public class ClinicalPersistenceService {
                         text(raw, "name")
                 ),
                 text(patient, "masked_identifier")
-        );
+        ));
     }
 
     private void ensureVisit(String visitId) {
-        jdbcTemplate.update(
-                "INSERT INTO visit (visit_id) VALUES (?) "
-                        + "ON DUPLICATE KEY UPDATE visit_id=VALUES(visit_id)",
-                visitId
-        );
+        mapper.ensureVisit(visitId);
     }
 
     private void replaceFacts(String patientId, String visitId, JsonNode raw) {
-        jdbcTemplate.update("DELETE FROM diagnosis WHERE visit_id = ?", visitId);
-        jdbcTemplate.update("DELETE FROM blood_pressure WHERE visit_id = ?", visitId);
-        jdbcTemplate.update("DELETE FROM medical_event WHERE visit_id = ?", visitId);
-        jdbcTemplate.update("DELETE FROM source_document WHERE visit_id = ?", visitId);
+        mapper.deleteDiagnosisByVisit(visitId);
+        mapper.deleteBloodPressureByVisit(visitId);
+        mapper.deleteMedicalEventsByVisit(visitId);
+        mapper.deleteSourceDocumentsByVisit(visitId);
 
         insertSourceDocuments(patientId, visitId, raw);
         insertMedicalEvents(patientId, visitId, raw);
@@ -123,29 +120,13 @@ public class ClinicalPersistenceService {
     private void insertSourceDocuments(String patientId, String visitId, JsonNode raw) {
         List<JsonNode> documents = items(raw, "source_documents");
         if (documents.isEmpty()) {
-            jdbcTemplate.update(
-                    "INSERT INTO source_document "
-                            + "(source_document_id, patient_id, visit_id, file_name, pdf_path, "
-                            + "document_type, raw_text_hash) "
-                            + "VALUES (?, ?, ?, ?, ?, ?, ?) "
-                            + "ON DUPLICATE KEY UPDATE patient_id=VALUES(patient_id), "
-                            + "visit_id=VALUES(visit_id), file_name=VALUES(file_name), "
-                            + "pdf_path=VALUES(pdf_path), document_type=VALUES(document_type), "
-                            + "raw_text_hash=VALUES(raw_text_hash)",
+            mapper.insertSourceDocument(new SourceDocumentRow(
                     "SRC-" + visitId, patientId, visitId, "", "", "pdf", ""
-            );
+            ));
             return;
         }
         for (JsonNode document : documents) {
-            jdbcTemplate.update(
-                    "INSERT INTO source_document "
-                            + "(source_document_id, patient_id, visit_id, file_name, pdf_path, "
-                            + "document_type, raw_text_hash) "
-                            + "VALUES (?, ?, ?, ?, ?, ?, ?) "
-                            + "ON DUPLICATE KEY UPDATE patient_id=VALUES(patient_id), "
-                            + "visit_id=VALUES(visit_id), file_name=VALUES(file_name), "
-                            + "pdf_path=VALUES(pdf_path), document_type=VALUES(document_type), "
-                            + "raw_text_hash=VALUES(raw_text_hash)",
+            mapper.insertSourceDocument(new SourceDocumentRow(
                     text(document, "source_document_id"),
                     patientId,
                     visitId,
@@ -153,30 +134,13 @@ public class ClinicalPersistenceService {
                     text(document, "pdf_path"),
                     textOrDefault(document, "document_type", "pdf"),
                     text(document, "raw_text_hash")
-            );
+            ));
         }
     }
 
     private void insertMedicalEvents(String patientId, String visitId, JsonNode raw) {
         for (JsonNode event : items(raw, "medical_events")) {
-            jdbcTemplate.update(
-                    "INSERT INTO medical_event "
-                            + "(event_id, patient_id, visit_id, event_type, event_title, "
-                            + "event_start_time, event_end_time, time_precision, department, "
-                            + "doctor, page_start, page_end, source_document_id, source_start, "
-                            + "source_end, raw_text, confidence) "
-                            + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
-                            + "ON DUPLICATE KEY UPDATE patient_id=VALUES(patient_id), "
-                            + "visit_id=VALUES(visit_id), event_type=VALUES(event_type), "
-                            + "event_title=VALUES(event_title), "
-                            + "event_start_time=VALUES(event_start_time), "
-                            + "event_end_time=VALUES(event_end_time), "
-                            + "time_precision=VALUES(time_precision), "
-                            + "department=VALUES(department), doctor=VALUES(doctor), "
-                            + "page_start=VALUES(page_start), page_end=VALUES(page_end), "
-                            + "source_document_id=VALUES(source_document_id), "
-                            + "source_start=VALUES(source_start), source_end=VALUES(source_end), "
-                            + "raw_text=VALUES(raw_text), confidence=VALUES(confidence)",
+            mapper.insertMedicalEvent(new MedicalEventRow(
                     text(event, "event_id"),
                     patientId,
                     visitId,
@@ -194,51 +158,13 @@ public class ClinicalPersistenceService {
                     nullableInt(event, "source_end"),
                     text(event, "raw_text"),
                     decimal(event, "confidence")
-            );
+            ));
         }
     }
 
     private void insertBloodPressures(String patientId, String visitId, JsonNode raw) {
         for (JsonNode bp : items(raw, "blood_pressures")) {
-            jdbcTemplate.update(
-                    "INSERT INTO blood_pressure "
-                            + "(bp_id, patient_id, visit_id, event_id, systolic, diastolic, unit, "
-                            + "measurement_time, measurement_time_text, time_precision, record_time, "
-                            + "record_time_text, time_source, time_confidence, event_type, department, "
-                            + "source_document, page_number, source_text, confidence, "
-                            + "duplicate_group_id, is_duplicate, measurement_type, review_status, "
-                            + "original_measurement_time, original_value, original_time_source, "
-                            + "original_time_precision, original_measurement_type, "
-                            + "original_event_type, original_review_status, correction_source, "
-                            + "is_manually_corrected, manual_change_id, is_suppressed) "
-                            + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, "
-                            + "?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
-                            + "ON DUPLICATE KEY UPDATE patient_id=VALUES(patient_id), "
-                            + "visit_id=VALUES(visit_id), event_id=VALUES(event_id), "
-                            + "systolic=VALUES(systolic), diastolic=VALUES(diastolic), "
-                            + "unit=VALUES(unit), measurement_time=VALUES(measurement_time), "
-                            + "measurement_time_text=VALUES(measurement_time_text), "
-                            + "record_time=VALUES(record_time), record_time_text=VALUES(record_time_text), "
-                            + "time_precision=VALUES(time_precision), time_source=VALUES(time_source), "
-                            + "time_confidence=VALUES(time_confidence), event_type=VALUES(event_type), "
-                            + "department=VALUES(department), source_document=VALUES(source_document), "
-                            + "page_number=VALUES(page_number), source_text=VALUES(source_text), "
-                            + "confidence=VALUES(confidence), "
-                            + "duplicate_group_id=VALUES(duplicate_group_id), "
-                            + "is_duplicate=VALUES(is_duplicate), "
-                            + "measurement_type=VALUES(measurement_type), "
-                            + "review_status=VALUES(review_status), "
-                            + "original_measurement_time=VALUES(original_measurement_time), "
-                            + "original_value=VALUES(original_value), "
-                            + "original_time_source=VALUES(original_time_source), "
-                            + "original_time_precision=VALUES(original_time_precision), "
-                            + "original_measurement_type=VALUES(original_measurement_type), "
-                            + "original_event_type=VALUES(original_event_type), "
-                            + "original_review_status=VALUES(original_review_status), "
-                            + "correction_source=VALUES(correction_source), "
-                            + "is_manually_corrected=VALUES(is_manually_corrected), "
-                            + "manual_change_id=VALUES(manual_change_id), "
-                            + "is_suppressed=VALUES(is_suppressed)",
+            mapper.insertBloodPressure(new BloodPressureRow(
                     text(bp, "bp_id"),
                     patientId,
                     visitId,
@@ -274,39 +200,13 @@ public class ClinicalPersistenceService {
                     intValue(bp, "is_manually_corrected", 0),
                     nullableLong(bp, "manual_change_id"),
                     suppressed(bp)
-            );
+            ));
         }
     }
 
     private void insertDiagnosisFacts(String patientId, String visitId, JsonNode raw) {
         for (JsonNode diagnosis : items(raw, "diagnosis_facts")) {
-            jdbcTemplate.update(
-                    "INSERT INTO `diagnosis` "
-                            + "(diagnosis_id, patient_id, visit_id, event_id, raw_diagnosis, "
-                            + "normalized_diagnosis, diagnosis_code, diagnosis_status, "
-                            + "diagnosis_type, diagnosis_time, diagnosis_time_text, time_precision, "
-                            + "department, event_type, evidence_text, page_number, time_source, "
-                            + "confidence, duplicate_group_id, is_duplicate, is_noise, "
-                            + "manual_change_id, is_suppressed, review_status) "
-                            + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, "
-                            + "?, ?, ?) "
-                            + "ON DUPLICATE KEY UPDATE patient_id=VALUES(patient_id), "
-                            + "visit_id=VALUES(visit_id), event_id=VALUES(event_id), "
-                            + "raw_diagnosis=VALUES(raw_diagnosis), "
-                            + "normalized_diagnosis=VALUES(normalized_diagnosis), "
-                            + "diagnosis_code=VALUES(diagnosis_code), "
-                            + "diagnosis_status=VALUES(diagnosis_status), "
-                            + "diagnosis_type=VALUES(diagnosis_type), "
-                            + "diagnosis_time=VALUES(diagnosis_time), "
-                            + "diagnosis_time_text=VALUES(diagnosis_time_text), "
-                            + "time_precision=VALUES(time_precision), department=VALUES(department), "
-                            + "event_type=VALUES(event_type), evidence_text=VALUES(evidence_text), "
-                            + "page_number=VALUES(page_number), time_source=VALUES(time_source), "
-                            + "confidence=VALUES(confidence), "
-                            + "duplicate_group_id=VALUES(duplicate_group_id), "
-                            + "is_duplicate=VALUES(is_duplicate), is_noise=VALUES(is_noise), "
-                            + "manual_change_id=VALUES(manual_change_id), "
-                            + "is_suppressed=VALUES(is_suppressed), review_status=VALUES(review_status)",
+            mapper.insertDiagnosisFact(new DiagnosisFactRow(
                     text(diagnosis, "diagnosis_id"),
                     patientId,
                     visitId,
@@ -331,14 +231,14 @@ public class ClinicalPersistenceService {
                     nullableLong(diagnosis, "manual_change_id"),
                     suppressed(diagnosis),
                     nullableText(diagnosis, "review_status")
-            );
+            ));
         }
     }
 
     private void replaceReportRows(String patientId, String visitId, JsonNode reportRows) {
-        jdbcTemplate.update("DELETE FROM diagnosis_info WHERE patient_id = ?", patientId);
-        jdbcTemplate.update("DELETE FROM clinical_indicator WHERE patient_id = ?", patientId);
-        jdbcTemplate.update("DELETE FROM lab_info WHERE patient_id = ?", patientId);
+        mapper.deleteDiagnosisInfoByPatient(patientId);
+        mapper.deleteClinicalIndicatorsByPatient(patientId);
+        mapper.deleteLabInfoByPatient(patientId);
 
         JsonNode diagnosisRows = array(reportRows, "diagnosis");
         String relatedDiagnosis = pickRelatedDiagnosis(diagnosisRows);
@@ -367,16 +267,7 @@ public class ClinicalPersistenceService {
             }
         }
 
-        jdbcTemplate.update(
-                "INSERT INTO clinical_indicator "
-                        + "(patient_id, blood_pressure_value, detection_time, abnormal_level, "
-                        + "related_diagnosis, measurement_type, treatment_stage, time_source, "
-                        + "time_precision, time_text, time_start, time_end, event_type, event_time, "
-                        + "relative_time, section_name, source_text, confidence, review_status, "
-                        + "trend_timestamp, visit_id, source_fact_id, source_fact_ids_json, "
-                        + "source_key, manual_change_id, is_suppressed) "
-                        + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, "
-                        + "?, ?, ?, ?, ?)",
+        mapper.insertClinicalIndicator(new ClinicalIndicatorRow(
                 patientId,
                 bloodPressureValue,
                 detectionTime,
@@ -403,19 +294,12 @@ public class ClinicalPersistenceService {
                 nullableText(row, "source_key"),
                 nullableLong(row, "manual_change_id"),
                 suppressed(row)
-        );
+        ));
     }
 
     private void insertDiagnosisInfo(String patientId, String visitId, JsonNode row) {
         String diseaseName = text(row, "诊断内容");
-        jdbcTemplate.update(
-                "INSERT INTO diagnosis_info "
-                        + "(patient_id, disease_name, icd11_code, icd11_title, department, "
-                        + "diagnosis_time, diagnosis_type, certainty, time_source, source_section, "
-                        + "event_type, diagnosis_basis, visit_id, source_fact_id, "
-                        + "source_fact_ids_json, source_key, is_noise, review_status, confidence, "
-                        + "manual_change_id, is_suppressed) "
-                        + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        mapper.insertDiagnosisInfo(new DiagnosisInfoRow(
                 patientId,
                 diseaseName,
                 text(row, "ICD-11编码"),
@@ -437,19 +321,11 @@ public class ClinicalPersistenceService {
                 decimal(row, "confidence"),
                 nullableLong(row, "manual_change_id"),
                 suppressed(row)
-        );
+        ));
     }
 
     private void insertLabInfo(String patientId, String visitId, JsonNode row) {
-        jdbcTemplate.update(
-                "INSERT INTO lab_info "
-                        + "(patient_id, item_name, standard_concept_id, standard_name, "
-                        + "raw_value, value, unit, specimen, measurement_time, time_precision, "
-                        + "time_source, abnormal_flag, reference_range, source_text, event_type, "
-                        + "section_name, confidence, loinc_code, loinc_title, visit_id, "
-                        + "source_fact_id, source_key, review_status, manual_change_id, is_suppressed) "
-                        + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, "
-                        + "?, ?, ?, ?)",
+        mapper.insertLabInfo(new LabInfoRow(
                 patientId,
                 text(row, "指标名称"),
                 text(row, "标准概念ID"),
@@ -475,7 +351,7 @@ public class ClinicalPersistenceService {
                 nullableText(row, "review_status"),
                 nullableLong(row, "manual_change_id"),
                 suppressed(row)
-        );
+        ));
     }
 
     private String pickRelatedDiagnosis(JsonNode diagnosisRows) {

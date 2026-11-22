@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.hospital.medical.admin.clinical.ArchiveMapper">
+
+    <delete id="deleteByVisitId">
+        DELETE FROM medical_record WHERE visit_id = #{visitId}
+    </delete>
+
+    <delete id="deleteOlderThanDays">
+        DELETE FROM medical_record
+        WHERE created_at &lt; TIMESTAMPADD(DAY, -#{retentionDays}, NOW())
+    </delete>
+
+    <insert id="insertArchive">
+        INSERT INTO medical_record (
+            visit_id, raw_text, structured_json, structured_json_version
+        ) VALUES (
+            #{visitId}, #{rawText}, #{structuredJson}, #{version}
+        )
+    </insert>
+
+    <select id="selectLatestStructuredJson" resultType="java.lang.String">
+        SELECT structured_json
+        FROM medical_record
+        WHERE visit_id = #{visitId}
+        ORDER BY id DESC LIMIT 1
+    </select>
+
+</mapper>

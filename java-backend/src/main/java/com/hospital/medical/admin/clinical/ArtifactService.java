@@ -2,11 +2,9 @@ package com.hospital.medical.admin.clinical;
 
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Set;
 
 import org.springframework.http.HttpStatus;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -24,11 +22,11 @@ public class ArtifactService {
     private static final Set<String> ARTIFACTS =
             Set.of("json", "raw", "raw_original", "report_rows");
 
-    private final JdbcTemplate jdbcTemplate;
+    private final ArchiveMapper mapper;
     private final ObjectMapper objectMapper;
 
-    public ArtifactService(JdbcTemplate jdbcTemplate, ObjectMapper objectMapper) {
-        this.jdbcTemplate = jdbcTemplate;
+    public ArtifactService(ArchiveMapper mapper, ObjectMapper objectMapper) {
+        this.mapper = mapper;
         this.objectMapper = objectMapper;
     }
 
@@ -41,18 +39,14 @@ public class ArtifactService {
             );
         }
 
-        List<Map<String, Object>> rows = jdbcTemplate.queryForList(
-                "SELECT structured_json FROM medical_record "
-                        + "WHERE visit_id = ? ORDER BY id DESC LIMIT 1",
-                visitId
-        );
+        List<String> rows = mapper.selectLatestStructuredJson(visitId);
         if (rows.isEmpty()) {
             throw new ResponseStatusException(
                     HttpStatus.NOT_FOUND, "archive not available for this visit"
             );
         }
-        Object value = rows.get(0).get("structured_json");
-        if (value == null || String.valueOf(value).isBlank()) {
+        String value = rows.get(0);
+        if (value == null || value.isBlank()) {
             throw new ResponseStatusException(
                     HttpStatus.NOT_FOUND, "archive has no structured_json"
             );
@@ -60,7 +54,7 @@ public class ArtifactService {
 
         JsonNode structured;
         try {
-            structured = objectMapper.readTree(String.valueOf(value));
+            structured = objectMapper.readTree(value);
         } catch (Exception exception) {
             throw new ResponseStatusException(
                     HttpStatus.INTERNAL_SERVER_ERROR, "archive structured_json is invalid"

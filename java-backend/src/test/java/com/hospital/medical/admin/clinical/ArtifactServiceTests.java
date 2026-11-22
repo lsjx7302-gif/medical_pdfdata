@@ -2,29 +2,25 @@ package com.hospital.medical.admin.clinical;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import java.util.LinkedHashMap;
+import java.util.Collections;
 import java.util.List;
-import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 class ArtifactServiceTests {
 
-    private final JdbcTemplate jdbcTemplate = mock(JdbcTemplate.class);
+    private final ArchiveMapper mapper = mock(ArchiveMapper.class);
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final ArtifactService service =
-            new ArtifactService(jdbcTemplate, objectMapper);
+            new ArtifactService(mapper, objectMapper);
 
     @Test
     void rejectsUnknownArtifactBeforeQueryingTheArchive() {
@@ -34,14 +30,12 @@ class ArtifactServiceTests {
         );
 
         assertEquals(HttpStatus.NOT_FOUND, exception.getStatusCode());
-        verifyNoInteractions(jdbcTemplate);
+        verifyNoInteractions(mapper);
     }
 
     @Test
     void reportsMissingArchive() {
-        when(jdbcTemplate.queryForList(
-                contains("FROM medical_record"), any(Object[].class)
-        )).thenReturn(List.of());
+        when(mapper.selectLatestStructuredJson("V-1")).thenReturn(List.of());
 
         ResponseStatusException exception = assertThrows(
                 ResponseStatusException.class,
@@ -53,16 +47,11 @@ class ArtifactServiceTests {
 
     @Test
     void returnsRawAndReportRowsFromTheArchive() {
-        Map<String, Object> row = new LinkedHashMap<>();
-        row.put(
-                "structured_json",
+        when(mapper.selectLatestStructuredJson("V-1")).thenReturn(List.of(
                 "{\"file_name\":\"case.pdf\","
                         + "\"raw\":{\"patient_internal_id\":\"P-1\"},"
                         + "\"report_rows\":{\"diagnosis\":[{\"诊断内容\":\"高血压\"}]}}"
-        );
-        when(jdbcTemplate.queryForList(
-                contains("FROM medical_record"), any(Object[].class)
-        )).thenReturn(List.of(row));
+        ));
 
         ArtifactService.Artifact raw = service.load("V-1", "raw");
         ArtifactService.Artifact rows = service.load("V-1", "report_rows");
@@ -77,15 +66,27 @@ class ArtifactServiceTests {
 
     @Test
     void reportsMissingArtifactInsideTheArchive() {
-        Map<String, Object> row = new LinkedHashMap<>();
-        row.put("structured_json", "{\"raw\":{\"patient_internal_id\":\"P-1\"}}");
-        when(jdbcTemplate.queryForList(
-                contains("FROM medical_record"), any(Object[].class)
-        )).thenReturn(List.of(row));
+        when(mapper.selectLatestStructuredJson("V-1")).thenReturn(List.of(
+                "{\"raw\":{\"patient_internal_id\":\"P-1\"}}"
+        ));
 
         ResponseStatusException exception = assertThrows(
                 ResponseStatusException.class,
                 () -> service.load("V-1", "report_rows")
+        );
+
+        assertEquals(HttpStatus.NOT_FOUND, exception.getStatusCode());
+    }
+
+    @Test
+    void reportsBlankStructuredJson() {
+        when(mapper.selectLatestStructuredJson("V-1")).thenReturn(
+                Collections.singletonList(" ")
+        );
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> service.load("V-1", "json")
         );
 
         assertEquals(HttpStatus.NOT_FOUND, exception.getStatusCode());

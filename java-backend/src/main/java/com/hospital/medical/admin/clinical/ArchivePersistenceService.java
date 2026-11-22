@@ -4,7 +4,6 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -20,16 +19,16 @@ import com.hospital.medical.admin.integration.python.dto.ExtractionPayload;
 @Service
 public class ArchivePersistenceService {
 
-    private final JdbcTemplate jdbcTemplate;
+    private final ArchiveMapper mapper;
     private final ObjectMapper objectMapper;
     private final int retentionDays;
 
     public ArchivePersistenceService(
-            JdbcTemplate jdbcTemplate,
+            ArchiveMapper mapper,
             ObjectMapper objectMapper,
             @Value("${medical.admin.archive-retention-days:7}") int retentionDays
     ) {
-        this.jdbcTemplate = jdbcTemplate;
+        this.mapper = mapper;
         this.objectMapper = objectMapper;
         this.retentionDays = retentionDays;
     }
@@ -39,13 +38,9 @@ public class ArchivePersistenceService {
             return;
         }
 
-        jdbcTemplate.update("DELETE FROM medical_record WHERE visit_id = ?", visitId);
+        mapper.deleteByVisitId(visitId);
         if (retentionDays > 0) {
-            jdbcTemplate.update(
-                    "DELETE FROM medical_record "
-                            + "WHERE created_at < NOW() - INTERVAL ? DAY",
-                    retentionDays
-            );
+            mapper.deleteOlderThanDays(retentionDays);
         }
 
         Map<String, Object> structured = new LinkedHashMap<>();
@@ -64,10 +59,7 @@ public class ArchivePersistenceService {
             json = "{}";
         }
 
-        jdbcTemplate.update(
-                "INSERT INTO medical_record "
-                        + "(visit_id, raw_text, structured_json, structured_json_version) "
-                        + "VALUES (?, ?, ?, ?)",
+        mapper.insertArchive(
                 visitId,
                 payload.rawText() == null ? "" : payload.rawText(),
                 json,
