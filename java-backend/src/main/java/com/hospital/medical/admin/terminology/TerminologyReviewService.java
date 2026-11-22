@@ -1,6 +1,5 @@
 package com.hospital.medical.admin.terminology;
 
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -8,7 +7,6 @@ import java.util.Map;
 import java.util.Set;
 
 import org.springframework.http.HttpStatus;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,6 +21,7 @@ import com.hospital.medical.admin.integration.python.PythonServiceClient;
 import com.hospital.medical.admin.integration.python.PythonServiceException;
 import com.hospital.medical.admin.integration.python.dto.TerminologyDecisionPlan;
 import com.hospital.medical.admin.integration.python.dto.TerminologyDecisionPlanRequest;
+import com.hospital.medical.admin.terminology.dto.TerminologyLearnedRow;
 
 /**
  * Terminology review queue and resolution. Python builds the validated write
@@ -38,30 +37,20 @@ public class TerminologyReviewService {
             Set.of("pending", "pending_confirmation", "approved", "corrected",
                     "rejected", "superseded");
 
-    private static final String REVIEW_SELECT =
-            "SELECT r.review_id, r.mapping_id, r.status AS review_status, "
-                    + "r.created_at, m.patient_id, m.source_field, m.raw_term, "
-                    + "m.normalized_term, m.term_type, "
-                    + "m.concept_id AS current_concept_id, m.confidence, "
-                    + "m.decision AS mapping_decision, "
-                    + "m.match_evidence, m.terminology_version "
-                    + "FROM terminology_review r "
-                    + "JOIN terminology_mapping m ON m.mapping_id = r.mapping_id ";
-
-    private final JdbcTemplate jdbcTemplate;
+    private final TerminologyReviewMapper mapper;
     private final ObjectMapper objectMapper;
     private final PythonServiceClient pythonClient;
     private final AuditService auditService;
     private final TransactionTemplate transactionTemplate;
 
     public TerminologyReviewService(
-            JdbcTemplate jdbcTemplate,
+            TerminologyReviewMapper mapper,
             ObjectMapper objectMapper,
             PythonServiceClient pythonClient,
             AuditService auditService,
             PlatformTransactionManager transactionManager
     ) {
-        this.jdbcTemplate = jdbcTemplate;
+        this.mapper = mapper;
         this.objectMapper = objectMapper;
         this.pythonClient = pythonClient;
         this.auditService = auditService;
@@ -73,32 +62,10 @@ public class TerminologyReviewService {
     ) {
         String effective = status == null || status.isBlank()
                 ? null : requireFilterStatus(status);
-        String where = effective == null
-                ? "WHERE r.status IN ('pending','pending_confirmation')"
-                : "WHERE r.status = ?";
-
-        Long total = effective == null
-                ? jdbcTemplate.queryForObject(
-                        "SELECT COUNT(*) FROM terminology_review r " + where, Long.class
-                )
-                : jdbcTemplate.queryForObject(
-                        "SELECT COUNT(*) FROM terminology_review r " + where,
-                        Long.class,
-                        effective
-                );
-        List<Map<String, Object>> rows = effective == null
-                ? jdbcTemplate.queryForList(
-                        REVIEW_SELECT + where
-                                + " ORDER BY m.confidence DESC, r.created_at LIMIT ? OFFSET ?",
-                        limit, offset
-                )
-                : jdbcTemplate.queryForList(
-                        REVIEW_SELECT + where
-                                + " ORDER BY m.confidence DESC, r.created_at LIMIT ? OFFSET ?",
-                        effective, limit, offset
-                );
+        long total = mapper.countReviews(effective);
+        List<Map<String, Object>> rows = mapper.selectReviews(effective, limit, offset);
         return new PageResponse<>(
-                total == null ? 0 : total,
+                total,
                 limit,
                 offset,
                 rows.stream().map(this::view).toList()
@@ -111,31 +78,12 @@ public class TerminologyReviewService {
 
     public Map<String, Object> stats() {
         Map<String, Object> result = new LinkedHashMap<>();
-        result.put("by_status", grouped(
-                "SELECT status, COUNT(*) FROM terminology_review GROUP BY status"
-        ));
-        result.put("pending", count(
-                "SELECT COUNT(*) FROM terminology_review WHERE status = 'pending'"
-        ));
-        result.put("pending_confirmation", count(
-                "SELECT COUNT(*) FROM terminology_review "
-                        + "WHERE status = 'pending_confirmation'"
-        ));
-        result.put("pending_distinct_terms", count(
-                "SELECT COUNT(DISTINCT CONCAT(m.term_type, ':', "
-                        + "COALESCE(m.normalized_term, m.raw_term))) "
-                        + "FROM terminology_review r "
-                        + "JOIN terminology_mapping m ON m.mapping_id = r.mapping_id "
-                        + "WHERE r.status IN ('pending','pending_confirmation')"
-        ));
-        result.put("auto_approved_distinct_terms", count(
-                "SELECT COUNT(*) FROM ("
-                        + "SELECT DISTINCT m.term_type, "
-                        + "COALESCE(m.normalized_term, m.raw_term), "
-                        + "m.terminology_version FROM terminology_mapping m "
-                        + "WHERE m.decision = 'auto_approved') t"
-        ));
-        result.put("learned", count("SELECT COUNT(*) FROM terminology_learned"));
+        result.put("by_status", grouped(mapper.groupByStatus()));
+        result.put("pending", mapper.countByStatus("pending"));
+        result.put("pending_confirmation", mapper.countByStatus("pending_confirmation"));
+        result.put("pending_distinct_terms", mapper.countPendingDistinctTerms());
+        result.put("auto_approved_distinct_terms", mapper.countAutoApprovedDistinctTerms());
+        result.put("learned", mapper.countLearned());
         return result;
     }
 
@@ -146,32 +94,7 @@ public class TerminologyReviewService {
      */
     @Transactional
     public Map<String, Object> enqueueAutoApproved(long actorId, String actorName) {
-        List<Map<String, Object>> rows = jdbcTemplate.queryForList(
-                "SELECT m.term_type, COALESCE(m.normalized_term, m.raw_term) "
-                        + "AS term_text, m.terminology_version, "
-                        + "MIN(m.mapping_id) AS mapping_id "
-                        + "FROM terminology_mapping m "
-                        + "WHERE m.decision = 'auto_approved' "
-                        + "AND NOT EXISTS ("
-                        + "  SELECT 1 FROM terminology_review r "
-                        + "  JOIN terminology_mapping om ON om.mapping_id = r.mapping_id "
-                        + "  WHERE r.status IN ('pending','pending_confirmation') "
-                        + "    AND om.term_type = m.term_type "
-                        + "    AND COALESCE(om.normalized_term, om.raw_term) "
-                        + "        = COALESCE(m.normalized_term, m.raw_term) "
-                        + "    AND om.terminology_version = m.terminology_version"
-                        + ") "
-                        + "AND NOT EXISTS ("
-                        + "  SELECT 1 FROM terminology_learned l "
-                        + "  WHERE l.term_type = m.term_type "
-                        + "    AND l.terminology_version = m.terminology_version "
-                        + "    AND (l.normalized_term = COALESCE(m.normalized_term, m.raw_term) "
-                        + "      OR l.raw_term = COALESCE(m.normalized_term, m.raw_term))"
-                        + ") "
-                        + "GROUP BY m.term_type, "
-                        + "COALESCE(m.normalized_term, m.raw_term), "
-                        + "m.terminology_version"
-        );
+        List<Map<String, Object>> rows = mapper.selectAutoApprovedToEnqueue();
 
         int enqueued = 0;
         for (Map<String, Object> row : rows) {
@@ -179,10 +102,8 @@ public class TerminologyReviewService {
             if (mappingId == null) {
                 continue;
             }
-            jdbcTemplate.update(
-                    "INSERT INTO terminology_review (mapping_id, status) "
-                            + "VALUES (?, 'pending_confirmation')",
-                    mappingId
+            mapper.insertReview(
+                    ((Number) mappingId).longValue(), "pending_confirmation"
             );
             enqueued++;
         }
@@ -207,13 +128,7 @@ public class TerminologyReviewService {
 
     public List<Map<String, Object>> searchConcepts(String keyword, int limit) {
         String like = "%" + (keyword == null ? "" : keyword.trim()) + "%";
-        return jdbcTemplate.queryForList(
-                "SELECT concept_id, term_type, preferred_name, terminology_version "
-                        + "FROM terminology_concept WHERE active = 1 "
-                        + "AND (preferred_name LIKE ? OR concept_id LIKE ?) "
-                        + "ORDER BY term_type, concept_id LIMIT ?",
-                like, like, limit
-        );
+        return mapper.searchConcepts(like, limit);
     }
 
     public Map<String, Object> resolve(
@@ -236,15 +151,9 @@ public class TerminologyReviewService {
         String terminologyVersion = text(row, "terminology_version");
         boolean conceptExists = true;
         if (selectedConceptId != null) {
-            Integer matches = jdbcTemplate.queryForObject(
-                    "SELECT COUNT(*) FROM terminology_concept "
-                            + "WHERE concept_id = ? AND terminology_version = ? "
-                            + "AND active = 1",
-                    Integer.class,
-                    selectedConceptId,
-                    terminologyVersion
-            );
-            conceptExists = matches != null && matches > 0;
+            conceptExists = mapper.countActiveConcept(
+                    selectedConceptId, terminologyVersion
+            ) > 0;
         }
 
         String reviewer = actorName == null || actorName.isBlank()
@@ -318,44 +227,23 @@ public class TerminologyReviewService {
 
         String patientId = text(row, "patient_id");
         transactionTemplate.executeWithoutResult(transactionStatus -> {
-            int updated = jdbcTemplate.update(
-                    "UPDATE terminology_review SET status = ?, reviewer = ?, "
-                            + "selected_concept_id = ?, selected_terminology_version = ?, "
-                            + "comment_text = ?, reviewed_at = NOW() "
-                            + "WHERE review_id = ? "
-                            + "AND status IN ('pending','pending_confirmation')",
+            int updated = mapper.updateReviewResolution(
+                    reviewId,
                     decision.reviewStatus(),
                     decision.reviewer(),
                     decision.selectedConceptId(),
                     decision.selectedTerminologyVersion(),
-                    decision.commentText(),
-                    reviewId
+                    decision.commentText()
             );
             if (updated != 1) {
                 throw conflict("review was resolved by another reviewer");
             }
-            jdbcTemplate.update(
-                    "UPDATE terminology_mapping SET concept_id = COALESCE(?, concept_id), "
-                            + "decision = ? WHERE mapping_id = ?",
+            mapper.updateMappingDecision(
+                    decision.mappingId(),
                     decision.mappingConceptId(),
-                    decision.mappingDecision(),
-                    decision.mappingId()
+                    decision.mappingDecision()
             );
-            jdbcTemplate.update(
-                    "INSERT INTO terminology_learned "
-                            + "(raw_term, normalized_term, match_key, term_type, "
-                            + "concept_id, decision, terminology_version, reviewer, "
-                            + "source_review_id, source_mapping_id, comment_text) "
-                            + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
-                            + "ON DUPLICATE KEY UPDATE raw_term = VALUES(raw_term), "
-                            + "normalized_term = VALUES(normalized_term), "
-                            + "concept_id = VALUES(concept_id), "
-                            + "decision = VALUES(decision), "
-                            + "reviewer = VALUES(reviewer), "
-                            + "source_review_id = VALUES(source_review_id), "
-                            + "source_mapping_id = VALUES(source_mapping_id), "
-                            + "comment_text = VALUES(comment_text), "
-                            + "updated_at = CURRENT_TIMESTAMP",
+            mapper.upsertLearned(new TerminologyLearnedRow(
                     learned.rawTerm(),
                     learned.normalizedTerm(),
                     learned.matchKey(),
@@ -367,7 +255,7 @@ public class TerminologyReviewService {
                     learned.sourceReviewId(),
                     learned.sourceMappingId(),
                     learned.commentText()
-            );
+            ));
             auditService.record(
                     actorId,
                     reviewer,
@@ -389,13 +277,13 @@ public class TerminologyReviewService {
     }
 
     private Map<String, Object> requireReview(long reviewId) {
-        List<Map<String, Object>> rows = jdbcTemplate.queryForList(
-                REVIEW_SELECT + "WHERE r.review_id = ?", reviewId
-        );
-        if (rows.isEmpty()) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "terminology review not found");
+        Map<String, Object> review = mapper.selectReviewById(reviewId);
+        if (review == null) {
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND, "terminology review not found"
+            );
         }
-        return rows.get(0);
+        return review;
     }
 
     private Map<String, Object> view(Map<String, Object> row) {
@@ -486,16 +374,16 @@ public class TerminologyReviewService {
         }
     }
 
-    private long count(String sql) {
-        Long value = jdbcTemplate.queryForObject(sql, Long.class);
-        return value == null ? 0 : value;
-    }
-
-    private Map<String, Long> grouped(String sql) {
+    private Map<String, Long> grouped(List<Map<String, Object>> rows) {
         Map<String, Long> result = new LinkedHashMap<>();
-        jdbcTemplate.query(sql, resultSet -> {
-            result.put(resultSet.getString(1), resultSet.getLong(2));
-        });
+        for (Map<String, Object> row : rows) {
+            Object key = row.get("group_key");
+            Object total = row.get("group_total");
+            result.put(
+                    key == null ? null : String.valueOf(key),
+                    total == null ? 0L : ((Number) total).longValue()
+            );
+        }
         return result;
     }
 

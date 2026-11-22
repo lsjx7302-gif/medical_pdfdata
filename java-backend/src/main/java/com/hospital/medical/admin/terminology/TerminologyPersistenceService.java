@@ -1,8 +1,6 @@
 package com.hospital.medical.admin.terminology;
 
 import java.math.BigDecimal;
-import java.sql.PreparedStatement;
-import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -10,14 +8,20 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.support.GeneratedKeyHolder;
-import org.springframework.jdbc.support.KeyHolder;
 import org.springframework.stereotype.Service;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.hospital.medical.admin.terminology.dto.ConceptCodeRow;
+import com.hospital.medical.admin.terminology.dto.ConceptRow;
+import com.hospital.medical.admin.terminology.dto.DescriptionRow;
+import com.hospital.medical.admin.terminology.dto.DiagnosisCodeMappingInsert;
+import com.hospital.medical.admin.terminology.dto.TerminologyMappingIcdUpdate;
+import com.hospital.medical.admin.terminology.dto.TerminologyMappingInsert;
+import com.hospital.medical.admin.terminology.dto.TerminologyMappingRow;
+import com.hospital.medical.admin.terminology.dto.TerminologyMappingUpdate;
+import com.hospital.medical.admin.terminology.dto.TerminologyPendingReviewRow;
 
 /**
  * Persists terminology mappings, ICD-11 code mappings and review rows from the
@@ -26,11 +30,13 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 @Service
 public class TerminologyPersistenceService {
 
-    private final JdbcTemplate jdbcTemplate;
+    private final TerminologyPersistenceMapper mapper;
     private final ObjectMapper objectMapper;
 
-    public TerminologyPersistenceService(JdbcTemplate jdbcTemplate, ObjectMapper objectMapper) {
-        this.jdbcTemplate = jdbcTemplate;
+    public TerminologyPersistenceService(
+            TerminologyPersistenceMapper mapper, ObjectMapper objectMapper
+    ) {
+        this.mapper = mapper;
         this.objectMapper = objectMapper;
     }
 
@@ -55,7 +61,7 @@ public class TerminologyPersistenceService {
             String icdCode = icdCode(icd);
             String evidence = evidenceJson(term, selected);
             ensureConcept(selected, termType, version);
-            MappingRow existing = latestMapping(
+            TerminologyMappingRow existing = latestMapping(
                     patientId, termType, normalizedTerm, version
             );
 
@@ -94,11 +100,7 @@ public class TerminologyPersistenceService {
                 insertDiagnosisCodeMapping(patientId, term, mappingId);
             }
             if ("needs_review".equals(decision) || "unmapped".equals(decision)) {
-                jdbcTemplate.update(
-                        "INSERT INTO terminology_review (mapping_id, status) "
-                                + "VALUES (?, 'pending')",
-                        mappingId
-                );
+                mapper.insertReview(mappingId, "pending");
             } else if ("auto_approved".equals(decision)) {
                 ensureConfirmationReview(mappingId, termType, normalizedTerm, version);
             }
@@ -116,39 +118,20 @@ public class TerminologyPersistenceService {
         if (conceptId == null || version == null || version.isBlank()) {
             return;
         }
-        Integer count = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM terminology_concept "
-                        + "WHERE concept_id = ? AND terminology_version = ?",
-                Integer.class,
-                conceptId,
-                version
-        );
-        if (count != null && count > 0) {
+        if (mapper.countConcept(conceptId, version) > 0) {
             return;
         }
-        jdbcTemplate.update(
-                "INSERT INTO terminology_concept "
-                        + "(concept_id, term_type, preferred_name, definition_text, "
-                        + "terminology_version, active) "
-                        + "VALUES (?, ?, ?, ?, ?, 1) "
-                        + "ON DUPLICATE KEY UPDATE term_type=VALUES(term_type), "
-                        + "preferred_name=VALUES(preferred_name), active=1",
+        mapper.upsertConcept(new ConceptRow(
                 conceptId,
                 termType,
                 text(selected, "preferred_name"),
                 text(selected, "definition"),
                 version
-        );
+        ));
         JsonNode externalMappings = selected.get("external_mappings");
         if (externalMappings != null && externalMappings.isArray()) {
             for (JsonNode code : externalMappings) {
-                jdbcTemplate.update(
-                        "INSERT INTO terminology_concept_code "
-                                + "(concept_id, terminology_version, code_system, "
-                                + "code_value, code_version, equivalence, preferred) "
-                                + "VALUES (?, ?, ?, ?, ?, ?, ?) "
-                                + "ON DUPLICATE KEY UPDATE equivalence=VALUES(equivalence), "
-                                + "preferred=VALUES(preferred)",
+                mapper.upsertConceptCode(new ConceptCodeRow(
                         conceptId,
                         version,
                         text(code, "system"),
@@ -156,42 +139,27 @@ public class TerminologyPersistenceService {
                         textOrDefault(code, "version", ""),
                         textOrDefault(code, "equivalence", "related"),
                         boolValue(code, "preferred") ? 1 : 0
-                );
+                ));
             }
         }
         String preferredName = text(selected, "preferred_name");
         if (!preferredName.isBlank()) {
-            jdbcTemplate.update(
-                    "INSERT INTO terminology_description "
-                            + "(description_id, concept_id, terminology_version, term_text, "
-                            + "normalized_term, description_type, language_code, "
-                            + "source_name, status) "
-                            + "VALUES (?, ?, ?, ?, ?, 'preferred', 'zh-CN', 'payload', 'active') "
-                            + "ON DUPLICATE KEY UPDATE term_text=VALUES(term_text), "
-                            + "normalized_term=VALUES(normalized_term)",
+            mapper.upsertDescription(new DescriptionRow(
                     conceptId + "-PAYLOAD-PREFERRED",
                     conceptId,
                     version,
                     preferredName,
                     preferredName
-            );
+            ));
         }
     }
 
-    private MappingRow latestMapping(
+    private TerminologyMappingRow latestMapping(
             String patientId, String termType, String normalizedTerm, String version
     ) {
-        List<MappingRow> rows = jdbcTemplate.query(
-                "SELECT mapping_id, decision FROM terminology_mapping "
-                        + "WHERE patient_id = ? AND term_type = ? AND normalized_term = ? "
-                        + "AND terminology_version = ? ORDER BY mapping_id DESC LIMIT 1",
-                (resultSet, rowNum) -> new MappingRow(
-                        resultSet.getLong("mapping_id"),
-                        resultSet.getString("decision")
-                ),
+        return mapper.selectLatestMapping(
                 patientId, termType, normalizedTerm, version
         );
-        return rows.isEmpty() ? null : rows.get(0);
     }
 
     private long insertMapping(
@@ -199,28 +167,27 @@ public class TerminologyPersistenceService {
             String termType, String decision, JsonNode selected, JsonNode icd,
             String evidence, String version
     ) {
-        String sql = "INSERT INTO terminology_mapping "
-                + "(patient_id, source_field, raw_term, normalized_term, term_type, "
-                + "concept_id, confidence, decision, match_evidence, terminology_version, "
-                + "icd11_code, icd11_title, icd11_uri, icd11_release_id) "
-                + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
-        return insertReturningId(
-                sql,
-                patientId,
-                nullableText(term, "source_field"),
-                rawTerm,
-                normalizedTerm,
-                termType,
-                selectedConceptId(selected),
-                decimal(term, "confidence"),
-                decision,
-                evidence,
-                version,
-                textOrNull(icd, "code"),
-                textOrNull(icd, "title"),
-                textOrNull(icd, "linearization_uri"),
-                releaseId(term)
-        );
+        TerminologyMappingInsert insert = new TerminologyMappingInsert();
+        insert.setPatientId(patientId);
+        insert.setSourceField(nullableText(term, "source_field"));
+        insert.setRawTerm(rawTerm);
+        insert.setNormalizedTerm(normalizedTerm);
+        insert.setTermType(termType);
+        insert.setConceptId(selectedConceptId(selected));
+        insert.setConfidence(decimal(term, "confidence"));
+        insert.setDecision(decision);
+        insert.setMatchEvidence(evidence);
+        insert.setTerminologyVersion(version);
+        insert.setIcd11Code(textOrNull(icd, "code"));
+        insert.setIcd11Title(textOrNull(icd, "title"));
+        insert.setIcd11Uri(textOrNull(icd, "linearization_uri"));
+        insert.setIcd11ReleaseId(releaseId(term));
+        mapper.insertMapping(insert);
+        Long mappingId = insert.getMappingId();
+        if (mappingId == null) {
+            throw new IllegalStateException("insert did not return a generated key");
+        }
+        return mappingId;
     }
 
     private void updateMappingResult(
@@ -228,11 +195,7 @@ public class TerminologyPersistenceService {
     ) {
         JsonNode selected = term.get("selected_concept");
         JsonNode icd = term.get("icd11_selected");
-        jdbcTemplate.update(
-                "UPDATE terminology_mapping SET source_field = ?, raw_term = ?, "
-                        + "concept_id = ?, confidence = ?, decision = ?, match_evidence = ?, "
-                        + "icd11_code = ?, icd11_title = ?, icd11_uri = ?, "
-                        + "icd11_release_id = ? WHERE mapping_id = ?",
+        mapper.updateMappingResult(new TerminologyMappingUpdate(
                 nullableText(term, "source_field"),
                 rawTerm,
                 selectedConceptId(selected),
@@ -244,33 +207,23 @@ public class TerminologyPersistenceService {
                 textOrNull(icd, "linearization_uri"),
                 releaseId(term),
                 mappingId
-        );
+        ));
     }
 
     private void updateMappingIcd(long mappingId, JsonNode term, String evidence) {
         JsonNode icd = term.get("icd11_selected");
-        jdbcTemplate.update(
-                "UPDATE terminology_mapping SET icd11_code = ?, icd11_title = ?, "
-                        + "icd11_uri = ?, icd11_release_id = ?, match_evidence = ? "
-                        + "WHERE mapping_id = ?",
+        mapper.updateMappingIcd(new TerminologyMappingIcdUpdate(
                 textOrNull(icd, "code"),
                 textOrNull(icd, "title"),
                 textOrNull(icd, "linearization_uri"),
                 releaseId(term),
                 evidence,
                 mappingId
-        );
+        ));
     }
 
     private void supersedePendingForMapping(long mappingId, String comment) {
-        jdbcTemplate.update(
-                "UPDATE terminology_review SET status = 'superseded', "
-                        + "reviewer = 'system', comment_text = ?, reviewed_at = NOW() "
-                        + "WHERE mapping_id = ? "
-                        + "AND status IN ('pending','pending_confirmation')",
-                comment,
-                mappingId
-        );
+        mapper.supersedePendingForMapping(mappingId, comment);
     }
 
     /**
@@ -280,57 +233,19 @@ public class TerminologyPersistenceService {
     private void ensureConfirmationReview(
             long mappingId, String termType, String normalizedTerm, String version
     ) {
-        Integer open = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM terminology_review r "
-                        + "JOIN terminology_mapping m ON m.mapping_id = r.mapping_id "
-                        + "WHERE r.status IN ('pending','pending_confirmation') "
-                        + "AND m.term_type = ? "
-                        + "AND COALESCE(m.normalized_term, m.raw_term) = ? "
-                        + "AND m.terminology_version = ?",
-                Integer.class,
-                termType,
-                normalizedTerm,
-                version
-        );
-        if (open != null && open > 0) {
+        if (mapper.countOpenReviews(termType, normalizedTerm, version) > 0) {
             return;
         }
-        Integer learned = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM terminology_learned "
-                        + "WHERE term_type = ? AND terminology_version = ? "
-                        + "AND (normalized_term = ? OR raw_term = ?)",
-                Integer.class,
-                termType,
-                version,
-                normalizedTerm,
-                normalizedTerm
-        );
-        if (learned != null && learned > 0) {
+        if (mapper.countLearned(termType, normalizedTerm, version) > 0) {
             return;
         }
-        jdbcTemplate.update(
-                "INSERT INTO terminology_review (mapping_id, status) "
-                        + "VALUES (?, 'pending_confirmation')",
-                mappingId
-        );
+        mapper.insertReview(mappingId, "pending_confirmation");
     }
 
     private void supersedeStaleReviews(String patientId, Set<String> currentKeys) {
-        List<ReviewRow> pending = jdbcTemplate.query(
-                "SELECT r.review_id, m.term_type, m.normalized_term, "
-                        + "m.terminology_version FROM terminology_review r "
-                        + "JOIN terminology_mapping m ON m.mapping_id = r.mapping_id "
-                        + "WHERE m.patient_id = ? AND r.status = 'pending'",
-                (resultSet, rowNum) -> new ReviewRow(
-                        resultSet.getLong("review_id"),
-                        resultSet.getString("term_type"),
-                        resultSet.getString("normalized_term"),
-                        resultSet.getString("terminology_version")
-                ),
-                patientId
-        );
+        List<TerminologyPendingReviewRow> pending = mapper.selectPendingReviews(patientId);
         List<Long> stale = new ArrayList<>();
-        for (ReviewRow row : pending) {
+        for (TerminologyPendingReviewRow row : pending) {
             String key = row.termType() + "|" + row.normalizedTerm() + "|" + row.version();
             if (!currentKeys.contains(key)) {
                 stale.add(row.reviewId());
@@ -339,17 +254,9 @@ public class TerminologyPersistenceService {
         if (stale.isEmpty()) {
             return;
         }
-        String placeholders = String.join(",", stale.stream().map(id -> "?").toList());
-        Object[] args = new Object[stale.size() + 1];
-        args[0] = "重跑后该术语不再由当前抽取结果产生或归一化结果已变化";
-        for (int index = 0; index < stale.size(); index++) {
-            args[index + 1] = stale.get(index);
-        }
-        jdbcTemplate.update(
-                "UPDATE terminology_review SET status = 'superseded', "
-                        + "reviewer = 'system', comment_text = ?, reviewed_at = NOW() "
-                        + "WHERE review_id IN (" + placeholders + ")",
-                args
+        mapper.supersedeReviews(
+                stale,
+                "重跑后该术语不再由当前抽取结果产生或归一化结果已变化"
         );
     }
 
@@ -362,25 +269,13 @@ public class TerminologyPersistenceService {
         JsonNode icd = term.get("icd11_selected");
         String icdCode = icdCode(icd);
         String releaseId = releaseId(term);
-        Integer existing = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM diagnosis_code_mapping "
-                        + "WHERE patient_id = ? AND normalized_diagnosis = ? "
-                        + "AND icd11_code = ? AND icd11_release_id = ?",
-                Integer.class,
+        if (mapper.countDiagnosisCodeMapping(
                 patientId, normalizedTerm, icdCode, releaseId
-        );
-        if (existing != null && existing > 0) {
+        ) > 0) {
             return;
         }
         String evidence = diagnosisMappingEvidence(term, mappingId);
-        jdbcTemplate.update(
-                "INSERT INTO diagnosis_code_mapping "
-                        + "(patient_id, source_field, raw_diagnosis, normalized_diagnosis, "
-                        + "local_concept_id, icd11_code, icd11_title, icd11_uri, "
-                        + "icd11_foundation_uri, icd11_release_id, icd11_linearization, "
-                        + "icd11_match_score, confidence, decision, evidence_json, "
-                        + "terminology_version) "
-                        + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        mapper.insertDiagnosisCodeMapping(new DiagnosisCodeMappingInsert(
                 patientId,
                 nullableText(term, "source_field"),
                 rawTerm,
@@ -397,7 +292,7 @@ public class TerminologyPersistenceService {
                 textOrDefault(term, "decision", "unmapped"),
                 evidence,
                 text(term, "terminology_version")
-        );
+        ));
     }
 
     private String evidenceJson(JsonNode term, JsonNode selected) {
@@ -429,24 +324,6 @@ public class TerminologyPersistenceService {
         } catch (JsonProcessingException exception) {
             return "{}";
         }
-    }
-
-    private long insertReturningId(String sql, Object... args) {
-        KeyHolder keyHolder = new GeneratedKeyHolder();
-        jdbcTemplate.update(connection -> {
-            PreparedStatement statement = connection.prepareStatement(
-                    sql, Statement.RETURN_GENERATED_KEYS
-            );
-            for (int index = 0; index < args.length; index++) {
-                statement.setObject(index + 1, args[index]);
-            }
-            return statement;
-        }, keyHolder);
-        Number key = keyHolder.getKey();
-        if (key == null) {
-            throw new IllegalStateException("insert did not return a generated key");
-        }
-        return key.longValue();
     }
 
     private List<JsonNode> items(JsonNode parent) {
@@ -526,11 +403,5 @@ public class TerminologyPersistenceService {
             }
         }
         return "";
-    }
-
-    private record MappingRow(long id, String decision) {
-    }
-
-    private record ReviewRow(long reviewId, String termType, String normalizedTerm, String version) {
     }
 }

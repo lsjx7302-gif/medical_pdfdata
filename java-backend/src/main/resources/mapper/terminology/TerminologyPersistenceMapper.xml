@@ -1,0 +1,194 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.hospital.medical.admin.terminology.TerminologyPersistenceMapper">
+
+    <resultMap id="mappingRow"
+               type="com.hospital.medical.admin.terminology.dto.TerminologyMappingRow">
+        <constructor>
+            <arg column="mapping_id" javaType="java.lang.Long"/>
+            <arg column="decision" javaType="java.lang.String"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="pendingReviewRow"
+               type="com.hospital.medical.admin.terminology.dto.TerminologyPendingReviewRow">
+        <constructor>
+            <arg column="review_id" javaType="java.lang.Long"/>
+            <arg column="term_type" javaType="java.lang.String"/>
+            <arg column="normalized_term" javaType="java.lang.String"/>
+            <arg column="terminology_version" javaType="java.lang.String"/>
+        </constructor>
+    </resultMap>
+
+    <select id="countConcept" resultType="int">
+        SELECT COUNT(*) FROM terminology_concept
+        WHERE concept_id = #{conceptId} AND terminology_version = #{version}
+    </select>
+
+    <insert id="upsertConcept">
+        INSERT INTO terminology_concept (
+            concept_id, term_type, preferred_name, definition_text,
+            terminology_version, active
+        ) VALUES (
+            #{conceptId}, #{termType}, #{preferredName}, #{definitionText},
+            #{terminologyVersion}, 1
+        )
+        ON DUPLICATE KEY UPDATE
+            term_type=VALUES(term_type), preferred_name=VALUES(preferred_name),
+            active=1
+    </insert>
+
+    <insert id="upsertConceptCode">
+        INSERT INTO terminology_concept_code (
+            concept_id, terminology_version, code_system, code_value,
+            code_version, equivalence, preferred
+        ) VALUES (
+            #{conceptId}, #{terminologyVersion}, #{codeSystem}, #{codeValue},
+            #{codeVersion}, #{equivalence}, #{preferred}
+        )
+        ON DUPLICATE KEY UPDATE
+            equivalence=VALUES(equivalence), preferred=VALUES(preferred)
+    </insert>
+
+    <insert id="upsertDescription">
+        INSERT INTO terminology_description (
+            description_id, concept_id, terminology_version, term_text,
+            normalized_term, description_type, language_code, source_name,
+            status
+        ) VALUES (
+            #{descriptionId}, #{conceptId}, #{terminologyVersion}, #{termText},
+            #{normalizedTerm}, 'preferred', 'zh-CN', 'payload', 'active'
+        )
+        ON DUPLICATE KEY UPDATE
+            term_text=VALUES(term_text),
+            normalized_term=VALUES(normalized_term)
+    </insert>
+
+    <select id="selectLatestMapping" resultMap="mappingRow">
+        SELECT mapping_id, decision
+        FROM terminology_mapping
+        WHERE patient_id = #{patientId}
+          AND term_type = #{termType}
+          AND normalized_term = #{normalizedTerm}
+          AND terminology_version = #{version}
+        ORDER BY mapping_id DESC
+        LIMIT 1
+    </select>
+
+    <insert id="insertMapping" useGeneratedKeys="true"
+            keyProperty="mappingId" keyColumn="mapping_id">
+        INSERT INTO terminology_mapping (
+            patient_id, source_field, raw_term, normalized_term, term_type,
+            concept_id, confidence, decision, match_evidence,
+            terminology_version, icd11_code, icd11_title, icd11_uri,
+            icd11_release_id
+        ) VALUES (
+            #{patientId}, #{sourceField}, #{rawTerm}, #{normalizedTerm},
+            #{termType}, #{conceptId}, #{confidence}, #{decision},
+            #{matchEvidence}, #{terminologyVersion}, #{icd11Code},
+            #{icd11Title}, #{icd11Uri}, #{icd11ReleaseId}
+        )
+    </insert>
+
+    <update id="updateMappingResult">
+        UPDATE terminology_mapping SET
+            source_field = #{sourceField},
+            raw_term = #{rawTerm},
+            concept_id = #{conceptId},
+            confidence = #{confidence},
+            decision = #{decision},
+            match_evidence = #{matchEvidence},
+            icd11_code = #{icd11Code},
+            icd11_title = #{icd11Title},
+            icd11_uri = #{icd11Uri},
+            icd11_release_id = #{icd11ReleaseId}
+        WHERE mapping_id = #{mappingId}
+    </update>
+
+    <update id="updateMappingIcd">
+        UPDATE terminology_mapping SET
+            icd11_code = #{icd11Code},
+            icd11_title = #{icd11Title},
+            icd11_uri = #{icd11Uri},
+            icd11_release_id = #{icd11ReleaseId},
+            match_evidence = #{matchEvidence}
+        WHERE mapping_id = #{mappingId}
+    </update>
+
+    <update id="supersedePendingForMapping">
+        UPDATE terminology_review
+        SET status = 'superseded', reviewer = 'system',
+            comment_text = #{comment}, reviewed_at = NOW()
+        WHERE mapping_id = #{mappingId}
+          AND status IN ('pending','pending_confirmation')
+    </update>
+
+    <select id="countOpenReviews" resultType="int">
+        SELECT COUNT(*)
+        FROM terminology_review r
+        JOIN terminology_mapping m ON m.mapping_id = r.mapping_id
+        WHERE r.status IN ('pending','pending_confirmation')
+          AND m.term_type = #{termType}
+          AND COALESCE(m.normalized_term, m.raw_term) = #{normalizedTerm}
+          AND m.terminology_version = #{version}
+    </select>
+
+    <select id="countLearned" resultType="int">
+        SELECT COUNT(*)
+        FROM terminology_learned
+        WHERE term_type = #{termType}
+          AND terminology_version = #{version}
+          AND (normalized_term = #{normalizedTerm}
+               OR raw_term = #{normalizedTerm})
+    </select>
+
+    <insert id="insertReview">
+        INSERT INTO terminology_review (mapping_id, status)
+        VALUES (#{mappingId}, #{status})
+    </insert>
+
+    <select id="selectPendingReviews" resultMap="pendingReviewRow">
+        SELECT r.review_id, m.term_type, m.normalized_term,
+               m.terminology_version
+        FROM terminology_review r
+        JOIN terminology_mapping m ON m.mapping_id = r.mapping_id
+        WHERE m.patient_id = #{patientId} AND r.status = 'pending'
+    </select>
+
+    <update id="supersedeReviews">
+        UPDATE terminology_review
+        SET status = 'superseded', reviewer = 'system',
+            comment_text = #{comment}, reviewed_at = NOW()
+        WHERE review_id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </update>
+
+    <select id="countDiagnosisCodeMapping" resultType="int">
+        SELECT COUNT(*) FROM diagnosis_code_mapping
+        WHERE patient_id = #{patientId}
+          AND normalized_diagnosis = #{normalizedTerm}
+          AND icd11_code = #{icdCode}
+          AND icd11_release_id = #{releaseId}
+    </select>
+
+    <insert id="insertDiagnosisCodeMapping">
+        INSERT INTO diagnosis_code_mapping (
+            patient_id, source_field, raw_diagnosis, normalized_diagnosis,
+            local_concept_id, icd11_code, icd11_title, icd11_uri,
+            icd11_foundation_uri, icd11_release_id, icd11_linearization,
+            icd11_match_score, confidence, decision, evidence_json,
+            terminology_version
+        ) VALUES (
+            #{patientId}, #{sourceField}, #{rawDiagnosis},
+            #{normalizedDiagnosis}, #{localConceptId}, #{icd11Code},
+            #{icd11Title}, #{icd11Uri}, #{icd11FoundationUri},
+            #{icd11ReleaseId}, #{icd11Linearization}, #{icd11MatchScore},
+            #{confidence}, #{decision}, #{evidenceJson},
+            #{terminologyVersion}
+        )
+    </insert>
+
+</mapper>

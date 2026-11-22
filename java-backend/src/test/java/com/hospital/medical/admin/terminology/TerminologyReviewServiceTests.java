@@ -4,9 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -21,7 +20,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionStatus;
 
@@ -35,7 +33,7 @@ import com.hospital.medical.admin.integration.python.dto.TerminologyDecisionPlan
 class TerminologyReviewServiceTests {
 
     @Mock
-    private JdbcTemplate jdbcTemplate;
+    private TerminologyReviewMapper mapper;
     @Mock
     private PythonServiceClient pythonClient;
     @Mock
@@ -49,7 +47,7 @@ class TerminologyReviewServiceTests {
     @BeforeEach
     void setUp() {
         service = new TerminologyReviewService(
-                jdbcTemplate,
+                mapper,
                 objectMapper,
                 pythonClient,
                 auditService,
@@ -59,16 +57,7 @@ class TerminologyReviewServiceTests {
 
     @Test
     void resolveAppliesPythonPlanAndLearnsTheTerm() {
-        when(transactionManager.getTransaction(any()))
-                .thenReturn(mock(TransactionStatus.class));
-        when(jdbcTemplate.queryForList(
-                contains("FROM terminology_review r"), any(Object[].class)
-        )).thenReturn(List.of(reviewRow("pending")));
-        when(jdbcTemplate.queryForObject(
-                contains("FROM terminology_concept"), eq(Integer.class), any(), any()
-        )).thenReturn(1);
-        when(jdbcTemplate.update(anyString(), any(Object[].class))).thenReturn(1);
-        when(pythonClient.terminologyDecisionPlan(any())).thenReturn(plan());
+        stubResolve("pending");
 
         Map<String, Object> result = service.resolve(
                 12L, "corrected", "LC-DIS-000007", "ok", 1L, "reviewer"
@@ -83,33 +72,23 @@ class TerminologyReviewServiceTests {
         assertEquals("2026.07.1", request.getValue().review().terminologyVersion());
         assertEquals("心力衰竭", request.getValue().review().normalizedTerm());
 
-        verify(jdbcTemplate).update(
-                contains("UPDATE terminology_review"), any(Object[].class)
+        verify(mapper).updateReviewResolution(
+                12L, "corrected", "reviewer", "LC-DIS-000007", "2026.07.1", "ok"
         );
-        verify(jdbcTemplate).update(
-                contains("UPDATE terminology_mapping"), any(Object[].class)
+        verify(mapper).updateMappingDecision(
+                34L, "LC-DIS-000007", "human_corrected"
         );
-        verify(jdbcTemplate).update(
-                contains("INSERT INTO terminology_learned"), any(Object[].class)
-        );
+        verify(mapper).upsertLearned(any());
         verify(auditService).record(
                 eq(1L), eq("reviewer"), eq("TERMINOLOGY_REVIEW_RESOLVE"),
-                eq("TERMINOLOGY_REVIEW"), eq("12"), eq("P-1"), eq(null), any(), any()
+                eq("TERMINOLOGY_REVIEW"), eq("12"), eq("P-1"), isNull(),
+                any(), any()
         );
     }
 
     @Test
     void resolveAcceptsPendingConfirmation() {
-        when(transactionManager.getTransaction(any()))
-                .thenReturn(mock(TransactionStatus.class));
-        when(jdbcTemplate.queryForList(
-                contains("FROM terminology_review r"), any(Object[].class)
-        )).thenReturn(List.of(reviewRow("pending_confirmation")));
-        when(jdbcTemplate.queryForObject(
-                contains("FROM terminology_concept"), eq(Integer.class), any(), any()
-        )).thenReturn(1);
-        when(jdbcTemplate.update(anyString(), any(Object[].class))).thenReturn(1);
-        when(pythonClient.terminologyDecisionPlan(any())).thenReturn(plan());
+        stubResolve("pending_confirmation");
 
         service.resolve(12L, "corrected", "LC-DIS-000007", "ok", 1L, "reviewer");
 
@@ -121,7 +100,7 @@ class TerminologyReviewServiceTests {
 
     @Test
     void enqueueAutoApprovedCreatesOneConfirmationRow() {
-        when(jdbcTemplate.queryForList(anyString())).thenReturn(List.of(Map.of(
+        when(mapper.selectAutoApprovedToEnqueue()).thenReturn(List.of(Map.of(
                 "mapping_id", 34L,
                 "term_type", "disease",
                 "term_text", "心力衰竭",
@@ -132,26 +111,39 @@ class TerminologyReviewServiceTests {
 
         assertEquals(1, result.get("enqueued"));
         assertEquals(1, result.get("scanned"));
-        verify(jdbcTemplate).update(
-                contains("INSERT INTO terminology_review"), any(Object[].class)
-        );
+        verify(mapper).insertReview(34L, "pending_confirmation");
         verify(auditService).record(
                 eq(1L), eq("admin"), eq("TERMINOLOGY_ENQUEUE_AUTO_APPROVED"),
                 eq("TERMINOLOGY_REVIEW"), eq("auto_approved"),
-                eq(null), eq(null), eq(null), any()
+                isNull(), isNull(), isNull(), any()
         );
     }
 
     @Test
     void searchConceptsNormalizesKeyword() {
-        when(jdbcTemplate.queryForList(
-                anyString(), any(Object[].class)
-        )).thenReturn(List.of(Map.of("concept_id", "LC-DIS-000007")));
+        when(mapper.searchConcepts("%心%", 20))
+                .thenReturn(List.of(Map.of("concept_id", "LC-DIS-000007")));
 
         List<Map<String, Object>> rows = service.searchConcepts(" 心 ", 20);
 
         assertNotNull(rows);
         assertEquals("LC-DIS-000007", rows.get(0).get("concept_id"));
+    }
+
+    private void stubResolve(String status) {
+        when(transactionManager.getTransaction(any()))
+                .thenReturn(mock(TransactionStatus.class));
+        when(mapper.selectReviewById(12L)).thenReturn(reviewRow(status));
+        when(mapper.countActiveConcept("LC-DIS-000007", "2026.07.1"))
+                .thenReturn(1);
+        when(mapper.updateReviewResolution(
+                12L, "corrected", "reviewer", "LC-DIS-000007", "2026.07.1", "ok"
+        )).thenReturn(1);
+        when(mapper.updateMappingDecision(
+                34L, "LC-DIS-000007", "human_corrected"
+        )).thenReturn(1);
+        when(mapper.upsertLearned(any())).thenReturn(1);
+        when(pythonClient.terminologyDecisionPlan(any())).thenReturn(plan());
     }
 
     private Map<String, Object> reviewRow(String status) {
