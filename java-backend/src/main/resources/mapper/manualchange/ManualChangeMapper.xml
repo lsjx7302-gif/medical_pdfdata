@@ -1,0 +1,173 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.hospital.medical.admin.manualchange.ManualChangeMapper">
+
+    <sql id="changeColumns">
+        id, contract_version, entity_type, entity_key, fallback_key,
+        patient_id, visit_id, file_name, operation, target_layer,
+        payload_json, identity_json, status, revision,
+        source_review_task_id, created_by, updated_by, comment_text,
+        orphan_since, last_applied_at, created_at, updated_at
+    </sql>
+
+    <sql id="activeColumns">
+        id, contract_version, entity_type, entity_key, fallback_key,
+        patient_id, visit_id, file_name, operation, target_layer,
+        payload_json, identity_json, revision, comment_text
+    </sql>
+
+    <sql id="listFilters">
+        <where>
+            <if test="status != null">
+                AND status = #{status}
+            </if>
+            <if test="entityType != null">
+                AND entity_type = #{entityType}
+            </if>
+            <if test="patientId != null">
+                AND patient_id = #{patientId}
+            </if>
+            <if test="visitId != null">
+                AND visit_id = #{visitId}
+            </if>
+        </where>
+    </sql>
+
+    <select id="count" resultType="long">
+        SELECT COUNT(*) FROM manual_change
+        <include refid="listFilters"/>
+    </select>
+
+    <select id="selectPage" resultType="java.util.LinkedHashMap">
+        SELECT <include refid="changeColumns"/>
+        FROM manual_change
+        <include refid="listFilters"/>
+        ORDER BY updated_at DESC, id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="selectById" resultType="java.util.LinkedHashMap">
+        SELECT <include refid="changeColumns"/>
+        FROM manual_change
+        WHERE id = #{id}
+    </select>
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id" keyColumn="id">
+        INSERT INTO manual_change (
+            contract_version, entity_type, entity_key, fallback_key,
+            patient_id, visit_id, file_name, operation, target_layer,
+            payload_json, identity_json, status, revision,
+            source_review_task_id, created_by, updated_by, comment_text
+        ) VALUES (
+            1, #{entityType}, #{entityKey}, #{fallbackKey},
+            #{patientId}, #{visitId}, #{fileName}, #{operation},
+            #{targetLayer}, #{payloadJson}, #{identityJson}, 'ACTIVE', 1,
+            #{sourceReviewTaskId}, #{createdBy}, #{updatedBy}, #{commentText}
+        )
+    </insert>
+
+    <update id="updateFields">
+        UPDATE manual_change SET
+            entity_key = #{entityKey},
+            fallback_key = #{fallbackKey},
+            patient_id = #{patientId},
+            visit_id = #{visitId},
+            file_name = #{fileName},
+            operation = #{operation},
+            target_layer = #{targetLayer},
+            payload_json = #{payloadJson},
+            identity_json = #{identityJson},
+            comment_text = #{commentText},
+            revision = revision + 1,
+            updated_by = #{updatedBy},
+            updated_at = NOW()
+        WHERE id = #{id}
+    </update>
+
+    <update id="retire">
+        UPDATE manual_change SET
+            status = 'RETIRED',
+            orphan_since = NULL,
+            updated_by = #{updatedBy},
+            updated_at = NOW()
+        WHERE id = #{id}
+    </update>
+
+    <update id="reapply">
+        UPDATE manual_change SET
+            status = 'ACTIVE',
+            orphan_since = NULL,
+            updated_by = #{updatedBy},
+            updated_at = NOW()
+        WHERE id = #{id}
+    </update>
+
+    <select id="selectActiveForVisit" resultType="java.util.LinkedHashMap">
+        SELECT <include refid="activeColumns"/>
+        FROM manual_change
+        WHERE status = 'ACTIVE'
+        <choose>
+            <when test="visitId != null and patientId != null">
+                AND (visit_id = #{visitId}
+                     OR (visit_id IS NULL AND patient_id = #{patientId}))
+            </when>
+            <when test="visitId != null">
+                AND visit_id = #{visitId}
+            </when>
+            <when test="patientId != null">
+                AND patient_id = #{patientId}
+            </when>
+            <otherwise>
+                AND 1 = 0
+            </otherwise>
+        </choose>
+        ORDER BY id
+    </select>
+
+    <select id="selectActiveForFile" resultType="java.util.LinkedHashMap">
+        SELECT <include refid="activeColumns"/>
+        FROM manual_change
+        WHERE status = 'ACTIVE' AND file_name = #{fileName}
+        ORDER BY id
+    </select>
+
+    <select id="selectLearnedTerms" resultType="java.util.LinkedHashMap">
+        SELECT raw_term, normalized_term, match_key, term_type, concept_id,
+               decision, terminology_version, reviewer, source_review_id,
+               source_mapping_id, comment_text
+        FROM terminology_learned
+        ORDER BY learned_id
+    </select>
+
+    <update id="markApplied">
+        UPDATE manual_change
+        SET last_applied_at = NOW(), updated_at = NOW()
+        WHERE id = #{id}
+    </update>
+
+    <update id="markOrphaned">
+        UPDATE manual_change
+        SET status = 'ORPHANED',
+            orphan_since = COALESCE(orphan_since, NOW()),
+            updated_at = NOW()
+        WHERE id = #{id} AND status = 'ACTIVE'
+    </update>
+
+    <select id="selectFileNameForVisit" resultType="java.lang.String">
+        SELECT file_name
+        FROM source_document
+        WHERE visit_id = #{visitId}
+          AND file_name IS NOT NULL AND file_name &lt;&gt; ''
+        ORDER BY source_document_id
+        LIMIT 1
+    </select>
+
+    <select id="selectStructuredJsonForVisit" resultType="java.lang.String">
+        SELECT structured_json
+        FROM medical_record
+        WHERE visit_id = #{visitId}
+        ORDER BY id DESC LIMIT 1
+    </select>
+
+</mapper>
