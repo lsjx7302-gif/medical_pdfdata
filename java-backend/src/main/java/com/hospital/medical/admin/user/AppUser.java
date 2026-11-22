@@ -6,6 +6,6 @@ public record AppUser(
         String passwordHash,
         String displayName,
         String role,
-        boolean enabled
+        Boolean enabled
 ) {
 }

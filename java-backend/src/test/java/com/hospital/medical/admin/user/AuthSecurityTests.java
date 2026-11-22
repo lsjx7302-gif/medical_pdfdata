@@ -9,7 +9,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.LocalDateTime;
-import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -21,6 +20,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
+import com.hospital.medical.admin.user.dto.RefreshTokenRow;
 import com.jayway.jsonpath.JsonPath;
 
 @SpringBootTest
@@ -34,10 +34,10 @@ class AuthSecurityTests {
     private PasswordEncoder passwordEncoder;
 
     @MockBean
-    private UserRepository users;
+    private UserMapper users;
 
     @MockBean
-    private RefreshTokenRepository refreshTokens;
+    private RefreshTokenMapper refreshTokens;
 
     @Test
     void healthEndpointIsPublic() throws Exception {
@@ -61,8 +61,8 @@ class AuthSecurityTests {
                 "ADMIN",
                 true
         );
-        when(users.findByUsername("admin")).thenReturn(Optional.of(user));
-        when(users.findById(1L)).thenReturn(Optional.of(user));
+        when(users.selectByUsername("admin")).thenReturn(user);
+        when(users.selectById(1L)).thenReturn(user);
 
         MvcResult loginResult = mockMvc.perform(
                         post("/api/v1/auth/login")
@@ -92,12 +92,12 @@ class AuthSecurityTests {
         AppUser user = new AppUser(
                 1L, "admin", "hash", "管理员", "ADMIN", true
         );
-        when(users.findById(1L)).thenReturn(Optional.of(user));
-        when(refreshTokens.findByHash(anyString())).thenReturn(Optional.of(
-                new RefreshTokenRepository.RefreshTokenRow(
+        when(users.selectById(1L)).thenReturn(user);
+        when(refreshTokens.selectByHash(anyString())).thenReturn(
+                new RefreshTokenRow(
                         9L, 1L, LocalDateTime.now().plusSeconds(60), false
                 )
-        ));
+        );
         when(refreshTokens.revokeActive(anyString())).thenReturn(1);
 
         mockMvc.perform(
@@ -112,7 +112,7 @@ class AuthSecurityTests {
 
     @Test
     void refreshRejectsUnknownToken() throws Exception {
-        when(refreshTokens.findByHash(anyString())).thenReturn(Optional.empty());
+        when(refreshTokens.selectByHash(anyString())).thenReturn(null);
 
         mockMvc.perform(
                         post("/api/v1/auth/refresh")

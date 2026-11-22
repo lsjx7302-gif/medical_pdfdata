@@ -1186,29 +1186,28 @@ python tools\docs\build_project_qa_docx.py       # 项目问答 docx
 
 ## 11. MyBatis 迁移（2026-11-22）
 
-- Java 侧引入 `mybatis-spring-boot-starter 3.0.5`，`audit/`、`clinical/`、
-  `manualchange/`、`review/` 已完成迁移：`AuditLogMapper`、`ClinicalQueryMapper`、
-  `ClinicalPersistenceMapper`、`ArchiveMapper`、`ManualChangeMapper`、
-  `ReviewTaskMapper`、`ReviewSyncMapper`，SQL 放在
-  `resources/mapper/{audit,clinical,manualchange,review}/`。
-- `AuditQueryService`、`AuditService`、`ClinicalQueryService`、
-  `ClinicalPersistenceService`、`ArchivePersistenceService`、`ArtifactService`、
-  `ManualChangeService`、`ReviewTaskService`、`ReviewSyncService` 不再持有
-  `JdbcTemplate`。
+- Java 侧引入 `mybatis-spring-boot-starter 3.0.5`，全部主代码模块已完成迁移：
+  `AuditLogMapper`、`ClinicalQueryMapper`、`ClinicalPersistenceMapper`、
+  `ArchiveMapper`、`ManualChangeMapper`、`ReviewTaskMapper`、`ReviewSyncMapper`、
+  `TerminologyPersistenceMapper`、`TerminologyReviewMapper`、`RebuildMapper`、
+  `UserMapper`、`RefreshTokenMapper`，SQL 放在
+  `resources/mapper/{audit,clinical,manualchange,review,terminology,rebuild,user}/`。
+- 所有 Service 不再持有 `JdbcTemplate`；`UserRepository` /
+  `RefreshTokenRepository` 已被 `UserMapper` / `RefreshTokenMapper` 取代。
+  `ReviewTaskService`、`TerminologyReviewService` 的审计统一复用 `AuditService`。
 - 查询结果映射为 record 或 `LinkedHashMap`，对外 snake_case / JSON 解析行为不变；
-  clinical 的持久化参数使用 `clinical/dto/` 下的 record，MyBatis 3.5.19 直接支持
-  record accessor。manualchange 的插入使用可变 POJO `ManualChangeInsert`，因为
-  MyBatis 需要把自增主键写回对象；更新参数仍是 record。review 的同步 upsert
-  参数用 `ReviewTaskUpsertRow` record。
-- `ReviewTaskService` 的审计改为复用 `AuditService`，不再自己拼 audit_log INSERT。
+  MyBatis 3.5.19 直接支持 record accessor。需要自增主键的插入使用可变 POJO
+  （`ManualChangeInsert`、`TerminologyMappingInsert`），其余参数用 record。
+  constructor resultMap 要使用包装类型（`Long` / `Boolean`），MyBatis 传入的是
+  包装类型，record 用原始类型会找不到构造函数。
 - `AuditLogMapperTests`、`ClinicalMapperTests`、`ManualChangeMapperTests`、
-  `ReviewMapperTests` 用 H2（MySQL 模式）执行 XML，CI 没有 MySQL 也能覆盖 SQL；
+  `ReviewMapperTests`、`TerminologyMapperTests`、`RebuildMapperTests`、
+  `UserMapperTests` 用 H2（MySQL 模式）执行 XML，CI 没有 MySQL 也能覆盖 SQL；
   归档保留期改用 `TIMESTAMPADD`，MySQL/H2 都支持。注意
   `src/test/resources/application.yml` 会完全遮蔽主配置，MyBatis 配置必须在
   两处都写。
 - manual_change 的 `active_unique_key` 是 MySQL 生成列，H2 测试表不建该列；
-  重复 ACTIVE 的冲突由服务单测覆盖。review_task 的去重键在 H2 测试表建了普通
-  唯一约束，用来验证 `ON DUPLICATE KEY UPDATE`。
-- 其余模块继续使用 `JdbcTemplate`，后续按模块迁移；连接级 SQL
-  （`VisitLockService` 的 `GET_LOCK/RELEASE_LOCK`）保持原生 JDBC。
-- 验证：`mvn test` 106 个用例通过（6 个需要外部数据库的集成测试按环境变量跳过）。
+  重复 ACTIVE 的冲突由服务单测覆盖。review_task 的去重键、terminology_learned
+  的术语唯一键在 H2 测试表建了普通唯一约束，用来验证 `ON DUPLICATE KEY UPDATE`。
+- 连接级 SQL（`VisitLockService` 的 `GET_LOCK/RELEASE_LOCK`）保持原生 JDBC。
+- 验证：`mvn test` 112 个用例通过（6 个需要外部数据库的集成测试按环境变量跳过）。

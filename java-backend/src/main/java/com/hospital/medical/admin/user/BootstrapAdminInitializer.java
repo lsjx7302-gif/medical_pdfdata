@@ -24,13 +24,13 @@ public class BootstrapAdminInitializer implements ApplicationRunner {
 
     private static final Logger log = LoggerFactory.getLogger(BootstrapAdminInitializer.class);
 
-    private final UserRepository users;
+    private final UserMapper users;
     private final PasswordEncoder passwordEncoder;
     private final String username;
     private final String password;
 
     public BootstrapAdminInitializer(
-            UserRepository users,
+            UserMapper users,
             PasswordEncoder passwordEncoder,
             @Value("${medical.admin.bootstrap.username:admin}") String username,
             @Value("${medical.admin.bootstrap.password:admin123}") String password
@@ -43,11 +43,13 @@ public class BootstrapAdminInitializer implements ApplicationRunner {
 
     @Override
     public void run(ApplicationArguments args) {
-        if (!users.isEmpty()) {
+        if (users.countUsers() > 0) {
             return;
         }
 
-        users.insert(username, passwordEncoder.encode(password), "系统管理员", "ADMIN");
+        users.insertUser(
+                username, passwordEncoder.encode(password), "系统管理员", "ADMIN"
+        );
         log.warn(
                 "Created bootstrap admin '{}'. If the default password was used, "
                         + "change it immediately (MEDICAL_ADMIN_BOOTSTRAP_PASSWORD).",

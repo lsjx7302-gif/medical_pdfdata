@@ -14,6 +14,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
 import com.hospital.medical.admin.security.JwtService;
+import com.hospital.medical.admin.user.dto.RefreshTokenRow;
 import com.hospital.medical.admin.user.dto.TokenResponse;
 import com.hospital.medical.admin.user.dto.UserDto;
 
@@ -23,17 +24,17 @@ public class AuthService {
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final long DEFAULT_REFRESH_TTL_SECONDS = 30L * 24 * 60 * 60;
 
-    private final UserRepository users;
+    private final UserMapper users;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
-    private final RefreshTokenRepository refreshTokens;
+    private final RefreshTokenMapper refreshTokens;
     private final long refreshTtlSeconds;
 
     public AuthService(
-            UserRepository users,
+            UserMapper users,
             PasswordEncoder passwordEncoder,
             JwtService jwtService,
-            RefreshTokenRepository refreshTokens,
+            RefreshTokenMapper refreshTokens,
             @Value("${medical.admin.refresh-token-ttl-seconds:2592000}")
             long refreshTtlSeconds
     ) {
@@ -46,8 +47,10 @@ public class AuthService {
     }
 
     public TokenResponse login(String username, String password) {
-        AppUser user = users.findByUsername(username)
-                .orElseThrow(() -> new BadCredentialsException("invalid credentials"));
+        AppUser user = users.selectByUsername(username);
+        if (user == null) {
+            throw new BadCredentialsException("invalid credentials");
+        }
 
         if (!user.enabled() || !passwordEncoder.matches(password, user.passwordHash())) {
             throw new BadCredentialsException("invalid credentials");
@@ -64,15 +67,19 @@ public class AuthService {
     public TokenResponse refresh(String refreshToken) {
         String token = requireToken(refreshToken);
         String hash = hash(token);
-        RefreshTokenRepository.RefreshTokenRow row = refreshTokens.findByHash(hash)
-                .orElseThrow(this::invalidRefresh);
+        RefreshTokenRow row = refreshTokens.selectByHash(hash);
+        if (row == null) {
+            throw invalidRefresh();
+        }
 
         if (row.revoked() || !row.expiresAt().isAfter(LocalDateTime.now())) {
             refreshTokens.revoke(hash);
             throw invalidRefresh();
         }
-        AppUser user = users.findById(row.userId())
-                .orElseThrow(this::invalidRefresh);
+        AppUser user = users.selectById(row.userId());
+        if (user == null) {
+            throw invalidRefresh();
+        }
         if (!user.enabled()) {
             refreshTokens.revoke(hash);
             throw invalidRefresh();
@@ -91,9 +98,11 @@ public class AuthService {
     }
 
     public UserDto currentUser(long userId) {
-        return users.findById(userId)
-                .map(UserDto::from)
-                .orElseThrow(() -> new BadCredentialsException("user not found"));
+        AppUser user = users.selectById(userId);
+        if (user == null) {
+            throw new BadCredentialsException("user not found");
+        }
+        return UserDto.from(user);
     }
 
     private TokenResponse tokenResponse(AppUser user, IssuedRefreshToken refresh) {
@@ -110,7 +119,9 @@ public class AuthService {
     private IssuedRefreshToken issueRefreshToken(AppUser user) {
         String token = newToken();
         LocalDateTime expiresAt = LocalDateTime.now().plusSeconds(refreshTtlSeconds);
-        refreshTokens.save(user.id(), hash(token), expiresAt);
+        refreshTokens.insertToken(
+                user.id(), hash(token), java.sql.Timestamp.valueOf(expiresAt)
+        );
         return new IssuedRefreshToken(token, refreshTtlSeconds);
     }
 
