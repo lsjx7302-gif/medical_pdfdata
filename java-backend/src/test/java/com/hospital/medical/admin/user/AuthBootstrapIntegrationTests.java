@@ -3,6 +3,10 @@ package com.hospital.medical.admin.user;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
@@ -35,7 +39,7 @@ class AuthBootstrapIntegrationTests {
     private TestRestTemplate restTemplate;
 
     @Test
-    void bootstrapAdminCanLoginAndReadMe() {
+    void bootstrapAdminCanLoginAndReadMe() throws Exception {
         ResponseEntity<Map> login = restTemplate.postForEntity(
                 "/api/v1/auth/login",
                 Map.of("username", "admin", "password", "secret123"),
@@ -79,11 +83,19 @@ class AuthBootstrapIntegrationTests {
         );
         assertEquals(HttpStatus.OK, logout.getStatusCode());
 
-        ResponseEntity<Map> reused = restTemplate.postForEntity(
-                "/api/v1/auth/refresh",
-                Map.of("refreshToken", rotatedToken),
-                Map.class
+        // The JDK HttpURLConnection retries streamed POSTs on 401 with a
+        // WWW-Authenticate header and throws HttpRetryException; use the
+        // modern client so the 401 response can be asserted directly.
+        HttpResponse<String> reused = HttpClient.newHttpClient().send(
+                HttpRequest.newBuilder(
+                                URI.create(restTemplate.getRootUri()
+                                        + "/api/v1/auth/refresh"))
+                        .header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString(
+                                "{\"refreshToken\":\"" + rotatedToken + "\"}"))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString()
         );
-        assertEquals(HttpStatus.UNAUTHORIZED, reused.getStatusCode());
+        assertEquals(HttpStatus.UNAUTHORIZED.value(), reused.statusCode());
     }
 }

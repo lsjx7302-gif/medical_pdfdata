@@ -1211,3 +1211,27 @@ python tools\docs\build_project_qa_docx.py       # 项目问答 docx
   的术语唯一键在 H2 测试表建了普通唯一约束，用来验证 `ON DUPLICATE KEY UPDATE`。
 - 连接级 SQL（`VisitLockService` 的 `GET_LOCK/RELEASE_LOCK`）保持原生 JDBC。
 - 验证：`mvn test` 112 个用例通过（6 个需要外部数据库的集成测试按环境变量跳过）。
+
+## 12. 真实 MySQL 验证（2026-11-22）
+
+在本地 MySQL 8.4 上分别用临时库跑完 6 个 `@EnabledIfEnvironmentVariable` 集成测试，
+全部通过。`medical` 是业务库，未在其上跑破坏性测试。
+
+| 测试 | 数据库 | 环境变量 |
+|---|---|---|
+| `ClinicalPersistenceParityTests` | `medical_parity_test_20261112` | `MEDICAL_PARITY_TEST=true` |
+| `ClinicalQueryIntegrationTests` | 同上 | `MEDICAL_QUERY_TEST=true` |
+| `ManualChangeServiceIntegrationTests` | 同上 | `MEDICAL_MANUAL_CHANGE_TEST=true` |
+| `ReviewSyncIntegrationTests` | 同上 | `MEDICAL_REVIEW_TEST=true` |
+| `FlywayMigrationTests` | `medical_flyway_test`（空库） | `MEDICAL_FLYWAY_TEST=true` + `SPRING_FLYWAY_ENABLED=true` |
+| `AuthBootstrapIntegrationTests` | `medical_auth_test`（空库） | `MEDICAL_AUTH_TEST=true` + bootstrap 开启 |
+
+- 跑法：`SPRING_DATASOURCE_URL` 指向对应库，用户名/密码按本地配置设置，
+  再按上表加环境变量后 `mvn -Dtest=<类名> test`。
+- 真实库覆盖了 H2 覆盖不到的部分：MySQL JSON 列、真实
+  `ON DUPLICATE KEY UPDATE`、字符集/连接池、Flyway 空库迁移、登录/刷新/登出全链路。
+- `AuthBootstrapIntegrationTests` 最后一步「复用已轮换 refresh token 应返回 401」
+  原先用 `TestRestTemplate`（底层 `HttpURLConnection`），会在流式 POST + 401 +
+  `WWW-Authenticate` 时抛 `HttpRetryException`；已改用 JDK `HttpClient` 直接断言 401。
+- 仍未端到端覆盖：`RebuildService` 调 Python rebuild + `VisitLockService` 的
+  `GET_LOCK`，需要 Python 服务一起启动后再验证。
