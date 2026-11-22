@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.hospital.medical.admin.review.ReviewSyncMapper">
+
+    <select id="selectBloodPressureCandidates" resultType="java.util.LinkedHashMap">
+        SELECT bp_id, patient_id, visit_id, systolic, diastolic,
+               measurement_time, measurement_type, review_status,
+               time_precision, confidence, source_text, page_number, is_duplicate
+        FROM blood_pressure
+        WHERE COALESCE(review_status, '') NOT IN ('已确认', '人工确认')
+           OR (measurement_time IS NULL
+               AND COALESCE(time_precision, '') IN ('unknown', 'event'))
+           OR (confidence IS NOT NULL AND confidence &lt; 0.75)
+    </select>
+
+    <select id="selectDiagnosisCandidates" resultType="java.util.LinkedHashMap">
+        SELECT diagnosis_id, patient_id, visit_id, normalized_diagnosis,
+               diagnosis_status, diagnosis_type, confidence, is_noise,
+               is_duplicate, evidence_text, page_number
+        FROM `diagnosis`
+        WHERE is_noise = 1
+           OR diagnosis_status IN ('negated', 'ruled_out', 'history', 'suspected')
+           OR (confidence IS NOT NULL AND confidence &lt; 0.75)
+    </select>
+
+    <select id="selectLabCandidates" resultType="java.util.LinkedHashMap">
+        SELECT * FROM lab_info
+        WHERE measurement_time IS NULL
+           OR time_source LIKE '%推定%'
+           OR `unit` IS NULL OR `unit` = ''
+           OR standard_concept_id IS NULL OR standard_concept_id = ''
+           OR loinc_code IS NULL OR loinc_code = ''
+           OR (confidence IS NOT NULL AND confidence &lt; 0.75)
+    </select>
+
+    <select id="selectEventCandidates" resultType="java.util.LinkedHashMap">
+        SELECT event_id, patient_id, visit_id, event_type, event_title,
+               department, doctor, confidence, page_start
+        FROM medical_event
+        WHERE confidence IS NOT NULL AND confidence &lt; 0.65
+    </select>
+
+    <select id="selectDiagnosisIcdCandidates" resultType="java.util.LinkedHashMap">
+        SELECT patient_id, COUNT(*) AS missing_count,
+               GROUP_CONCAT(disease_name SEPARATOR '、') AS names
+        FROM diagnosis_info
+        WHERE icd11_code IS NULL OR icd11_code = '' OR icd11_code LIKE '%未匹配%'
+        GROUP BY patient_id
+    </select>
+
+    <insert id="upsertTask">
+        INSERT INTO review_task (
+            task_type, entity_type, entity_key, fallback_key, patient_id,
+            visit_id, source_table, source_fact_id, source_row_id,
+            rule_codes, severity, status, priority, title, detail_json,
+            dedupe_key, last_seen_at, created_at, updated_at
+        ) VALUES (
+            #{taskType}, #{entityType}, #{entityKey}, #{fallbackKey}, #{patientId},
+            #{visitId}, #{sourceTable}, #{sourceFactId}, #{sourceRowId},
+            #{ruleCodesJson}, #{severity}, 'OPEN', #{priority}, #{title},
+            #{detailJson}, #{dedupeKey}, #{lastSeenAt}, NOW(), NOW()
+        )
+        ON DUPLICATE KEY UPDATE
+            task_type=VALUES(task_type),
+            rule_codes=VALUES(rule_codes),
+            severity=VALUES(severity),
+            priority=VALUES(priority),
+            title=VALUES(title),
+            detail_json=VALUES(detail_json),
+            last_seen_at=VALUES(last_seen_at),
+            updated_at=NOW()
+    </insert>
+
+    <update id="reopenAutoResolved">
+        UPDATE review_task
+        SET status = 'OPEN', resolved_at = NULL, updated_at = NOW()
+        WHERE dedupe_key = #{dedupeKey} AND status = 'AUTO_RESOLVED'
+    </update>
+
+    <update id="autoResolveStale">
+        UPDATE review_task
+        SET status = 'AUTO_RESOLVED', resolved_at = NOW(), updated_at = NOW()
+        WHERE status IN ('OPEN','CLAIMED')
+          AND (last_seen_at IS NULL OR last_seen_at &lt; #{syncStart})
+    </update>
+
+    <select id="countOpen" resultType="int">
+        SELECT COUNT(*) FROM review_task WHERE status IN ('OPEN','CLAIMED')
+    </select>
+
+</mapper>

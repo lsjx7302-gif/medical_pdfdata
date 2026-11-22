@@ -6,12 +6,12 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.hospital.medical.admin.review.dto.ReviewTaskUpsertRow;
 
 /**
  * Scans persisted clinical rows and maintains the generic review_task queue.
@@ -20,11 +20,11 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 @Service
 public class ReviewSyncService {
 
-    private final JdbcTemplate jdbcTemplate;
+    private final ReviewSyncMapper mapper;
     private final ObjectMapper objectMapper;
 
-    public ReviewSyncService(JdbcTemplate jdbcTemplate, ObjectMapper objectMapper) {
-        this.jdbcTemplate = jdbcTemplate;
+    public ReviewSyncService(ReviewSyncMapper mapper, ObjectMapper objectMapper) {
+        this.mapper = mapper;
         this.objectMapper = objectMapper;
     }
 
@@ -45,30 +45,13 @@ public class ReviewSyncService {
             upsert(candidate, syncStart);
         }
 
-        int autoResolved = jdbcTemplate.update(
-                "UPDATE review_task SET status = 'AUTO_RESOLVED', "
-                        + "resolved_at = NOW(), updated_at = NOW() "
-                        + "WHERE status IN ('OPEN','CLAIMED') "
-                        + "AND (last_seen_at IS NULL OR last_seen_at < ?)",
-                syncStart
-        );
-        Integer open = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM review_task WHERE status IN ('OPEN','CLAIMED')",
-                Integer.class
-        );
-        return new SyncResult(candidates.size(), autoResolved, open == null ? 0 : open);
+        int autoResolved = mapper.autoResolveStale(syncStart);
+        int open = mapper.countOpen();
+        return new SyncResult(candidates.size(), autoResolved, open);
     }
 
     private List<TaskCandidate> bloodPressureCandidates() {
-        List<Map<String, Object>> rows = jdbcTemplate.queryForList(
-                "SELECT bp_id, patient_id, visit_id, systolic, diastolic, "
-                        + "measurement_time, measurement_type, review_status, "
-                        + "time_precision, confidence, source_text, page_number, is_duplicate "
-                        + "FROM blood_pressure WHERE "
-                        + "COALESCE(review_status,'') NOT IN ('已确认','人工确认') "
-                        + "OR (measurement_time IS NULL AND COALESCE(time_precision,'') IN ('unknown','event')) "
-                        + "OR (confidence IS NOT NULL AND confidence < 0.75)"
-        );
+        List<Map<String, Object>> rows = mapper.selectBloodPressureCandidates();
         List<TaskCandidate> tasks = new ArrayList<>();
         for (Map<String, Object> row : rows) {
             List<String> rules = new ArrayList<>();
@@ -110,14 +93,7 @@ public class ReviewSyncService {
     }
 
     private List<TaskCandidate> diagnosisCandidates() {
-        List<Map<String, Object>> rows = jdbcTemplate.queryForList(
-                "SELECT diagnosis_id, patient_id, visit_id, normalized_diagnosis, "
-                        + "diagnosis_status, diagnosis_type, confidence, is_noise, "
-                        + "is_duplicate, evidence_text, page_number "
-                        + "FROM `diagnosis` WHERE is_noise = 1 "
-                        + "OR diagnosis_status IN ('negated','ruled_out','history','suspected') "
-                        + "OR (confidence IS NOT NULL AND confidence < 0.75)"
-        );
+        List<Map<String, Object>> rows = mapper.selectDiagnosisCandidates();
         List<TaskCandidate> tasks = new ArrayList<>();
         for (Map<String, Object> row : rows) {
             List<String> rules = new ArrayList<>();
@@ -158,14 +134,7 @@ public class ReviewSyncService {
     }
 
     private List<TaskCandidate> labCandidates() {
-        List<Map<String, Object>> rows = jdbcTemplate.queryForList(
-                "SELECT * FROM lab_info WHERE "
-                        + "measurement_time IS NULL OR time_source LIKE '%推定%' "
-                        + "OR unit IS NULL OR unit = '' "
-                        + "OR standard_concept_id IS NULL OR standard_concept_id = '' "
-                        + "OR loinc_code IS NULL OR loinc_code = '' "
-                        + "OR (confidence IS NOT NULL AND confidence < 0.75)"
-        );
+        List<Map<String, Object>> rows = mapper.selectLabCandidates();
         List<TaskCandidate> tasks = new ArrayList<>();
         for (Map<String, Object> row : rows) {
             List<String> rules = new ArrayList<>();
@@ -220,11 +189,7 @@ public class ReviewSyncService {
     }
 
     private List<TaskCandidate> eventCandidates() {
-        List<Map<String, Object>> rows = jdbcTemplate.queryForList(
-                "SELECT event_id, patient_id, visit_id, event_type, event_title, "
-                        + "department, doctor, confidence, page_start "
-                        + "FROM medical_event WHERE confidence IS NOT NULL AND confidence < 0.65"
-        );
+        List<Map<String, Object>> rows = mapper.selectEventCandidates();
         List<TaskCandidate> tasks = new ArrayList<>();
         for (Map<String, Object> row : rows) {
             tasks.add(new TaskCandidate(
@@ -248,13 +213,7 @@ public class ReviewSyncService {
     }
 
     private List<TaskCandidate> diagnosisIcdCandidates() {
-        List<Map<String, Object>> rows = jdbcTemplate.queryForList(
-                "SELECT patient_id, COUNT(*) AS missing_count, "
-                        + "GROUP_CONCAT(disease_name SEPARATOR '、') AS names "
-                        + "FROM diagnosis_info WHERE icd11_code IS NULL "
-                        + "OR icd11_code = '' OR icd11_code LIKE '%未匹配%' "
-                        + "GROUP BY patient_id"
-        );
+        List<Map<String, Object>> rows = mapper.selectDiagnosisIcdCandidates();
         List<TaskCandidate> tasks = new ArrayList<>();
         for (Map<String, Object> row : rows) {
             String patientId = text(row, "patient_id");
@@ -281,19 +240,7 @@ public class ReviewSyncService {
         String entityKey = truncate(candidate.entityKey(), 128);
         String fallbackKey = truncate(candidate.fallbackKey(), 128);
         String dedupeKey = truncate(candidate.entityType() + ":" + entityKey, 191);
-        jdbcTemplate.update(
-                "INSERT INTO review_task "
-                        + "(task_type, entity_type, entity_key, fallback_key, patient_id, "
-                        + "visit_id, source_table, source_fact_id, source_row_id, "
-                        + "rule_codes, severity, status, priority, title, detail_json, "
-                        + "dedupe_key, last_seen_at, created_at, updated_at) "
-                        + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'OPEN', ?, ?, ?, ?, ?, "
-                        + "NOW(), NOW()) "
-                        + "ON DUPLICATE KEY UPDATE task_type=VALUES(task_type), "
-                        + "rule_codes=VALUES(rule_codes), severity=VALUES(severity), "
-                        + "priority=VALUES(priority), title=VALUES(title), "
-                        + "detail_json=VALUES(detail_json), "
-                        + "last_seen_at=VALUES(last_seen_at), updated_at=NOW()",
+        mapper.upsertTask(new ReviewTaskUpsertRow(
                 candidate.taskType(),
                 candidate.entityType(),
                 entityKey,
@@ -310,13 +257,8 @@ public class ReviewSyncService {
                 toJson(candidate.detail()),
                 dedupeKey,
                 syncStart
-        );
-        jdbcTemplate.update(
-                "UPDATE review_task SET status = 'OPEN', resolved_at = NULL, "
-                        + "updated_at = NOW() WHERE dedupe_key = ? "
-                        + "AND status = 'AUTO_RESOLVED'",
-                dedupeKey
-        );
+        ));
+        mapper.reopenAutoResolved(dedupeKey);
     }
 
     private int priority(String severity) {

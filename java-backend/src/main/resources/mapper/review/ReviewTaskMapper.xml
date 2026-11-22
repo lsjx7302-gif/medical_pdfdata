@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.hospital.medical.admin.review.ReviewTaskMapper">
+
+    <sql id="listFilters">
+        <where>
+            <if test="status != null">
+                AND status = #{status}
+            </if>
+            <if test="taskType != null">
+                AND task_type = #{taskType}
+            </if>
+            <if test="patientId != null">
+                AND patient_id = #{patientId}
+            </if>
+            <if test="visitId != null">
+                AND visit_id = #{visitId}
+            </if>
+        </where>
+    </sql>
+
+    <select id="count" resultType="long">
+        SELECT COUNT(*) FROM review_task
+        <include refid="listFilters"/>
+    </select>
+
+    <select id="selectPage" resultType="java.util.LinkedHashMap">
+        SELECT *
+        FROM review_task
+        <include refid="listFilters"/>
+        ORDER BY priority ASC, created_at ASC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="selectById" resultType="java.util.LinkedHashMap">
+        SELECT * FROM review_task WHERE id = #{id}
+    </select>
+
+    <select id="countAll" resultType="long">
+        SELECT COUNT(*) FROM review_task
+    </select>
+
+    <select id="groupByStatus" resultType="java.util.LinkedHashMap">
+        SELECT status AS group_key, COUNT(*) AS group_total
+        FROM review_task
+        GROUP BY status
+    </select>
+
+    <select id="groupByType" resultType="java.util.LinkedHashMap">
+        SELECT task_type AS group_key, COUNT(*) AS group_total
+        FROM review_task
+        GROUP BY task_type
+    </select>
+
+    <select id="groupBySeverity" resultType="java.util.LinkedHashMap">
+        SELECT severity AS group_key, COUNT(*) AS group_total
+        FROM review_task
+        GROUP BY severity
+    </select>
+
+    <update id="claim">
+        UPDATE review_task
+        SET status = 'CLAIMED', assigned_to = #{actorId}, updated_at = NOW()
+        WHERE id = #{id} AND status IN ('OPEN','CLAIMED')
+    </update>
+
+    <update id="resolve">
+        UPDATE review_task
+        SET status = 'RESOLVED', resolution = #{resolution},
+            comment_text = #{comment}, resolved_at = NOW(), updated_at = NOW()
+        WHERE id = #{id}
+    </update>
+
+    <update id="dismiss">
+        UPDATE review_task
+        SET status = 'DISMISSED', resolution = 'SKIPPED',
+            comment_text = #{comment}, resolved_at = NOW(), updated_at = NOW()
+        WHERE id = #{id}
+    </update>
+
+    <update id="reopen">
+        UPDATE review_task
+        SET status = 'OPEN', resolution = NULL, resolved_at = NULL,
+            assigned_to = NULL, comment_text = #{comment}, updated_at = NOW()
+        WHERE id = #{id}
+    </update>
+
+    <insert id="insertAction">
+        INSERT INTO review_action (
+            task_id, action, actor_id, comment_text, payload_json
+        ) VALUES (
+            #{taskId}, #{action}, #{actorId}, #{comment}, #{payloadJson}
+        )
+    </insert>
+
+</mapper>
