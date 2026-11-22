@@ -23,6 +23,12 @@ spring:
       write-dates-as-timestamps: false
     time-zone: Asia/Shanghai
 
+mybatis:
+  mapper-locations: classpath*:/mapper/**/*.xml
+  configuration:
+    map-underscore-to-camel-case: true
+    jdbc-type-for-null: NULL
+
 medical:
   python:
     base-url: ${MEDICAL_PYTHON_BASE_URL:http://127.0.0.1:8080}

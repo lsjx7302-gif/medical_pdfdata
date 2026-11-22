@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.hospital.medical.admin.audit.AuditLogMapper">
+
+    <resultMap id="auditLogRow" type="com.hospital.medical.admin.audit.AuditLogRow">
+        <constructor>
+            <arg column="id" javaType="java.lang.Long"/>
+            <arg column="actor_id" javaType="java.lang.Long"/>
+            <arg column="actor_name" javaType="java.lang.String"/>
+            <arg column="action" javaType="java.lang.String"/>
+            <arg column="entity_type" javaType="java.lang.String"/>
+            <arg column="entity_key" javaType="java.lang.String"/>
+            <arg column="patient_id" javaType="java.lang.String"/>
+            <arg column="visit_id" javaType="java.lang.String"/>
+            <arg column="request_id" javaType="java.lang.String"/>
+            <arg column="ip" javaType="java.lang.String"/>
+            <arg column="before_json" javaType="java.lang.String"/>
+            <arg column="after_json" javaType="java.lang.String"/>
+            <arg column="created_at" javaType="java.sql.Timestamp"/>
+        </constructor>
+    </resultMap>
+
+    <sql id="filters">
+        <where>
+            <if test="actorId != null">
+                AND actor_id = #{actorId}
+            </if>
+            <if test="action != null">
+                AND action = #{action}
+            </if>
+            <if test="entityType != null">
+                AND entity_type = #{entityType}
+            </if>
+            <if test="entityKey != null">
+                AND entity_key = #{entityKey}
+            </if>
+            <if test="patientId != null">
+                AND patient_id = #{patientId}
+            </if>
+            <if test="visitId != null">
+                AND visit_id = #{visitId}
+            </if>
+        </where>
+    </sql>
+
+    <select id="count" resultType="long">
+        SELECT COUNT(*)
+        FROM audit_log
+        <include refid="filters"/>
+    </select>
+
+    <select id="selectPage" resultMap="auditLogRow">
+        SELECT id, actor_id, actor_name, action, entity_type, entity_key,
+               patient_id, visit_id, request_id, ip, before_json, after_json,
+               created_at
+        FROM audit_log
+        <include refid="filters"/>
+        ORDER BY created_at DESC, id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <insert id="insert">
+        INSERT INTO audit_log (
+            actor_id, actor_name, action, entity_type, entity_key,
+            patient_id, visit_id, before_json, after_json
+        ) VALUES (
+            #{actorId}, #{actorName}, #{action}, #{entityType}, #{entityKey},
+            #{patientId}, #{visitId}, #{beforeJson}, #{afterJson}
+        )
+    </insert>
+
+</mapper>

@@ -1,11 +1,9 @@
 package com.hospital.medical.admin.audit;
 
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -16,11 +14,11 @@ import com.hospital.medical.admin.common.PageResponse;
 @Service
 public class AuditQueryService {
 
-    private final JdbcTemplate jdbcTemplate;
+    private final AuditLogMapper mapper;
     private final ObjectMapper objectMapper;
 
-    public AuditQueryService(JdbcTemplate jdbcTemplate, ObjectMapper objectMapper) {
-        this.jdbcTemplate = jdbcTemplate;
+    public AuditQueryService(AuditLogMapper mapper, ObjectMapper objectMapper) {
+        this.mapper = mapper;
         this.objectMapper = objectMapper;
     }
 
@@ -34,68 +32,53 @@ public class AuditQueryService {
             int limit,
             int offset
     ) {
-        List<Object> args = new ArrayList<>();
-        StringBuilder where = new StringBuilder("WHERE 1=1");
-        append(where, args, "actor_id", actorId);
-        append(where, args, "action", action);
-        append(where, args, "entity_type", entityType);
-        append(where, args, "entity_key", entityKey);
-        append(where, args, "patient_id", patientId);
-        append(where, args, "visit_id", visitId);
+        String actionFilter = blankToNull(action);
+        String entityTypeFilter = blankToNull(entityType);
+        String entityKeyFilter = blankToNull(entityKey);
+        String patientIdFilter = blankToNull(patientId);
+        String visitIdFilter = blankToNull(visitId);
 
-        Long total = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM audit_log " + where,
-                Long.class,
-                args.toArray()
+        long total = mapper.count(
+                actorId, actionFilter, entityTypeFilter, entityKeyFilter,
+                patientIdFilter, visitIdFilter
         );
-        args.add(limit);
-        args.add(offset);
-        List<Map<String, Object>> rows = jdbcTemplate.queryForList(
-                "SELECT * FROM audit_log " + where
-                        + " ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?",
-                args.toArray()
-        );
-        return new PageResponse<>(
-                total == null ? 0 : total,
-                limit,
-                offset,
-                rows.stream().map(this::view).toList()
-        );
+        List<Map<String, Object>> items = mapper.selectPage(
+                actorId, actionFilter, entityTypeFilter, entityKeyFilter,
+                patientIdFilter, visitIdFilter, limit, offset
+        ).stream().map(this::view).toList();
+        return new PageResponse<>(total, limit, offset, items);
     }
 
-    private void append(
-            StringBuilder where, List<Object> args, String column, Object value
-    ) {
-        if (value == null) {
-            return;
-        }
-        if (value instanceof String text && text.isBlank()) {
-            return;
-        }
-        where.append(" AND ").append(column).append(" = ?");
-        args.add(value);
+    private String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value;
     }
 
-    private Map<String, Object> view(Map<String, Object> row) {
-        Map<String, Object> view = new LinkedHashMap<>(row);
-        Object before = view.remove("before_json");
-        Object after = view.remove("after_json");
-        view.put("before", parseJson(before));
-        view.put("after", parseJson(after));
+    private Map<String, Object> view(AuditLogRow row) {
+        Map<String, Object> view = new LinkedHashMap<>();
+        view.put("id", row.id());
+        view.put("actor_id", row.actorId());
+        view.put("actor_name", row.actorName());
+        view.put("action", row.action());
+        view.put("entity_type", row.entityType());
+        view.put("entity_key", row.entityKey());
+        view.put("patient_id", row.patientId());
+        view.put("visit_id", row.visitId());
+        view.put("request_id", row.requestId());
+        view.put("ip", row.ip());
+        view.put("created_at", row.createdAt());
+        view.put("before", parseJson(row.beforeJson()));
+        view.put("after", parseJson(row.afterJson()));
         return view;
     }
 
-    private JsonNode parseJson(Object value) {
+    private JsonNode parseJson(String value) {
         if (value == null) {
             return null;
         }
         try {
-            if (value instanceof byte[] bytes) {
-                return objectMapper.readTree(bytes);
-            }
-            return objectMapper.readTree(String.valueOf(value));
+            return objectMapper.readTree(value);
         } catch (Exception exception) {
-            return objectMapper.getNodeFactory().textNode(String.valueOf(value));
+            return objectMapper.getNodeFactory().textNode(value);
         }
     }
 }

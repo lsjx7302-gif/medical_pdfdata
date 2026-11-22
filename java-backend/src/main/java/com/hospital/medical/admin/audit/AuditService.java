@@ -1,6 +1,5 @@
 package com.hospital.medical.admin.audit;
 
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -13,11 +12,11 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 @Service
 public class AuditService {
 
-    private final JdbcTemplate jdbcTemplate;
+    private final AuditLogMapper mapper;
     private final ObjectMapper objectMapper;
 
-    public AuditService(JdbcTemplate jdbcTemplate, ObjectMapper objectMapper) {
-        this.jdbcTemplate = jdbcTemplate;
+    public AuditService(AuditLogMapper mapper, ObjectMapper objectMapper) {
+        this.mapper = mapper;
         this.objectMapper = objectMapper;
     }
 
@@ -32,11 +31,7 @@ public class AuditService {
             Object before,
             Object after
     ) {
-        jdbcTemplate.update(
-                "INSERT INTO audit_log "
-                        + "(actor_id, actor_name, action, entity_type, entity_key, "
-                        + "patient_id, visit_id, before_json, after_json) "
-                        + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        mapper.insert(
                 actorId,
                 actorName,
                 action,

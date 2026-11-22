@@ -14,6 +14,12 @@ spring:
     baseline-version: 0
     locations: classpath:db/migration
 
+mybatis:
+  mapper-locations: classpath*:/mapper/**/*.xml
+  configuration:
+    map-underscore-to-camel-case: true
+    jdbc-type-for-null: NULL
+
 management:
   health:
     db:

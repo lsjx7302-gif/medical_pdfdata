@@ -1183,3 +1183,17 @@ python tools\docs\build_project_qa_docx.py       # 项目问答 docx
   282 个用例通过。
 - Java：`mvn test` 96 个用例通过（8 个需要外部数据库的集成测试按环境变量跳过）。
 - 契约快照：`PYTHONPATH=. python tools/export_internal_openapi.py --check` 通过。
+
+## 11. MyBatis 试点（2026-11-22）
+
+- Java 侧引入 `mybatis-spring-boot-starter 3.0.5`，以 `audit/` 作为第一个迁移模块：
+  `AuditLogMapper` 接口 + `resources/mapper/audit/AuditLogMapper.xml`，
+  `AuditQueryService` / `AuditService` 不再持有 `JdbcTemplate`。
+- 查询结果映射为 `AuditLogRow` record，对外仍返回原来的 snake_case Map；
+  `request_id`、`ip`、`created_at` 字段以及 before/after JSON 解析行为保持不变。
+- `AuditLogMapperTests` 用 H2（MySQL 模式）执行 XML，CI 没有 MySQL 也能覆盖 SQL。
+  注意 `src/test/resources/application.yml` 会完全遮蔽主配置，MyBatis 配置必须
+  在两处都写。
+- 其余模块继续使用 `JdbcTemplate`，后续按模块迁移；连接级 SQL
+  （`VisitLockService` 的 `GET_LOCK/RELEASE_LOCK`）保持原生 JDBC。
+- 验证：`mvn test` 87 个用例通过（6 个需要外部数据库的集成测试按环境变量跳过）。
