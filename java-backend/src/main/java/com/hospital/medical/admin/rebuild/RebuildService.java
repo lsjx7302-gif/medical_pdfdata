@@ -7,7 +7,6 @@ import java.util.Map;
 import java.util.UUID;
 
 import org.springframework.http.HttpStatus;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -34,7 +33,7 @@ import com.hospital.medical.admin.manualchange.ManualChangeService;
 @Service
 public class RebuildService {
 
-    private final JdbcTemplate jdbcTemplate;
+    private final RebuildMapper mapper;
     private final ObjectMapper objectMapper;
     private final PythonServiceClient pythonClient;
     private final ClinicalPersistenceService clinicalPersistence;
@@ -44,7 +43,7 @@ public class RebuildService {
     private final TransactionTemplate transactionTemplate;
 
     public RebuildService(
-            JdbcTemplate jdbcTemplate,
+            RebuildMapper mapper,
             ObjectMapper objectMapper,
             PythonServiceClient pythonClient,
             ClinicalPersistenceService clinicalPersistence,
@@ -53,7 +52,7 @@ public class RebuildService {
             VisitLockService visitLockService,
             PlatformTransactionManager transactionManager
     ) {
-        this.jdbcTemplate = jdbcTemplate;
+        this.mapper = mapper;
         this.objectMapper = objectMapper;
         this.pythonClient = pythonClient;
         this.clinicalPersistence = clinicalPersistence;
@@ -80,13 +79,11 @@ public class RebuildService {
     }
 
     public Map<String, Object> getJob(String jobId) {
-        List<Map<String, Object>> rows = jdbcTemplate.queryForList(
-                "SELECT * FROM rebuild_job WHERE id = ?", jobId
-        );
-        if (rows.isEmpty()) {
+        Map<String, Object> row = mapper.selectJob(jobId);
+        if (row == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "rebuild job not found");
         }
-        Map<String, Object> view = new LinkedHashMap<>(rows.get(0));
+        Map<String, Object> view = new LinkedHashMap<>(row);
         Object result = view.remove("result_json");
         view.put("result", parseJson(result));
         return view;
@@ -173,19 +170,15 @@ public class RebuildService {
     }
 
     private Archive loadArchive(String visitId) {
-        List<Map<String, Object>> rows = jdbcTemplate.queryForList(
-                "SELECT raw_text, structured_json FROM medical_record "
-                        + "WHERE visit_id = ? ORDER BY id DESC LIMIT 1",
-                visitId
-        );
-        if (rows.isEmpty()) {
+        Map<String, Object> row = mapper.selectLatestArchive(visitId);
+        if (row == null) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
                     "archive unavailable for this visit; manual changes stay ACTIVE "
                             + "and will apply on the next extraction"
             );
         }
-        Object structuredValue = rows.get(0).get("structured_json");
+        Object structuredValue = row.get("structured_json");
         if (structuredValue == null || String.valueOf(structuredValue).isBlank()) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT, "archive has no structured_json"
@@ -208,7 +201,7 @@ public class RebuildService {
                     HttpStatus.CONFLICT, "archive has no raw extraction payload"
             );
         }
-        Object rawText = rows.get(0).get("raw_text");
+        Object rawText = row.get("raw_text");
         return new Archive(
                 source,
                 raw,
@@ -223,18 +216,12 @@ public class RebuildService {
         if (!fromRaw.isBlank()) {
             return fromRaw;
         }
-        List<Map<String, Object>> rows = jdbcTemplate.queryForList(
-                "SELECT patient_id FROM source_document WHERE visit_id = ? LIMIT 1",
-                visitId
-        );
-        return rows.isEmpty() ? "" : String.valueOf(rows.get(0).get("patient_id"));
+        String patientId = mapper.selectPatientIdForVisit(visitId);
+        return patientId == null ? "" : patientId;
     }
 
     private void insertJob(String jobId, String visitId, long actorId, Long reviewTaskId) {
-        jdbcTemplate.update(
-                "INSERT INTO rebuild_job "
-                        + "(id, visit_id, requested_by, status, source, started_at) "
-                        + "VALUES (?, ?, ?, 'RUNNING', ?, NOW())",
+        mapper.insertJob(
                 jobId,
                 visitId,
                 actorId,
@@ -249,15 +236,12 @@ public class RebuildService {
             int orphanCount,
             Map<String, Object> summary
     ) {
-        jdbcTemplate.update(
-                "UPDATE rebuild_job SET status = 'SUCCESS', overlay_revision = ?, "
-                        + "applied_count = ?, orphan_count = ?, result_json = ?, "
-                        + "finished_at = NOW() WHERE id = ?",
+        mapper.updateJobSuccess(
+                jobId,
                 overlayRevision,
                 appliedCount,
                 orphanCount,
-                toJson(summary),
-                jobId
+                toJson(summary)
         );
     }
 
@@ -266,13 +250,7 @@ public class RebuildService {
         if (safeMessage.length() > 2000) {
             safeMessage = safeMessage.substring(0, 2000);
         }
-        jdbcTemplate.update(
-                "UPDATE rebuild_job SET status = 'FAILED', error_code = ?, "
-                        + "error_message = ?, finished_at = NOW() WHERE id = ?",
-                errorCode,
-                safeMessage,
-                jobId
-        );
+        mapper.failJob(jobId, errorCode, safeMessage);
     }
 
     private Map<String, Object> summary(

@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.hospital.medical.admin.rebuild.RebuildMapper">
+
+    <select id="selectJob" resultType="java.util.LinkedHashMap">
+        SELECT * FROM rebuild_job WHERE id = #{jobId}
+    </select>
+
+    <select id="selectLatestArchive" resultType="java.util.LinkedHashMap">
+        SELECT raw_text, structured_json
+        FROM medical_record
+        WHERE visit_id = #{visitId}
+        ORDER BY id DESC
+        LIMIT 1
+    </select>
+
+    <select id="selectPatientIdForVisit" resultType="java.lang.String">
+        SELECT patient_id FROM source_document
+        WHERE visit_id = #{visitId}
+        LIMIT 1
+    </select>
+
+    <insert id="insertJob">
+        INSERT INTO rebuild_job (
+            id, visit_id, requested_by, status, source, started_at
+        ) VALUES (
+            #{jobId}, #{visitId}, #{actorId}, 'RUNNING', #{source}, NOW()
+        )
+    </insert>
+
+    <update id="updateJobSuccess">
+        UPDATE rebuild_job SET
+            status = 'SUCCESS',
+            overlay_revision = #{overlayRevision},
+            applied_count = #{appliedCount},
+            orphan_count = #{orphanCount},
+            result_json = #{resultJson},
+            finished_at = NOW()
+        WHERE id = #{jobId}
+    </update>
+
+    <update id="failJob">
+        UPDATE rebuild_job SET
+            status = 'FAILED',
+            error_code = #{errorCode},
+            error_message = #{message},
+            finished_at = NOW()
+        WHERE id = #{jobId}
+    </update>
+
+</mapper>

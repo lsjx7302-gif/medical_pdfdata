@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
@@ -23,7 +22,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionStatus;
 import org.springframework.web.server.ResponseStatusException;
@@ -40,7 +38,7 @@ import com.hospital.medical.admin.manualchange.ManualChangeService;
 class RebuildServiceTests {
 
     @Mock
-    private JdbcTemplate jdbcTemplate;
+    private RebuildMapper mapper;
     @Mock
     private PythonServiceClient pythonClient;
     @Mock
@@ -60,9 +58,7 @@ class RebuildServiceTests {
     void reportsConflictWhenArchiveHasExpired() {
         RebuildService service = service();
         runUnderLock();
-        when(jdbcTemplate.queryForList(
-                contains("FROM medical_record"), any(Object[].class)
-        )).thenReturn(List.of());
+        when(mapper.selectLatestArchive("V-1")).thenReturn(null);
 
         ResponseStatusException exception = assertThrows(
                 ResponseStatusException.class,
@@ -89,9 +85,7 @@ class RebuildServiceTests {
                         + "\"raw_original\":{\"patient_internal_id\":\"P-1\","
                         + "\"raw_marker\":\"original\"}}"
         );
-        when(jdbcTemplate.queryForList(
-                contains("FROM medical_record"), any(Object[].class)
-        )).thenReturn(List.of(archiveRow));
+        when(mapper.selectLatestArchive("V-1")).thenReturn(archiveRow);
 
         when(manualChangeService.activeChangesForVisit("V-1", "P-1"))
                 .thenReturn(List.of(Map.of("id", 5L, "entity_type", "BP")));
@@ -102,9 +96,9 @@ class RebuildServiceTests {
                 any(), anyString(), eq("case.pdf"), eq("/tmp/case.pdf"), any(), any()
         )).thenReturn(payload);
 
-        when(jdbcTemplate.queryForList(
-                contains("FROM rebuild_job WHERE id"), any(Object[].class)
-        )).thenReturn(List.of(Map.of("id", "job-1", "status", "SUCCESS")));
+        when(mapper.selectJob(anyString())).thenReturn(Map.of(
+                "id", "job-1", "status", "SUCCESS"
+        ));
 
         Map<String, Object> job = service.rebuildVisit(
                 "V-1", 1L, "reviewer", null, ""
@@ -118,18 +112,13 @@ class RebuildServiceTests {
                 eq(1L), eq("reviewer"), eq("REBUILD_SUCCESS"), eq("VISIT"),
                 eq("V-1"), eq("P-1"), eq("V-1"), isNull(), any()
         );
-        verify(jdbcTemplate).update(
-                contains("INSERT INTO rebuild_job"), any(), eq("V-1"), eq(1L), eq("MANUAL")
-        );
-        verify(jdbcTemplate).update(
-                contains("UPDATE rebuild_job SET status = 'SUCCESS'"),
-                eq(1), eq(1), eq(0), anyString(), any()
-        );
+        verify(mapper).insertJob(anyString(), eq("V-1"), eq(1L), eq("MANUAL"));
+        verify(mapper).updateJobSuccess(anyString(), eq(1), eq(1), eq(0), anyString());
     }
 
     private RebuildService service() {
         return new RebuildService(
-                jdbcTemplate,
+                mapper,
                 objectMapper,
                 pythonClient,
                 clinicalPersistence,
