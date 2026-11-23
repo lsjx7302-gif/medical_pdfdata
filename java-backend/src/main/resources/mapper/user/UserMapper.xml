@@ -14,6 +14,19 @@
         </constructor>
     </resultMap>
 
+    <resultMap id="userSummary"
+               type="com.hospital.medical.admin.user.dto.UserSummaryRow">
+        <constructor>
+            <arg column="id" javaType="java.lang.Long"/>
+            <arg column="username" javaType="java.lang.String"/>
+            <arg column="display_name" javaType="java.lang.String"/>
+            <arg column="role" javaType="java.lang.String"/>
+            <arg column="enabled" javaType="java.lang.Boolean"/>
+            <arg column="last_login_at" javaType="java.time.LocalDateTime"/>
+            <arg column="created_at" javaType="java.time.LocalDateTime"/>
+        </constructor>
+    </resultMap>
+
     <select id="selectByUsername" resultMap="appUser">
         SELECT id, username, password_hash, display_name, role, enabled
         FROM app_user
@@ -41,5 +54,40 @@
             #{username}, #{passwordHash}, #{displayName}, #{role}, 1
         )
     </insert>
+
+    <select id="selectAll" resultMap="userSummary">
+        SELECT id, username, display_name, role, enabled,
+               last_login_at, created_at
+        FROM app_user
+        ORDER BY id
+    </select>
+
+    <select id="selectSummaryById" resultMap="userSummary">
+        SELECT id, username, display_name, role, enabled,
+               last_login_at, created_at
+        FROM app_user
+        WHERE id = #{id}
+    </select>
+
+    <update id="updateProfile">
+        UPDATE app_user
+        SET display_name = #{displayName},
+            role = #{role},
+            enabled = #{enabled},
+            updated_at = NOW()
+        WHERE id = #{id}
+    </update>
+
+    <update id="updatePassword">
+        UPDATE app_user
+        SET password_hash = #{passwordHash},
+            updated_at = NOW()
+        WHERE id = #{id}
+    </update>
+
+    <select id="countActiveAdmins" resultType="long">
+        SELECT COUNT(*) FROM app_user
+        WHERE role = 'ADMIN' AND enabled = 1
+    </select>
 
 </mapper>
