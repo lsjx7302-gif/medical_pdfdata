@@ -31,6 +31,11 @@ public interface ManualChangeMapper {
 
     Map<String, Object> selectById(@Param("id") long id);
 
+    Map<String, Object> selectActiveForEntity(
+            @Param("entityType") String entityType,
+            @Param("entityKey") String entityKey
+    );
+
     int insert(ManualChangeInsert row);
 
     int updateFields(ManualChangeUpdateRow row);

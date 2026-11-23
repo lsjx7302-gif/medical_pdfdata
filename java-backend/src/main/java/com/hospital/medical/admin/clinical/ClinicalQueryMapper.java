@@ -51,6 +51,14 @@ public interface ClinicalQueryMapper {
 
     List<Map<String, Object>> selectEvents(@Param("visitId") String visitId);
 
+    Map<String, Object> selectEventById(@Param("eventId") String eventId);
+
+    Map<String, Object> selectBloodPressureById(@Param("bpId") String bpId);
+
+    Map<String, Object> selectDiagnosisById(@Param("diagnosisId") String diagnosisId);
+
+    Map<String, Object> selectLabById(@Param("labId") long labId);
+
     List<Map<String, Object>> selectBloodPressures(
             @Param("visitId") String visitId
     );

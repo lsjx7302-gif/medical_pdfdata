@@ -78,6 +78,22 @@
         ORDER BY source_start
     </select>
 
+    <select id="selectEventById" resultType="java.util.LinkedHashMap">
+        SELECT * FROM medical_event WHERE event_id = #{eventId}
+    </select>
+
+    <select id="selectBloodPressureById" resultType="java.util.LinkedHashMap">
+        SELECT * FROM blood_pressure WHERE bp_id = #{bpId}
+    </select>
+
+    <select id="selectDiagnosisById" resultType="java.util.LinkedHashMap">
+        SELECT * FROM `diagnosis` WHERE diagnosis_id = #{diagnosisId}
+    </select>
+
+    <select id="selectLabById" resultType="java.util.LinkedHashMap">
+        SELECT * FROM lab_info WHERE lab_id = #{labId}
+    </select>
+
     <select id="selectBloodPressures" resultType="java.util.LinkedHashMap">
         SELECT * FROM blood_pressure
         WHERE visit_id = #{visitId}

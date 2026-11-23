@@ -124,6 +124,38 @@ POST /api/v1/reviews/{id}/comment          # REVIEWER/ADMIN
 
 带 `correction` 时，Java 先写 `manual_change`，再调用 Python 重建该 visit，成功落库后才把任务标记 `RESOLVED`。重建失败时任务保持未解决、修正保持 `ACTIVE`；如果修正匹配不到任何记录，修正会被标成 `ORPHANED` 并返回 409。
 
+## 直接 CRUD API（底层仍写 manual_change）
+
+面向业务页面的增删改。所有写操作都会落一条 `manual_change`，默认同步重建该 visit，让报表立即可见；不会直接修改 `clinical_indicator` / `diagnosis_info` / `lab_info`。
+
+```text
+PATCH  /api/v1/clinical/blood-pressures/{bpId}     # REVIEWER/ADMIN
+DELETE /api/v1/clinical/blood-pressures/{bpId}
+POST   /api/v1/visits/{visitId}/blood-pressures    # 补录 APPEND
+
+PATCH  /api/v1/clinical/diagnoses/{diagnosisId}
+DELETE /api/v1/clinical/diagnoses/{diagnosisId}
+POST   /api/v1/visits/{visitId}/diagnoses
+
+PATCH  /api/v1/clinical/labs/{labId}
+DELETE /api/v1/clinical/labs/{labId}
+POST   /api/v1/visits/{visitId}/labs
+
+PATCH  /api/v1/clinical/events/{eventId}
+DELETE /api/v1/clinical/events/{eventId}
+
+PATCH  /api/v1/clinical/patients/{patientId}?visitId=...
+```
+
+- Body 是只包含要改字段的 JSON 对象，例如 `PATCH /clinical/blood-pressures/BP-1` + `{"systolic":"120"}`。
+- `rebuild` 查询参数默认 `true`；`false` 时只写 `manual_change`，等下次抽取/重建生效。
+- 同一实体已有 ACTIVE 修正时，CRUD 会合并 payload 并更新该修正，不会重复创建。
+- 删除写 `DELETE`（抑制），补录写 `APPEND`；事件不支持补录。
+- 检验按 `lab_info.lab_id` 定位，底层用 `source_fact_id` 作为 `entityKey`；缺失时返回 422。
+- 患者修改默认重建该患者的全部 visit；可用 `?visitId=` 只重建一个。
+- 归档过期导致重建失败时返回 409，`manual_change` 保持 ACTIVE，下次抽取会生效。
+- 响应包含 `change`（manual_change）和 `rebuild`（或患者场景的 `rebuilds`）。
+
 ## 抽取与修正/重建 API
 
 抽取（`multipart/form-data`，字段名 `file`；可选查询参数 `mode=fast|accurate`、`bpLlm=true|false`）：

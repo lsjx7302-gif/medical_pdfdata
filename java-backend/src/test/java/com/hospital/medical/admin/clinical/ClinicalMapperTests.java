@@ -2,6 +2,7 @@ package com.hospital.medical.admin.clinical;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.math.BigDecimal;
@@ -99,6 +100,11 @@ class ClinicalMapperTests {
         assertEquals(1, queryMapper.selectBloodPressures("V-1").size());
         assertEquals(1, queryMapper.selectDiagnoses("V-1").size());
         assertEquals(1, queryMapper.selectSourceDocuments("V-1").size());
+
+        assertEquals("BP-1", queryMapper.selectBloodPressureById("BP-1").get("bp_id"));
+        assertEquals("D-1", queryMapper.selectDiagnosisById("D-1").get("diagnosis_id"));
+        assertEquals("E-1", queryMapper.selectEventById("E-1").get("event_id"));
+        assertNull(queryMapper.selectBloodPressureById("missing"));
     }
 
     @Test
@@ -125,6 +131,11 @@ class ClinicalMapperTests {
         assertEquals(1, queryMapper.selectClinicalIndicators("P-1").size());
         assertEquals(1, queryMapper.selectDiagnosisInfos("P-1").size());
         assertEquals(1, queryMapper.selectLabs("P-1").size());
+
+        Long labId = jdbcTemplate.queryForObject(
+                "SELECT lab_id FROM lab_info LIMIT 1", Long.class
+        );
+        assertEquals("血糖", queryMapper.selectLabById(labId).get("item_name"));
 
         archiveMapper.insertArchive("V-1", "raw text", "{\"raw\":{}}", 1);
         assertEquals(

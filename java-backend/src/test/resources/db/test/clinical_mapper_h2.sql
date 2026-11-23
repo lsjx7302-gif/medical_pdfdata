@@ -172,6 +172,7 @@ CREATE TABLE diagnosis_info (
 
 DROP TABLE IF EXISTS lab_info;
 CREATE TABLE lab_info (
+    lab_id BIGINT AUTO_INCREMENT PRIMARY KEY,
     patient_id VARCHAR(100),
     item_name VARCHAR(200),
     standard_concept_id VARCHAR(100),

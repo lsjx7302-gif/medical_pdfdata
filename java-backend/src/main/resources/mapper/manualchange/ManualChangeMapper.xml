@@ -53,6 +53,16 @@
         WHERE id = #{id}
     </select>
 
+    <select id="selectActiveForEntity" resultType="java.util.LinkedHashMap">
+        SELECT id, payload_json, identity_json, revision, patient_id,
+               visit_id, file_name
+        FROM manual_change
+        WHERE entity_type = #{entityType}
+          AND entity_key = #{entityKey}
+          AND status = 'ACTIVE'
+        LIMIT 1
+    </select>
+
     <insert id="insert" useGeneratedKeys="true" keyProperty="id" keyColumn="id">
         INSERT INTO manual_change (
             contract_version, entity_type, entity_key, fallback_key,

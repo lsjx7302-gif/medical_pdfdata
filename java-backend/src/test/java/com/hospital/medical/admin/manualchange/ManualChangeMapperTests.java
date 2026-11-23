@@ -2,6 +2,7 @@ package com.hospital.medical.admin.manualchange;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
@@ -52,6 +53,11 @@ class ManualChangeMapperTests {
         assertEquals("ACTIVE", stored.get("status"));
         assertEquals(1, ((Number) stored.get("revision")).intValue());
         assertEquals(1L, ((Number) stored.get("created_by")).longValue());
+
+        Map<String, Object> active = mapper.selectActiveForEntity("BP", "BP-1");
+        assertNotNull(active);
+        assertEquals(row.getId(), ((Number) active.get("id")).longValue());
+        assertEquals("{\"systolic\":\"120\"}", active.get("payload_json"));
     }
 
     @Test
@@ -87,6 +93,7 @@ class ManualChangeMapperTests {
         assertEquals(
                 "RETIRED", mapper.selectById(bp2.getId()).get("status")
         );
+        assertNull(mapper.selectActiveForEntity("BP", "BP-2"));
     }
 
     @Test
