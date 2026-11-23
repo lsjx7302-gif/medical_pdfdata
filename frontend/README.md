@@ -1,0 +1,84 @@
+# 医疗管理前端
+
+Vue 3 + Vite + TypeScript + Element Plus + Pinia + Vue Router。
+
+## 启动
+
+```powershell
+cd frontend
+npm install
+npm run dev
+```
+
+默认地址 `http://127.0.0.1:5173`，开发服务器把 `/api` 代理到
+`http://127.0.0.1:8081`（Java 管理后端）。
+
+生产使用 Nginx 同源配置：
+
+```nginx
+location / {
+    root /srv/medical/frontend/dist;
+    try_files $uri $uri/ /index.html;
+}
+location /api/ {
+    proxy_pass http://127.0.0.1:8081;
+}
+location /internal/ {
+    return 404;
+}
+```
+
+## 环境变量
+
+复制 `.env.example` 为 `.env.local`（不要提交）：
+
+```text
+VITE_API_BASE_URL=/api/v1
+VITE_FEATURE_ARTIFACT_VIEWER=false
+VITE_FEATURE_PATIENT_EDIT_REVIEWER=true
+VITE_FEATURE_EXTRACTION_UPLOAD=true
+VITE_FEATURE_SYSTEM_STATUS=false
+```
+
+权限未定期间，不确定的页面/按钮用 feature flag 控制；确认后只改环境变量，
+不改页面代码。
+
+## 权限设计
+
+**唯一权限判断点**：`src/auth/permissions.ts`。
+
+- 页面/组件使用 `can('review.write')`（或 `usePermission().can`），禁止直接比较角色。
+- 后端 `@PreAuthorize` 是唯一权威；前端隐藏按钮只是体验。
+- 角色变更/停用对已签发 access token 不是立即生效（默认 1 小时或刷新后）。
+- 未来引入细粒度 `permission`/`role_permission` 时，只替换 `roleCan` 内部实现。
+
+当前临时矩阵（按后端代码推导，待业务确认）：
+
+| 动作 | VIEWER | REVIEWER | ADMIN |
+|---|---:|---:|---:|
+| 查询患者/住院/审核/术语 | ✅ | ✅ | ✅ |
+| 审核操作 / 直接 CRUD | ❌ | ✅ | ✅ |
+| 抽取上传 / 重建 | ❌ | ✅ | ✅ |
+| JSON/CSV artifact | ❌ | ✅ | ✅ |
+| 审核同步 / 用户管理 / 审计 / catalog 导入 | ❌ | ❌ | ✅ |
+
+## 页面状态（M0）
+
+| 模块 | 状态 |
+|---|---|
+| 登录/刷新/登出、角色菜单、权限守卫 | ✅ |
+| 工作台基础统计 | ✅ |
+| 患者列表/详情/报表行 | ✅ |
+| 住院列表/详情/临床数据 | ✅ |
+| 审核工作台 | 占位，M2 |
+| 抽取管理 | 占位，M3 |
+| 修正/重建/术语/用户/审计/系统 | 占位，M2–M3 |
+
+## 脚本
+
+```powershell
+npm run dev        # 开发
+npm run build      # 类型检查 + 构建
+npm run test       # Vitest
+npm run typecheck  # vue-tsc
+```

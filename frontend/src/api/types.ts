@@ -1,0 +1,42 @@
+export type Role = 'VIEWER' | 'REVIEWER' | 'ADMIN'
+
+export interface User {
+  id: number
+  username: string
+  displayName: string
+  role: Role
+}
+
+export interface TokenResponse {
+  accessToken: string
+  tokenType: string
+  expiresIn: number
+  refreshToken: string
+  refreshExpiresIn: number
+  user: User
+}
+
+export interface PageResponse<T> {
+  total: number
+  limit: number
+  offset: number
+  items: T[]
+}
+
+export type Row = Record<string, unknown>
+
+export interface ReviewStats {
+  total?: number
+  by_status?: Record<string, number>
+  by_type?: Record<string, number>
+  by_severity?: Record<string, number>
+}
+
+export interface TerminologyStats {
+  by_status?: Record<string, number>
+  pending?: number
+  pending_confirmation?: number
+  pending_distinct_terms?: number
+  auto_approved_distinct_terms?: number
+  learned?: number
+}
