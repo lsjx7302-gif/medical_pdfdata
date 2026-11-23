@@ -32,6 +32,43 @@ curl http://127.0.0.1:8081/actuator/health
   - `MEDICAL_ADMIN_BOOTSTRAP_PASSWORD`（默认 `admin123`，**仅本地开发，生产必须设置**）
 - JWT 密钥：`MEDICAL_ADMIN_JWT_SECRET`，至少 32 字节；默认值只用于开发，启动会打警告。
 
+## 用户管理 API
+
+仅 `ADMIN` 可调用：
+
+```text
+GET   /api/v1/users
+POST  /api/v1/users
+PATCH /api/v1/users/{id}
+POST  /api/v1/users/{id}/reset-password
+```
+
+创建：
+
+```json
+{"username":"alice","password":"secret123","displayName":"Alice","role":"VIEWER"}
+```
+
+更新（null 字段保持原值）：
+
+```json
+{"displayName":"Alice","role":"REVIEWER","enabled":false}
+```
+
+重置密码：
+
+```json
+{"newPassword":"newsecret"}
+```
+
+规则：
+
+- 角色固定为 `VIEWER` / `REVIEWER` / `ADMIN`；
+- 不能停用或降级最后一个启用的 `ADMIN`，不能停用自己的账号；
+- 用户名唯一；密码使用 BCrypt，接口不返回密码哈希；
+- 所有变更写 `audit_log`：`USER_CREATE` / `USER_UPDATE` / `USER_PASSWORD_RESET`；
+- JWT 无状态：角色变更/停用后，已签发的 access token 在过期前仍有效；refresh token 刷新时会重新检查用户状态。
+
 ## 只读查询 API
 
 需要登录（`Authorization: Bearer <token>`），角色 `VIEWER` / `REVIEWER` / `ADMIN` 均可读：

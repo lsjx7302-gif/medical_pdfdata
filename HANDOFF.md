@@ -1210,12 +1210,12 @@ python tools\docs\build_project_qa_docx.py       # 项目问答 docx
   重复 ACTIVE 的冲突由服务单测覆盖。review_task 的去重键、terminology_learned
   的术语唯一键在 H2 测试表建了普通唯一约束，用来验证 `ON DUPLICATE KEY UPDATE`。
 - 连接级 SQL（`VisitLockService` 的 `GET_LOCK/RELEASE_LOCK`）保持原生 JDBC。
-- 验证：`mvn test` 113 个用例通过（7 个需要外部数据库/Python 服务的集成测试
+- 验证：`mvn test` 128 个用例通过（8 个需要外部数据库/Python 服务的集成测试
   按环境变量跳过）。
 
 ## 12. 真实 MySQL 验证（2026-11-22）
 
-在本地 MySQL 8.4 上分别用临时库跑完 6 个 `@EnabledIfEnvironmentVariable` 集成测试，
+在本地 MySQL 8.4 上分别用临时库跑完 8 个 `@EnabledIfEnvironmentVariable` 集成测试，
 全部通过。`medical` 是业务库，未在其上跑破坏性测试。
 
 | 测试 | 数据库 | 环境变量 |
@@ -1227,6 +1227,7 @@ python tools\docs\build_project_qa_docx.py       # 项目问答 docx
 | `FlywayMigrationTests` | `medical_flyway_test`（空库） | `MEDICAL_FLYWAY_TEST=true` + `SPRING_FLYWAY_ENABLED=true` |
 | `AuthBootstrapIntegrationTests` | `medical_auth_test`（空库） | `MEDICAL_AUTH_TEST=true` + bootstrap 开启 |
 | `RebuildIntegrationTests` | `medical_parity_test_20261112` + Python 8080 | `MEDICAL_REBUILD_TEST=true` + `MEDICAL_PYTHON_SERVICE_TOKEN` |
+| `UserAdminIntegrationTests` | `medical_auth_test` + bootstrap | `MEDICAL_USER_ADMIN_TEST=true` + bootstrap 开启 |
 
 - 跑法：`SPRING_DATASOURCE_URL` 指向对应库，用户名/密码按本地配置设置，
   再按上表加环境变量后 `mvn -Dtest=<类名> test`。
@@ -1243,3 +1244,16 @@ python tools\docs\build_project_qa_docx.py       # 项目问答 docx
   `VisitLockService` 的真实 `GET_LOCK/RELEASE_LOCK`。
 - 本次 rebuild 验证使用归档数据，不包含 PDF 上传/OCR/LLM 抽取路径；ICD-11 服务
   在 8000 端口开启。
+
+## 13. Phase C：用户/角色管理（2026-11-23）
+
+- 新增 `UserAdminController` / `UserAdminService`；`UserMapper` 增加用户列表、
+  摘要查询、改资料/角色/启停、改密码、启用管理员计数。
+- `ADMIN` 可创建用户、分配 `VIEWER/REVIEWER/ADMIN`、启停、重置密码。
+- 保护：不能停用/降级最后一个启用的 `ADMIN`；不能停用自己的账号；用户名唯一；
+  接口不返回 `password_hash`；所有变更写 `USER_CREATE` / `USER_UPDATE` /
+  `USER_PASSWORD_RESET` 审计。
+- JWT 无状态：角色变更/停用在 access token 过期或 refresh 后生效。
+- 测试：`UserAdminServiceTests`、`UserAdminControllerTests`、`UserMapperTests`，
+  以及真实 MySQL `UserAdminIntegrationTests`（`MEDICAL_USER_ADMIN_TEST=true`）。
+- 当前总测试：`mvn test` 128 个用例，0 失败，8 个条件集成测试默认跳过。
