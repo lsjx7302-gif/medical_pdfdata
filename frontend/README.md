@@ -2,6 +2,9 @@
 
 Vue 3 + Vite + TypeScript + Element Plus + Pinia + Vue Router。
 
+> 完整范围、权限矩阵与任务分工见
+> [`docs/管理前端实施任务书_v0.2.md`](../docs/管理前端实施任务书_v0.2.md)。
+
 ## 启动
 
 ```powershell
