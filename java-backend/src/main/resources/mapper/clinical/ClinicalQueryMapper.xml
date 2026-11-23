@@ -94,6 +94,16 @@
         SELECT * FROM lab_info WHERE lab_id = #{labId}
     </select>
 
+    <select id="selectLabBySourceFactId" resultType="java.util.LinkedHashMap">
+        SELECT * FROM lab_info
+        WHERE source_fact_id = #{sourceFactId}
+        LIMIT 1
+    </select>
+
+    <select id="selectVisitSummary" resultType="java.util.LinkedHashMap">
+        SELECT visit_id, created_at FROM visit WHERE visit_id = #{visitId}
+    </select>
+
     <select id="selectBloodPressures" resultType="java.util.LinkedHashMap">
         SELECT * FROM blood_pressure
         WHERE visit_id = #{visitId}

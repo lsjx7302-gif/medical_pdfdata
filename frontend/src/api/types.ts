@@ -32,6 +32,18 @@ export interface ReviewStats {
   by_severity?: Record<string, number>
 }
 
+export interface DashboardSummary {
+  patients: number
+  visits: number
+  open_review_tasks: number
+  pending_terminology_reviews: number
+  pending_confirmation_terminology: number
+  failed_rebuild_jobs: number
+  running_rebuild_jobs: number
+  recent_rebuilds: Row[]
+  extraction_history_ready: boolean
+}
+
 export interface TerminologyStats {
   by_status?: Record<string, number>
   pending?: number

@@ -52,6 +52,7 @@ class ReviewMapperTests {
         ));
 
         assertEquals(3, taskMapper.countAll());
+        assertEquals(3, taskMapper.countOpen());
         assertEquals(3, taskMapper.count(null, null, null, null));
         assertEquals(3, taskMapper.count("OPEN", null, null, null));
         assertEquals(1, taskMapper.count(null, "LAB_REVIEW", null, null));

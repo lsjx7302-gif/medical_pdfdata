@@ -38,6 +38,8 @@ class RebuildMapperTests {
         assertEquals("RUNNING", running.get("status"));
         assertEquals("MANUAL", running.get("source"));
         assertEquals(1L, ((Number) running.get("requested_by")).longValue());
+        assertEquals(1L, mapper.countByStatus("RUNNING"));
+        assertEquals(1, mapper.selectRecent(5).size());
 
         mapper.updateJobSuccess("job-1", 2, 3, 1, "{\"ok\":true}");
         Map<String, Object> success = mapper.selectJob("job-1");
@@ -47,12 +49,14 @@ class RebuildMapperTests {
         assertEquals(1, ((Number) success.get("orphan_count")).intValue());
         assertEquals("{\"ok\":true}", success.get("result_json"));
         assertNotNull(success.get("finished_at"));
+        assertEquals(1L, mapper.countByStatus("SUCCESS"));
 
         mapper.failJob("job-1", "PYTHON_ERROR", "boom");
         Map<String, Object> failed = mapper.selectJob("job-1");
         assertEquals("FAILED", failed.get("status"));
         assertEquals("PYTHON_ERROR", failed.get("error_code"));
         assertEquals("boom", failed.get("error_message"));
+        assertEquals(1L, mapper.countByStatus("FAILED"));
 
         assertNull(mapper.selectJob("missing"));
     }

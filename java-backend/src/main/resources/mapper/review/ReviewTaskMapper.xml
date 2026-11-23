@@ -41,6 +41,11 @@
         SELECT COUNT(*) FROM review_task
     </select>
 
+    <select id="countOpen" resultType="long">
+        SELECT COUNT(*) FROM review_task
+        WHERE status IN ('OPEN','CLAIMED')
+    </select>
+
     <select id="groupByStatus" resultType="java.util.LinkedHashMap">
         SELECT status AS group_key, COUNT(*) AS group_total
         FROM review_task

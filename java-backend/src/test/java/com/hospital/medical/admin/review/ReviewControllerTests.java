@@ -61,6 +61,22 @@ class ReviewControllerTests {
     }
 
     @Test
+    void viewerCanReadContext() throws Exception {
+        when(taskService.context(1L)).thenReturn(Map.<String, Object>of(
+                "task", Map.of("id", 1),
+                "clinical_row", Map.of("bp_id", "BP-1")
+        ));
+
+        mockMvc.perform(
+                        get("/api/v1/reviews/1/context")
+                                .header("Authorization", token("VIEWER"))
+                )
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.task.id").value(1))
+                .andExpect(jsonPath("$.clinical_row.bp_id").value("BP-1"));
+    }
+
+    @Test
     void viewerCannotClaim() throws Exception {
         mockMvc.perform(
                         post("/api/v1/reviews/1/claim")

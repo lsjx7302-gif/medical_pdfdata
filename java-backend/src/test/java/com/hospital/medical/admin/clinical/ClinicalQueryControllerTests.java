@@ -51,7 +51,9 @@ class ClinicalQueryControllerTests {
     void missingPatientReturns404() throws Exception {
         when(queryService.patientDetail("missing")).thenReturn(null);
         mockMvc.perform(get("/api/v1/patients/missing"))
-                .andExpect(status().isNotFound());
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("not_found"))
+                .andExpect(jsonPath("$.message").value("patient not found"));
     }
 
     @Test

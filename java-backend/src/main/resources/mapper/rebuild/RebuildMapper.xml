@@ -7,6 +7,18 @@
         SELECT * FROM rebuild_job WHERE id = #{jobId}
     </select>
 
+    <select id="countByStatus" resultType="long">
+        SELECT COUNT(*) FROM rebuild_job WHERE status = #{status}
+    </select>
+
+    <select id="selectRecent" resultType="java.util.LinkedHashMap">
+        SELECT id, visit_id, status, source, applied_count, orphan_count,
+               error_code, started_at, finished_at
+        FROM rebuild_job
+        ORDER BY started_at DESC
+        LIMIT #{limit}
+    </select>
+
     <select id="selectLatestArchive" resultType="java.util.LinkedHashMap">
         SELECT raw_text, structured_json
         FROM medical_record

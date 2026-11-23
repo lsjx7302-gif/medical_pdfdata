@@ -30,6 +30,8 @@ public interface ReviewTaskMapper {
 
     long countAll();
 
+    long countOpen();
+
     List<Map<String, Object>> groupByStatus();
 
     List<Map<String, Object>> groupByType();

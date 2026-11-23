@@ -104,6 +104,8 @@ class ClinicalMapperTests {
         assertEquals("BP-1", queryMapper.selectBloodPressureById("BP-1").get("bp_id"));
         assertEquals("D-1", queryMapper.selectDiagnosisById("D-1").get("diagnosis_id"));
         assertEquals("E-1", queryMapper.selectEventById("E-1").get("event_id"));
+        assertEquals("V-1", queryMapper.selectVisitSummary("V-1").get("visit_id"));
+        assertNull(queryMapper.selectVisitSummary("missing"));
         assertNull(queryMapper.selectBloodPressureById("missing"));
     }
 
@@ -124,7 +126,7 @@ class ClinicalMapperTests {
         persistenceMapper.insertLabInfo(new LabInfoRow(
                 "P-1", "血糖", "C-1", "血糖", "5.6", "5.6", "mmol/L", "血清",
                 null, "", "", "正常", "", "", "", "",
-                BigDecimal.valueOf(0.9), "LOINC-1", "Glucose", "V-1", null,
+                BigDecimal.valueOf(0.9), "LOINC-1", "Glucose", "V-1", "LAB-1",
                 null, "已确认", null, 0
         ));
 
@@ -136,6 +138,10 @@ class ClinicalMapperTests {
                 "SELECT lab_id FROM lab_info LIMIT 1", Long.class
         );
         assertEquals("血糖", queryMapper.selectLabById(labId).get("item_name"));
+        assertEquals(
+                "血糖",
+                queryMapper.selectLabBySourceFactId("LAB-1").get("item_name")
+        );
 
         archiveMapper.insertArchive("V-1", "raw text", "{\"raw\":{}}", 1);
         assertEquals(

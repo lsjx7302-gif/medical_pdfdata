@@ -69,6 +69,36 @@ POST  /api/v1/users/{id}/reset-password
 - 所有变更写 `audit_log`：`USER_CREATE` / `USER_UPDATE` / `USER_PASSWORD_RESET`；
 - JWT 无状态：角色变更/停用后，已签发的 access token 在过期前仍有效；refresh token 刷新时会重新检查用户状态。
 
+## 工作台 API
+
+```text
+GET /api/v1/dashboard/summary   # VIEWER/REVIEWER/ADMIN
+```
+
+返回患者数、住院数、待处理审核任务、待确认术语、失败/运行中重建任务和最近重建记录。
+抽取历史接口（BE-10）接入前，`extraction_history_ready` 为 `false`。
+
+## 错误响应与 OpenAPI
+
+错误统一返回：
+
+```json
+{"code":"not_found","message":"review task not found","details":{}}
+```
+
+常见 `code`：`bad_request`、`unauthorized`、`forbidden`、`not_found`、`conflict`、
+`unprocessable_entity`、`bad_gateway`、`validation_failed`、`invalid_credentials`、
+`internal_error`。
+
+OpenAPI（开发环境）：
+
+```text
+GET /v3/api-docs
+GET /swagger-ui/index.html
+```
+
+生产环境建议只在内网开放这两个路径。
+
 ## 只读查询 API
 
 需要登录（`Authorization: Bearer <token>`），角色 `VIEWER` / `REVIEWER` / `ADMIN` 均可读：
@@ -99,6 +129,7 @@ GET /api/v1/visits/{visitId}/archive-status
 ```text
 GET  /api/v1/reviews?status=&taskType=&patientId=&visitId=&limit=&offset=
 GET  /api/v1/reviews/{id}
+GET  /api/v1/reviews/{id}/context          # 任务 + 临床行 + 患者/visit + 归档状态
 GET  /api/v1/reviews/stats
 POST /api/v1/reviews/sync                  # ADMIN，扫描临床表生成/更新任务
 POST /api/v1/reviews/{id}/claim            # REVIEWER/ADMIN

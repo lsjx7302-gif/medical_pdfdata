@@ -1210,7 +1210,7 @@ python tools\docs\build_project_qa_docx.py       # 项目问答 docx
   重复 ACTIVE 的冲突由服务单测覆盖。review_task 的去重键、terminology_learned
   的术语唯一键在 H2 测试表建了普通唯一约束，用来验证 `ON DUPLICATE KEY UPDATE`。
 - 连接级 SQL（`VisitLockService` 的 `GET_LOCK/RELEASE_LOCK`）保持原生 JDBC。
-- 验证：`mvn test` 158 个用例通过（11 个需要外部数据库/Python 服务的集成测试
+- 验证：`mvn test` 168 个用例通过（11 个需要外部数据库/Python 服务的集成测试
   按环境变量跳过）。
 
 ## 12. 真实 MySQL 验证（2026-11-22）
@@ -1259,7 +1259,7 @@ python tools\docs\build_project_qa_docx.py       # 项目问答 docx
 - JWT 无状态：角色变更/停用在 access token 过期或 refresh 后生效。
 - 测试：`UserAdminServiceTests`、`UserAdminControllerTests`、`UserMapperTests`，
   以及真实 MySQL `UserAdminIntegrationTests`（`MEDICAL_USER_ADMIN_TEST=true`）。
-- 当前总测试：`mvn test` 158 个用例，0 失败，11 个条件集成测试默认跳过。
+- 当前总测试：`mvn test` 168 个用例，0 失败，11 个条件集成测试默认跳过。
 
 ## 14. Phase C：直接 CRUD（2026-11-23）
 
@@ -1273,7 +1273,7 @@ python tools\docs\build_project_qa_docx.py       # 项目问答 docx
 - 归档过期时 rebuild 返回 409，修正保持 ACTIVE，下次抽取生效。
 - 测试：`ClinicalCrudServiceTests`、`ClinicalCrudControllerTests`、H2 映射测试，
   以及真实 MySQL + Python 的 `ClinicalCrudIntegrationTests`（`MEDICAL_CRUD_TEST=true`）。
-- 当前总测试：`mvn test` 158 个用例，0 失败，11 个条件集成测试默认跳过。
+- 当前总测试：`mvn test` 168 个用例，0 失败，11 个条件集成测试默认跳过。
 
 ## 15. Phase C：术语 catalog 导入（2026-11-23）
 
@@ -1289,7 +1289,7 @@ python tools\docs\build_project_qa_docx.py       # 项目问答 docx
   覆盖 `InternalCatalogResponse` 及各嵌套 schema。
 - 测试：Python 285 个用例；Java 新增服务/控制器/H2/契约测试，以及真实 Python + MySQL 的
   `TerminologyCatalogIntegrationTests`（`MEDICAL_CATALOG_TEST=true`）。
-- 当前总测试：Python 285；Java `mvn test` 158 个用例，0 失败，11 个条件集成测试默认跳过。
+- 当前总测试：Python 285；Java `mvn test` 168 个用例，0 失败，11 个条件集成测试默认跳过。
 
 ## 16. Phase C：CSV artifact（2026-11-23）
 
@@ -1299,4 +1299,24 @@ python tools\docs\build_project_qa_docx.py       # 项目问答 docx
   中文化映射（状态/时间精度/时间来源/事件类型/诊断类型/确定性/复核状态）。
 - 测试：`CsvExporterTests`、`ArtifactServiceTests`、`ArtifactControllerTests`，
   以及真实归档库 `CsvArtifactIntegrationTests`（`MEDICAL_CSV_TEST=true`）。
-- 当前总测试：`mvn test` 158 个用例，0 失败，11 个条件集成测试默认跳过。
+- 当前总测试：`mvn test` 168 个用例，0 失败，11 个条件集成测试默认跳过。
+
+## 17. 管理前端 M0 + 后端支撑（2026-11-23）
+
+- 新增 `frontend/`：Vue 3 + Vite + TypeScript + Element Plus + Pinia + Router；
+  登录/刷新/登出、路由守卫、角色菜单、工作台、患者/住院只读页已可用；
+  抽取/审核/修正/重建/术语/用户/审计/系统页已建导航与权限占位。
+- 权限集中在 `frontend/src/auth/permissions.ts` 的 `can()` + feature flags；
+  页面禁止散落角色判断；5 个 Vitest 覆盖临时矩阵和 flag。
+- 后端新增：
+  - `GET /api/v1/dashboard/summary`：患者/住院/待处理审核/待确认术语/重建任务汇总；
+  - `GET /api/v1/reviews/{id}/context`：任务 + 匹配临床行 + 患者/visit + 归档状态，
+    `DIAGNOSIS_ICD11` 附带 `diagnosis_infos`；
+  - 统一错误响应 `{code,message,details}`；
+  - springdoc 2.6.0：`/v3/api-docs`、`/swagger-ui/index.html`。
+- Mapper 增加 dashboard 聚合、审核上下文、重建 job 历史查询。
+- 验证：Java `mvn test` 168 个用例，0 失败（11 个条件集成测试跳过）；前端
+  `npm run build` 通过、5 个 Vitest 通过；冒烟 dashboard summary、review context、
+  OpenAPI 均 200。
+- 未完成：任务书 v0.2；审核工作台、抽取管理、修正/重建、术语、用户、审计页面；
+  BE-10~BE-15 支撑接口。

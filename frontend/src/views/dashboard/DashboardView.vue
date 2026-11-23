@@ -1,10 +1,9 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { listPatients, listVisits } from '@/api/clinical'
-import { getReviewStats } from '@/api/review'
-import { getTerminologyStats } from '@/api/terminology'
+import { getDashboardSummary } from '@/api/dashboard'
 import { errorMessage } from '@/api/client'
+import type { DashboardSummary } from '@/api/types'
 import { useAuthStore } from '@/stores/auth'
 import { usePermission } from '@/composables/usePermission'
 
@@ -14,6 +13,7 @@ const { can } = usePermission()
 
 const loading = ref(true)
 const error = ref('')
+const summary = ref<DashboardSummary | null>(null)
 const stats = reactive({
   patients: 0,
   visits: 0,
@@ -21,41 +21,20 @@ const stats = reactive({
   terminology: 0
 })
 
-function sumValues(values?: Record<string, number>): number {
-  return values
-    ? Object.values(values).reduce((total, value) => total + value, 0)
-    : 0
-}
-
 onMounted(async () => {
-  const results = await Promise.allSettled([
-    listPatients(1, 0),
-    listVisits(1, 0),
-    getReviewStats(),
-    getTerminologyStats()
-  ])
-  if (results[0].status === 'fulfilled') {
-    stats.patients = results[0].value.total
-  }
-  if (results[1].status === 'fulfilled') {
-    stats.visits = results[1].value.total
-  }
-  if (results[2].status === 'fulfilled') {
-    stats.reviews =
-      results[2].value.total ?? sumValues(results[2].value.by_status)
-  }
-  if (results[3].status === 'fulfilled') {
+  try {
+    summary.value = await getDashboardSummary()
+    stats.patients = summary.value.patients
+    stats.visits = summary.value.visits
+    stats.reviews = summary.value.open_review_tasks
     stats.terminology =
-      (results[3].value.pending ?? 0) +
-      (results[3].value.pending_confirmation ?? 0)
+      summary.value.pending_terminology_reviews +
+      summary.value.pending_confirmation_terminology
+  } catch (requestError) {
+    error.value = errorMessage(requestError)
+  } finally {
+    loading.value = false
   }
-  const rejected = results.find(
-    (result): result is PromiseRejectedResult => result.status === 'rejected'
-  )
-  if (rejected) {
-    error.value = errorMessage(rejected.reason)
-  }
-  loading.value = false
 })
 </script>
 
@@ -90,12 +69,18 @@ onMounted(async () => {
           <el-statistic title="住院数" :value="stats.visits" />
         </el-card>
         <el-card shadow="never">
-          <el-statistic title="审核任务" :value="stats.reviews" />
+          <el-statistic title="待处理审核任务" :value="stats.reviews" />
         </el-card>
         <el-card shadow="never">
           <el-statistic title="待确认术语" :value="stats.terminology" />
         </el-card>
       </div>
+
+      <p v-if="summary" class="muted-text section-gap">
+        重建任务：运行中 {{ summary.running_rebuild_jobs }} / 失败
+        {{ summary.failed_rebuild_jobs }}。
+        抽取历史接口尚未接入（P1 BE-10）。
+      </p>
 
       <div class="section-gap">
         <el-button
@@ -121,10 +106,6 @@ onMounted(async () => {
           上传病历
         </el-button>
       </div>
-
-      <p class="muted-text section-gap">
-        更多统计（抽取趋势、重建失败、术语分布）将在 P1 接入 dashboard summary 接口。
-      </p>
     </el-card>
   </div>
 </template>
