@@ -25,6 +25,19 @@ public class ArtifactController {
         this.artifactService = artifactService;
     }
 
+    @GetMapping("/{visitId}/artifacts/csv")
+    @PreAuthorize("hasAnyRole('REVIEWER','ADMIN')")
+    public ResponseEntity<byte[]> csvArtifact(@PathVariable String visitId) {
+        ArtifactService.CsvArtifact artifact = artifactService.loadCsv(visitId);
+        ContentDisposition disposition = ContentDisposition.attachment()
+                .filename(artifact.fileName(), StandardCharsets.UTF_8)
+                .build();
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, disposition.toString())
+                .contentType(MediaType.parseMediaType("application/zip"))
+                .body(artifact.content());
+    }
+
     @GetMapping("/{visitId}/artifacts/{name}")
     @PreAuthorize("hasAnyRole('REVIEWER','ADMIN')")
     public ResponseEntity<JsonNode> artifact(

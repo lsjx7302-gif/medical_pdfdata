@@ -239,6 +239,7 @@ POST /api/v1/terminology/catalog/import               # ADMIN，从 Python 导�
 
 ```text
 GET /api/v1/visits/{visitId}/artifacts/{name}   # REVIEWER/ADMIN
+GET /api/v1/visits/{visitId}/artifacts/csv      # REVIEWER/ADMIN，ZIP
 GET /api/v1/audit-logs?actorId=&action=&entityType=&entityKey=&patientId=&visitId=&limit=&offset=  # ADMIN
 ```
 
@@ -247,9 +248,10 @@ Artifact 直接读取 `medical_record.structured_json`，支持：
 - `json`：完整归档结构；
 - `raw`：抽取层原始结果；
 - `raw_original`：应用人工修正前的原始结果；
-- `report_rows`：报表标准行。
+- `report_rows`：报表标准行；
+- `csv`：ZIP，内含总览/血压/诊断/检验四张 CSV（UTF-8 BOM、CRLF、空列剔除，列名与中文化映射和 Python CLI 一致）。
 
-归档不存在或 artifact 不存在返回 404；CSV artifact 暂未提供（报表 CSV 仍由 Python 报表管线生成）。
+归档不存在或 artifact 不存在返回 404。
 审计查询把 `before_json` / `after_json` 解析为 `before` / `after` 返回。
 
 ## 数据库与 Flyway
@@ -372,5 +374,4 @@ clinical_indicator 19 / diagnosis_info 47 / lab_info 406
 
 - 审核前端（医护审核队列）。
 - 术语概念主数据维护（增删改；当前只有导入和只读搜索）。
-- CSV artifact（JSON artifact 已支持）。
 - 详见 [`../docs/管理后端实施方案.md`](../docs/管理后端实施方案.md)。

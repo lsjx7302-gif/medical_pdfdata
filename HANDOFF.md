@@ -1210,12 +1210,12 @@ python tools\docs\build_project_qa_docx.py       # 项目问答 docx
   重复 ACTIVE 的冲突由服务单测覆盖。review_task 的去重键、terminology_learned
   的术语唯一键在 H2 测试表建了普通唯一约束，用来验证 `ON DUPLICATE KEY UPDATE`。
 - 连接级 SQL（`VisitLockService` 的 `GET_LOCK/RELEASE_LOCK`）保持原生 JDBC。
-- 验证：`mvn test` 152 个用例通过（10 个需要外部数据库/Python 服务的集成测试
+- 验证：`mvn test` 158 个用例通过（11 个需要外部数据库/Python 服务的集成测试
   按环境变量跳过）。
 
 ## 12. 真实 MySQL 验证（2026-11-22）
 
-在本地 MySQL 8.4 上分别用临时库跑完 10 个 `@EnabledIfEnvironmentVariable` 集成测试，
+在本地 MySQL 8.4 上分别用临时库跑完 11 个 `@EnabledIfEnvironmentVariable` 集成测试，
 全部通过。`medical` 是业务库，未在其上跑破坏性测试。
 
 | 测试 | 数据库 | 环境变量 |
@@ -1230,6 +1230,7 @@ python tools\docs\build_project_qa_docx.py       # 项目问答 docx
 | `UserAdminIntegrationTests` | `medical_auth_test` + bootstrap | `MEDICAL_USER_ADMIN_TEST=true` + bootstrap 开启 |
 | `ClinicalCrudIntegrationTests` | `medical_parity_test_20261112` + Python 8080 | `MEDICAL_CRUD_TEST=true` + `MEDICAL_PYTHON_SERVICE_TOKEN` |
 | `TerminologyCatalogIntegrationTests` | `medical_parity_test_20261112` + Python 8080 | `MEDICAL_CATALOG_TEST=true` + `MEDICAL_PYTHON_SERVICE_TOKEN` |
+| `CsvArtifactIntegrationTests` | `medical_parity_test_20261112` | `MEDICAL_CSV_TEST=true` |
 
 - 跑法：`SPRING_DATASOURCE_URL` 指向对应库，用户名/密码按本地配置设置，
   再按上表加环境变量后 `mvn -Dtest=<类名> test`。
@@ -1258,7 +1259,7 @@ python tools\docs\build_project_qa_docx.py       # 项目问答 docx
 - JWT 无状态：角色变更/停用在 access token 过期或 refresh 后生效。
 - 测试：`UserAdminServiceTests`、`UserAdminControllerTests`、`UserMapperTests`，
   以及真实 MySQL `UserAdminIntegrationTests`（`MEDICAL_USER_ADMIN_TEST=true`）。
-- 当前总测试：`mvn test` 152 个用例，0 失败，10 个条件集成测试默认跳过。
+- 当前总测试：`mvn test` 158 个用例，0 失败，11 个条件集成测试默认跳过。
 
 ## 14. Phase C：直接 CRUD（2026-11-23）
 
@@ -1272,7 +1273,7 @@ python tools\docs\build_project_qa_docx.py       # 项目问答 docx
 - 归档过期时 rebuild 返回 409，修正保持 ACTIVE，下次抽取生效。
 - 测试：`ClinicalCrudServiceTests`、`ClinicalCrudControllerTests`、H2 映射测试，
   以及真实 MySQL + Python 的 `ClinicalCrudIntegrationTests`（`MEDICAL_CRUD_TEST=true`）。
-- 当前总测试：`mvn test` 152 个用例，0 失败，10 个条件集成测试默认跳过。
+- 当前总测试：`mvn test` 158 个用例，0 失败，11 个条件集成测试默认跳过。
 
 ## 15. Phase C：术语 catalog 导入（2026-11-23）
 
@@ -1288,4 +1289,14 @@ python tools\docs\build_project_qa_docx.py       # 项目问答 docx
   覆盖 `InternalCatalogResponse` 及各嵌套 schema。
 - 测试：Python 285 个用例；Java 新增服务/控制器/H2/契约测试，以及真实 Python + MySQL 的
   `TerminologyCatalogIntegrationTests`（`MEDICAL_CATALOG_TEST=true`）。
-- 当前总测试：Python 285；Java `mvn test` 152 个用例，0 失败，10 个条件集成测试默认跳过。
+- 当前总测试：Python 285；Java `mvn test` 158 个用例，0 失败，11 个条件集成测试默认跳过。
+
+## 16. Phase C：CSV artifact（2026-11-23）
+
+- 新增 `GET /api/v1/visits/{visitId}/artifacts/csv`，从归档 `report_rows` 生成
+  总览/血压/诊断/检验四张 CSV，打包 ZIP。
+- 对齐 Python CLI：UTF-8 BOM、CRLF、空列剔除（时间字段始终保留）、列顺序和
+  中文化映射（状态/时间精度/时间来源/事件类型/诊断类型/确定性/复核状态）。
+- 测试：`CsvExporterTests`、`ArtifactServiceTests`、`ArtifactControllerTests`，
+  以及真实归档库 `CsvArtifactIntegrationTests`（`MEDICAL_CSV_TEST=true`）。
+- 当前总测试：`mvn test` 158 个用例，0 失败，11 个条件集成测试默认跳过。

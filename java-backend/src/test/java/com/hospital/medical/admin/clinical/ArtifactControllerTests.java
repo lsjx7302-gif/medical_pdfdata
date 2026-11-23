@@ -3,6 +3,7 @@ package com.hospital.medical.admin.clinical;
 import static org.hamcrest.Matchers.containsString;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -61,6 +62,28 @@ class ArtifactControllerTests {
                         "Content-Disposition", containsString("V-1-json.json")
                 ))
                 .andExpect(jsonPath("$.raw.patient_internal_id").value("P-1"));
+    }
+
+    @Test
+    void reviewerCanDownloadCsvArtifact() throws Exception {
+        when(artifactService.loadCsv("V-1")).thenReturn(
+                new ArtifactService.CsvArtifact(
+                        new byte[]{80, 75, 3, 4}, "V-1-csv.zip"
+                )
+        );
+
+        mockMvc.perform(
+                        get("/api/v1/visits/V-1/artifacts/csv")
+                                .header("Authorization", token("REVIEWER"))
+                )
+                .andExpect(status().isOk())
+                .andExpect(header().string(
+                        "Content-Disposition", containsString("V-1-csv.zip")
+                ))
+                .andExpect(header().string(
+                        "Content-Type", containsString("application/zip")
+                ))
+                .andExpect(content().bytes(new byte[]{80, 75, 3, 4}));
     }
 
     private String token(String role) {

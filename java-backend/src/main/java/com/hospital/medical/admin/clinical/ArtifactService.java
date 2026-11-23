@@ -24,10 +24,16 @@ public class ArtifactService {
 
     private final ArchiveMapper mapper;
     private final ObjectMapper objectMapper;
+    private final CsvExporter csvExporter;
 
-    public ArtifactService(ArchiveMapper mapper, ObjectMapper objectMapper) {
+    public ArtifactService(
+            ArchiveMapper mapper,
+            ObjectMapper objectMapper,
+            CsvExporter csvExporter
+    ) {
         this.mapper = mapper;
         this.objectMapper = objectMapper;
+        this.csvExporter = csvExporter;
     }
 
     public Artifact load(String visitId, String name) {
@@ -39,28 +45,7 @@ public class ArtifactService {
             );
         }
 
-        List<String> rows = mapper.selectLatestStructuredJson(visitId);
-        if (rows.isEmpty()) {
-            throw new ResponseStatusException(
-                    HttpStatus.NOT_FOUND, "archive not available for this visit"
-            );
-        }
-        String value = rows.get(0);
-        if (value == null || value.isBlank()) {
-            throw new ResponseStatusException(
-                    HttpStatus.NOT_FOUND, "archive has no structured_json"
-            );
-        }
-
-        JsonNode structured;
-        try {
-            structured = objectMapper.readTree(value);
-        } catch (Exception exception) {
-            throw new ResponseStatusException(
-                    HttpStatus.INTERNAL_SERVER_ERROR, "archive structured_json is invalid"
-            );
-        }
-
+        JsonNode structured = loadStructured(visitId);
         JsonNode content = switch (artifact) {
             case "json" -> structured;
             case "raw" -> structured.path("raw");
@@ -78,6 +63,46 @@ public class ArtifactService {
         return new Artifact(content, visitId + "-" + artifact + ".json");
     }
 
+    public CsvArtifact loadCsv(String visitId) {
+        JsonNode structured = loadStructured(visitId);
+        JsonNode reportRows = structured.path("report_rows");
+        if (reportRows.isMissingNode() || reportRows.isNull()
+                || !reportRows.isObject()) {
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND, "archive has no report_rows"
+            );
+        }
+        return new CsvArtifact(
+                csvExporter.export(reportRows, visitId),
+                visitId + "-csv.zip"
+        );
+    }
+
+    private JsonNode loadStructured(String visitId) {
+        List<String> rows = mapper.selectLatestStructuredJson(visitId);
+        if (rows.isEmpty()) {
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND, "archive not available for this visit"
+            );
+        }
+        String value = rows.get(0);
+        if (value == null || value.isBlank()) {
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND, "archive has no structured_json"
+            );
+        }
+        try {
+            return objectMapper.readTree(value);
+        } catch (Exception exception) {
+            throw new ResponseStatusException(
+                    HttpStatus.INTERNAL_SERVER_ERROR, "archive structured_json is invalid"
+            );
+        }
+    }
+
     public record Artifact(JsonNode content, String fileName) {
+    }
+
+    public record CsvArtifact(byte[] content, String fileName) {
     }
 }
