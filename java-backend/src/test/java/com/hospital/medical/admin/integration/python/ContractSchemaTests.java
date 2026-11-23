@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Test;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.hospital.medical.admin.integration.python.dto.ExtractionPayload;
+import com.hospital.medical.admin.integration.python.dto.TerminologyCatalog;
 import com.hospital.medical.admin.integration.python.dto.TerminologyDecisionPlan;
 
 /**
@@ -32,6 +33,15 @@ class ContractSchemaTests {
     @Test
     void extractionDtoFieldsExistInPythonContract() throws IOException {
         assertFieldsCovered("InternalExtractionResponse", ExtractionPayload.class);
+    }
+
+    @Test
+    void terminologyCatalogDtoFieldsExistInPythonContract() throws IOException {
+        assertFieldsCovered("InternalCatalogResponse", TerminologyCatalog.class);
+        assertFieldsCovered("CatalogConcept", TerminologyCatalog.Concept.class);
+        assertFieldsCovered("CatalogConceptCode", TerminologyCatalog.ConceptCode.class);
+        assertFieldsCovered("CatalogDescription", TerminologyCatalog.Description.class);
+        assertFieldsCovered("CatalogRule", TerminologyCatalog.Rule.class);
     }
 
     @Test

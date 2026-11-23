@@ -21,6 +21,50 @@
         </constructor>
     </resultMap>
 
+    <insert id="upsertVersion">
+        INSERT INTO terminology_version (version_id, system_versions, status)
+        VALUES (#{versionId}, #{systemVersionsJson}, 'active')
+        ON DUPLICATE KEY UPDATE
+            system_versions=VALUES(system_versions), status='active'
+    </insert>
+
+    <update id="deactivateConcepts">
+        UPDATE terminology_concept
+        SET active = 0
+        WHERE terminology_version = #{version}
+    </update>
+
+    <delete id="deleteConceptCodes">
+        DELETE FROM terminology_concept_code
+        WHERE terminology_version = #{version}
+    </delete>
+
+    <delete id="deleteDescriptions">
+        DELETE FROM terminology_description
+        WHERE terminology_version = #{version}
+    </delete>
+
+    <delete id="deleteRules">
+        DELETE FROM terminology_rule
+        WHERE terminology_version = #{version}
+    </delete>
+
+    <insert id="upsertRule">
+        INSERT INTO terminology_rule (
+            rule_id, term_type, pattern_text, replacement_text,
+            terminology_version
+        ) VALUES (
+            #{ruleId}, #{termType}, #{patternText}, #{replacementText},
+            #{terminologyVersion}
+        )
+        ON DUPLICATE KEY UPDATE
+            term_type=VALUES(term_type),
+            pattern_text=VALUES(pattern_text),
+            replacement_text=VALUES(replacement_text),
+            terminology_version=VALUES(terminology_version),
+            active=1
+    </insert>
+
     <select id="countConcept" resultType="int">
         SELECT COUNT(*) FROM terminology_concept
         WHERE concept_id = #{conceptId} AND terminology_version = #{version}

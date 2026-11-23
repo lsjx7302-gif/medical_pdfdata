@@ -22,6 +22,7 @@ class ContractTests(unittest.TestCase):
             ("/internal/v1/health", "get"),
             ("/internal/v1/extract", "post"),
             ("/internal/v1/rebuild", "post"),
+            ("/internal/v1/terminology/catalog", "get"),
             ("/internal/v1/terminology/decision-plan", "post"),
         )
         for path, method in routes:
@@ -70,6 +71,29 @@ class ContractTests(unittest.TestCase):
             "error",
         ):
             self.assertIn(field, properties)
+
+    def test_catalog_contract_shape(self):
+        schemas = build_internal_contract(app.openapi())["components"]["schemas"]
+        properties = schemas["InternalCatalogResponse"]["properties"]
+        for field in (
+            "contract_version",
+            "version",
+            "system_versions",
+            "concepts",
+            "rules",
+        ):
+            self.assertIn(field, properties)
+        concept_properties = schemas["CatalogConcept"]["properties"]
+        for field in (
+            "concept_id",
+            "term_type",
+            "preferred_name",
+            "definition_text",
+            "concept_codes",
+            "descriptions",
+        ):
+            self.assertIn(field, concept_properties)
+        self.assertIn("rule_id", schemas["CatalogRule"]["properties"])
 
     def test_decision_plan_contract_shape(self):
         schemas = build_internal_contract(app.openapi())["components"]["schemas"]

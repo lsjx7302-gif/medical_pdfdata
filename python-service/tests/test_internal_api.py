@@ -75,6 +75,31 @@ class InternalApiTests(unittest.TestCase):
             )
         self.assertEqual(response.status_code, 200)
 
+    def test_catalog_requires_token(self):
+        response = self.client.get("/internal/v1/terminology/catalog")
+        self.assertEqual(response.status_code, 401)
+
+    def test_catalog_returns_concepts_codes_descriptions_and_rules(self):
+        response = self.client.get(
+            "/internal/v1/terminology/catalog", headers=self._headers()
+        )
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertEqual(body["contract_version"], 1)
+        self.assertTrue(body["version"])
+        self.assertTrue(body["concepts"])
+        self.assertTrue(body["rules"])
+        concept = next(
+            item for item in body["concepts"]
+            if item["concept_id"] == "LC-DIS-000001"
+        )
+        self.assertTrue(concept["descriptions"])
+        self.assertTrue(concept["concept_codes"])
+        self.assertTrue(
+            any(item["description_type"] == "preferred"
+                for item in concept["descriptions"])
+        )
+
     def test_extract_requires_token(self):
         response = self.client.post(
             "/internal/v1/extract",

@@ -10,6 +10,7 @@ from pathlib import Path
 from config.settings import get_env
 from core.extraction.identity import deidentify_medical_text
 from core.knowledge.icd_api import ICDAPIClient
+from core.knowledge.terminology import TerminologyService, normalize_term
 from core.knowledge.terminology_payload import persistable_terms
 from core.manual_overlay import apply_manual_changes
 from core.orchestration import attach_record_identifiers, attach_report_rows
@@ -17,6 +18,68 @@ from core.pipeline import run
 
 
 DEFAULT_CONTRACT_VERSION = 1
+
+
+def terminology_catalog_payload():
+    """Full terminology catalog for the Java-owned MySQL tables.
+
+    Mirrors ``MySQLClient.sync_terminology``: version, concepts, external
+    codes, normalized descriptions (including generated alias descriptions)
+    and mapping rules. Java is the only writer.
+    """
+    service = TerminologyService()
+    concepts = []
+    for concept in service.concepts:
+        concept_id = concept.get("local_concept_id")
+        if not concept_id:
+            continue
+        codes = []
+        for code in concept.get("external_mappings", []) or []:
+            system = code.get("system", "")
+            codes.append({
+                "system": system,
+                "code": code.get("code", ""),
+                "version": code.get("version")
+                or service.system_versions.get(system, ""),
+                "equivalence": code.get("equivalence", "related"),
+                "preferred": bool(code.get("preferred")),
+            })
+        descriptions = []
+        for description in service.concept_descriptions(concept):
+            term = description.get("term", "")
+            descriptions.append({
+                "description_id": description.get("description_id", ""),
+                "term": term,
+                "normalized_term": normalize_term(term),
+                "description_type": description.get("description_type", "synonym"),
+                "language": description.get("language", "zh-CN"),
+                "source": description.get("source", "local"),
+                "status": description.get("status", "active"),
+            })
+        concepts.append({
+            "concept_id": concept_id,
+            "term_type": concept.get("term_type", ""),
+            "preferred_name": concept.get("preferred_name", ""),
+            "definition_text": concept.get("definition", "") or "",
+            "concept_codes": codes,
+            "descriptions": descriptions,
+        })
+    rules = [
+        {
+            "rule_id": rule.get("id", ""),
+            "term_type": rule.get("term_type"),
+            "pattern_text": rule.get("pattern", ""),
+            "replacement_text": rule.get("replacement", "") or "",
+        }
+        for rule in service.rules
+    ]
+    return {
+        "contract_version": contract_version(),
+        "version": service.version,
+        "system_versions": service.system_versions,
+        "concepts": concepts,
+        "rules": rules,
+    }
 
 
 def contract_version():

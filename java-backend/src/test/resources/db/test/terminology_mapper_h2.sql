@@ -110,3 +110,22 @@ CREATE TABLE diagnosis_code_mapping (
     terminology_version VARCHAR(50),
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
+
+DROP TABLE IF EXISTS terminology_version;
+CREATE TABLE terminology_version (
+    version_id VARCHAR(50) PRIMARY KEY,
+    system_versions VARCHAR(4000),
+    status VARCHAR(20) NOT NULL DEFAULT 'active',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+DROP TABLE IF EXISTS terminology_rule;
+CREATE TABLE terminology_rule (
+    rule_id VARCHAR(100) NOT NULL,
+    term_type VARCHAR(50),
+    pattern_text VARCHAR(500) NOT NULL,
+    replacement_text VARCHAR(500),
+    terminology_version VARCHAR(50) NOT NULL,
+    active INT NOT NULL DEFAULT 1,
+    PRIMARY KEY (rule_id, terminology_version)
+);

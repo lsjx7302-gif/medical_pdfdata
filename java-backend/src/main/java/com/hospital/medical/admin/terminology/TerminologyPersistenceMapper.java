@@ -13,11 +13,27 @@ import com.hospital.medical.admin.terminology.dto.TerminologyMappingIcdUpdate;
 import com.hospital.medical.admin.terminology.dto.TerminologyMappingInsert;
 import com.hospital.medical.admin.terminology.dto.TerminologyMappingRow;
 import com.hospital.medical.admin.terminology.dto.TerminologyMappingUpdate;
+import com.hospital.medical.admin.terminology.dto.RuleRow;
 import com.hospital.medical.admin.terminology.dto.TerminologyPendingReviewRow;
 
 /** Write path for terminology mappings, reviews and diagnosis code mappings. */
 @Mapper
 public interface TerminologyPersistenceMapper {
+
+    int upsertVersion(
+            @Param("versionId") String versionId,
+            @Param("systemVersionsJson") String systemVersionsJson
+    );
+
+    int deactivateConcepts(@Param("version") String version);
+
+    int deleteConceptCodes(@Param("version") String version);
+
+    int deleteDescriptions(@Param("version") String version);
+
+    int deleteRules(@Param("version") String version);
+
+    int upsertRule(RuleRow row);
 
     int countConcept(
             @Param("conceptId") String conceptId,

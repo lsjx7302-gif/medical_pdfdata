@@ -75,3 +75,45 @@ class InternalDecisionPlanResponse(BaseModel):
     status: str
     decision: DecisionPlanDecision
     warnings: list[str] = Field(default_factory=list)
+
+
+class CatalogConceptCode(BaseModel):
+    system: str
+    code: str
+    version: str = ""
+    equivalence: str = "related"
+    preferred: bool = False
+
+
+class CatalogDescription(BaseModel):
+    description_id: str
+    term: str
+    normalized_term: str
+    description_type: str = "synonym"
+    language: str = "zh-CN"
+    source: str = "local"
+    status: str = "active"
+
+
+class CatalogConcept(BaseModel):
+    concept_id: str
+    term_type: str
+    preferred_name: str
+    definition_text: str = ""
+    concept_codes: list[CatalogConceptCode] = Field(default_factory=list)
+    descriptions: list[CatalogDescription] = Field(default_factory=list)
+
+
+class CatalogRule(BaseModel):
+    rule_id: str
+    term_type: str | None = None
+    pattern_text: str
+    replacement_text: str = ""
+
+
+class InternalCatalogResponse(BaseModel):
+    contract_version: int
+    version: str
+    system_versions: dict[str, str] = Field(default_factory=dict)
+    concepts: list[CatalogConcept] = Field(default_factory=list)
+    rules: list[CatalogRule] = Field(default_factory=list)

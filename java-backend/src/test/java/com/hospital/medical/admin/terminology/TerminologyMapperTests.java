@@ -22,6 +22,7 @@ import com.hospital.medical.admin.terminology.dto.TerminologyLearnedRow;
 import com.hospital.medical.admin.terminology.dto.TerminologyMappingIcdUpdate;
 import com.hospital.medical.admin.terminology.dto.TerminologyMappingInsert;
 import com.hospital.medical.admin.terminology.dto.TerminologyMappingRow;
+import com.hospital.medical.admin.terminology.dto.RuleRow;
 import com.hospital.medical.admin.terminology.dto.TerminologyMappingUpdate;
 import com.hospital.medical.admin.terminology.dto.TerminologyPendingReviewRow;
 
@@ -174,6 +175,106 @@ class TerminologyMapperTests {
                 1,
                 persistenceMapper.countDiagnosisCodeMapping(
                         "P-1", "高血压", "BA01", "2027"
+                )
+        );
+    }
+
+    @Test
+    void catalogVersionAndRulesUpsert() {
+        persistenceMapper.upsertVersion(
+                "v1", "{\"ICD-11-MMS\":\"2026-01\"}"
+        );
+        persistenceMapper.upsertVersion(
+                "v1", "{\"ICD-11-MMS\":\"2026-02\"}"
+        );
+        Map<String, Object> version = jdbcTemplate.queryForMap(
+                "SELECT system_versions, status FROM terminology_version "
+                        + "WHERE version_id = 'v1'"
+        );
+        assertEquals("{\"ICD-11-MMS\":\"2026-02\"}", version.get("system_versions"));
+        assertEquals("active", version.get("status"));
+
+        persistenceMapper.upsertRule(new RuleRow(
+                "r1", "disease", "^x", "", "v1"
+        ));
+        persistenceMapper.upsertRule(new RuleRow(
+                "r1", "disease", "^y", "", "v1"
+        ));
+        assertEquals(
+                1,
+                jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM terminology_rule", Integer.class
+                )
+        );
+        assertEquals(
+                "^y",
+                jdbcTemplate.queryForObject(
+                        "SELECT pattern_text FROM terminology_rule "
+                                + "WHERE rule_id = 'r1'",
+                        String.class
+                )
+        );
+    }
+
+    @Test
+    void catalogSnapshotHelpersDeactivateAndDelete() {
+        persistenceMapper.upsertConcept(new ConceptRow(
+                "LC-1", "disease", "高血压", "", "v1"
+        ));
+        persistenceMapper.upsertConceptCode(new ConceptCodeRow(
+                "LC-1", "v1", "ICD-10-CM", "I10", "2026", "equivalent", 1
+        ));
+        persistenceMapper.upsertDescription(new DescriptionRow(
+                "LC-1-D001", "LC-1", "v1", "高血压", "高血压"
+        ));
+        persistenceMapper.upsertRule(new RuleRow(
+                "r1", "disease", "^x", "", "v1"
+        ));
+
+        persistenceMapper.deactivateConcepts("v1");
+        persistenceMapper.deleteConceptCodes("v1");
+        persistenceMapper.deleteDescriptions("v1");
+        persistenceMapper.deleteRules("v1");
+
+        assertEquals(
+                0,
+                jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM terminology_concept "
+                                + "WHERE terminology_version = 'v1' AND active = 1",
+                        Integer.class
+                )
+        );
+        assertEquals(
+                0,
+                jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM terminology_concept_code "
+                                + "WHERE terminology_version = 'v1'",
+                        Integer.class
+                )
+        );
+        assertEquals(
+                0,
+                jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM terminology_description "
+                                + "WHERE terminology_version = 'v1'",
+                        Integer.class
+                )
+        );
+        assertEquals(
+                0,
+                jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM terminology_rule "
+                                + "WHERE terminology_version = 'v1'",
+                        Integer.class
+                )
+        );
+        assertEquals(
+                "高血压",
+                jdbcTemplate.queryForObject(
+                        "SELECT preferred_name FROM terminology_concept "
+                                + "WHERE concept_id = 'LC-1' "
+                                + "AND terminology_version = 'v1'",
+                        String.class
                 )
         );
     }

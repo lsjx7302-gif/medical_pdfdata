@@ -13,11 +13,17 @@ from pydantic import BaseModel, Field
 
 from api.internal_auth import require_internal_token
 from api.internal_schemas import (
+    InternalCatalogResponse,
     InternalDecisionPlanResponse,
     InternalExtractionResponse,
     InternalHealthResponse,
 )
-from api.stateless_service import contract_version, extract_payload, rebuild_payload
+from api.stateless_service import (
+    contract_version,
+    extract_payload,
+    rebuild_payload,
+    terminology_catalog_payload,
+)
 from api.uploads import save_upload_pdf
 from config.settings import load_api_config
 from core.knowledge.terminology_decision import build_decision_plan
@@ -112,6 +118,14 @@ def rebuild(request: RebuildRequest):
     if payload.get("status") != "success":
         raise HTTPException(status_code=422, detail=payload)
     return payload
+
+
+@router.get(
+    "/terminology/catalog",
+    response_model=InternalCatalogResponse,
+)
+def terminology_catalog():
+    return terminology_catalog_payload()
 
 
 @router.post(

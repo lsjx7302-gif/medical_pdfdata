@@ -37,6 +37,158 @@
         "title": "Body_extract_internal_v1_extract_post",
         "type": "object"
       },
+      "CatalogConcept": {
+        "properties": {
+          "concept_codes": {
+            "items": {
+              "$ref": "#/components/schemas/CatalogConceptCode"
+            },
+            "title": "Concept Codes",
+            "type": "array"
+          },
+          "concept_id": {
+            "title": "Concept Id",
+            "type": "string"
+          },
+          "definition_text": {
+            "default": "",
+            "title": "Definition Text",
+            "type": "string"
+          },
+          "descriptions": {
+            "items": {
+              "$ref": "#/components/schemas/CatalogDescription"
+            },
+            "title": "Descriptions",
+            "type": "array"
+          },
+          "preferred_name": {
+            "title": "Preferred Name",
+            "type": "string"
+          },
+          "term_type": {
+            "title": "Term Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "concept_id",
+          "term_type",
+          "preferred_name"
+        ],
+        "title": "CatalogConcept",
+        "type": "object"
+      },
+      "CatalogConceptCode": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "equivalence": {
+            "default": "related",
+            "title": "Equivalence",
+            "type": "string"
+          },
+          "preferred": {
+            "default": false,
+            "title": "Preferred",
+            "type": "boolean"
+          },
+          "system": {
+            "title": "System",
+            "type": "string"
+          },
+          "version": {
+            "default": "",
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "system",
+          "code"
+        ],
+        "title": "CatalogConceptCode",
+        "type": "object"
+      },
+      "CatalogDescription": {
+        "properties": {
+          "description_id": {
+            "title": "Description Id",
+            "type": "string"
+          },
+          "description_type": {
+            "default": "synonym",
+            "title": "Description Type",
+            "type": "string"
+          },
+          "language": {
+            "default": "zh-CN",
+            "title": "Language",
+            "type": "string"
+          },
+          "normalized_term": {
+            "title": "Normalized Term",
+            "type": "string"
+          },
+          "source": {
+            "default": "local",
+            "title": "Source",
+            "type": "string"
+          },
+          "status": {
+            "default": "active",
+            "title": "Status",
+            "type": "string"
+          },
+          "term": {
+            "title": "Term",
+            "type": "string"
+          }
+        },
+        "required": [
+          "description_id",
+          "term",
+          "normalized_term"
+        ],
+        "title": "CatalogDescription",
+        "type": "object"
+      },
+      "CatalogRule": {
+        "properties": {
+          "pattern_text": {
+            "title": "Pattern Text",
+            "type": "string"
+          },
+          "replacement_text": {
+            "default": "",
+            "title": "Replacement Text",
+            "type": "string"
+          },
+          "rule_id": {
+            "title": "Rule Id",
+            "type": "string"
+          },
+          "term_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Term Type"
+          }
+        },
+        "required": [
+          "rule_id",
+          "pattern_text"
+        ],
+        "title": "CatalogRule",
+        "type": "object"
+      },
       "DecisionPlanDecision": {
         "properties": {
           "comment_text": {
@@ -186,6 +338,45 @@
           }
         },
         "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "InternalCatalogResponse": {
+        "properties": {
+          "concepts": {
+            "items": {
+              "$ref": "#/components/schemas/CatalogConcept"
+            },
+            "title": "Concepts",
+            "type": "array"
+          },
+          "contract_version": {
+            "title": "Contract Version",
+            "type": "integer"
+          },
+          "rules": {
+            "items": {
+              "$ref": "#/components/schemas/CatalogRule"
+            },
+            "title": "Rules",
+            "type": "array"
+          },
+          "system_versions": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "System Versions",
+            "type": "object"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "contract_version",
+          "version"
+        ],
+        "title": "InternalCatalogResponse",
         "type": "object"
       },
       "InternalDecisionPlanResponse": {
@@ -746,6 +937,52 @@
           }
         },
         "summary": "Rebuild"
+      }
+    },
+    "/internal/v1/terminology/catalog": {
+      "get": {
+        "operationId": "terminology_catalog_internal_v1_terminology_catalog_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalCatalogResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Terminology Catalog"
       }
     },
     "/internal/v1/terminology/decision-plan": {

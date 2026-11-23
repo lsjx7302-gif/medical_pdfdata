@@ -24,6 +24,21 @@
 发布新版本时复制并更新知识库版本号；不要原地修改已经处理过历史数据所引用的版本号。
 数据库用 `(concept_id, terminology_version)` 保存概念快照，历史映射继续指向原版本。
 
+## catalog 导入（Java 管理后端）
+
+- Python 内部接口 `GET /internal/v1/terminology/catalog` 返回合并后的概念库：
+  `version` / `system_versions` / `concepts`（含 `concept_codes`、`descriptions`）/
+  `rules`。接口使用内部 service token，不写库。
+- Java 管理端（`ADMIN`）调用 `POST /api/v1/terminology/catalog/import` 导入：
+  - 写入 `terminology_version` / `terminology_concept` /
+    `terminology_concept_code` / `terminology_description` / `terminology_rule`；
+  - 按 `terminology_version` 做快照：未出现在新目录的概念置 `active=0`，
+    编码/描述/规则先清空再写入；
+  - 概念行不删除，避免破坏 `terminology_mapping` 外键；
+  - 写审计 `TERMINOLOGY_CATALOG_IMPORT`。
+- `assets/terminology/concepts.json` 仍是唯一源；Java 只负责导入和只读搜索，
+  不提供概念主数据 CRUD。
+
 ## 置信度与决策
 
 综合置信度由词面匹配、上下文和类型一致性组成：

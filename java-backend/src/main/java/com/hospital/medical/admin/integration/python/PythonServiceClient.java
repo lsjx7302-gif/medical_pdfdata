@@ -15,6 +15,7 @@ import org.springframework.web.util.UriComponentsBuilder;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.hospital.medical.admin.integration.python.dto.ExtractionPayload;
+import com.hospital.medical.admin.integration.python.dto.TerminologyCatalog;
 import com.hospital.medical.admin.integration.python.dto.TerminologyDecisionPlan;
 import com.hospital.medical.admin.integration.python.dto.TerminologyDecisionPlanRequest;
 
@@ -52,6 +53,33 @@ public class PythonServiceClient {
                 );
             }
             return plan;
+        } catch (RestClientResponseException exception) {
+            throw new PythonServiceException(
+                    exception.getStatusCode().value(),
+                    exception.getResponseBodyAsString()
+            );
+        } catch (ResourceAccessException exception) {
+            throw new PythonServiceException(
+                    502, "Python service unavailable: " + exception.getMessage()
+            );
+        }
+    }
+
+    /**
+     * Fetch the full terminology catalog. Java owns the MySQL import.
+     */
+    public TerminologyCatalog terminologyCatalog() {
+        try {
+            TerminologyCatalog catalog = restClient.get()
+                    .uri("/internal/v1/terminology/catalog")
+                    .retrieve()
+                    .body(TerminologyCatalog.class);
+            if (catalog == null) {
+                throw new PythonServiceException(
+                        502, "empty terminology catalog from Python"
+                );
+            }
+            return catalog;
         } catch (RestClientResponseException exception) {
             throw new PythonServiceException(
                     exception.getStatusCode().value(),

@@ -200,6 +200,7 @@ GET  /api/v1/terminology/reviews/{reviewId}
 POST /api/v1/terminology/reviews/{reviewId}/resolve   # REVIEWER/ADMIN
 POST /api/v1/terminology/reviews/enqueue-auto-approved # ADMIN
 GET  /api/v1/terminology/concepts?keyword=&limit=     # 只读概念搜索
+POST /api/v1/terminology/catalog/import               # ADMIN，从 Python 导入完整目录
 ```
 
 审核队列包含两类：
@@ -225,7 +226,14 @@ GET  /api/v1/terminology/concepts?keyword=&limit=     # 只读概念搜索
 
 > 当前样例库：3 条 `pending` + 62 条 `pending_confirmation`（62 个不同 auto_approved 术语）。审核前端尚未实现，目前通过 API/CLI 操作。
 
-`/internal/v1/terminology/catalog` 暂未实现；首期 Java 直接只读 `terminology_concept` 做概念搜索，概念主数据仍以 `assets/terminology/concepts.json` 为源。
+`POST /terminology/catalog/import` 调用 Python `/internal/v1/terminology/catalog`，把完整概念库导入 Java 管理的 MySQL 表：
+
+- 写入 `terminology_version` / `terminology_concept` / `terminology_concept_code` / `terminology_description` / `terminology_rule`；
+- 按 `terminology_version` 做快照同步：未出现在新目录的概念置 `active=0`，编码/描述/规则先清空再写入；
+- 概念行不删除，避免破坏 `terminology_mapping` 外键；
+- 写审计 `TERMINOLOGY_CATALOG_IMPORT`。
+
+`assets/terminology/concepts.json` 仍是唯一源；Java 只负责导入和只读搜索，不提供概念主数据 CRUD。
 
 ## Artifact 与审计
 
@@ -362,8 +370,7 @@ clinical_indicator 19 / diagnosis_info 47 / lab_info 406
 
 ## 规划
 
-- 面向业务的直接 CRUD 路由（血压/诊断/检验/事件/患者）。
-- 用户/角色管理 API。
-- 术语概念 `catalog` 导入与主数据维护。
+- 审核前端（医护审核队列）。
+- 术语概念主数据维护（增删改；当前只有导入和只读搜索）。
 - CSV artifact（JSON artifact 已支持）。
 - 详见 [`../docs/管理后端实施方案.md`](../docs/管理后端实施方案.md)。
