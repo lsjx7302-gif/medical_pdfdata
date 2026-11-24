@@ -1305,7 +1305,7 @@ python tools\docs\build_project_qa_docx.py       # 项目问答 docx
 
 - 新增 `frontend/`：Vue 3 + Vite + TypeScript + Element Plus + Pinia + Router；
   登录/刷新/登出、路由守卫、角色菜单、工作台、患者/住院只读页已可用；
-  抽取/审核/修正/重建/术语/用户/审计/系统页已建导航与权限占位。
+  抽取/修正/重建/术语/用户/审计/系统页已建导航与权限占位；审核工作台在 M2 实现。
 - 权限集中在 `frontend/src/auth/permissions.ts` 的 `can()` + feature flags；
   页面禁止散落角色判断；5 个 Vitest 覆盖临时矩阵和 flag。
 - 后端新增：
@@ -1318,5 +1318,15 @@ python tools\docs\build_project_qa_docx.py       # 项目问答 docx
 - 验证：Java `mvn test` 168 个用例，0 失败（11 个条件集成测试跳过）；前端
   `npm run build` 通过、5 个 Vitest 通过；冒烟 dashboard summary、review context、
   OpenAPI 均 200。
-- 未完成：任务书 v0.2；审核工作台、抽取管理、修正/重建、术语、用户、审计页面；
-  BE-10~BE-15 支撑接口。
+- 未完成：抽取管理、修正/重建、术语、用户、审计页面；BE-10~BE-15 支撑接口。
+
+## 18. M2 审核工作台基础（2026-11-24）
+
+- 审核队列：状态/任务类型/患者/住院筛选、统计卡片、分页、ADMIN 同步任务。
+- 审核详情：任务证据/rule_codes、患者/visit、归档状态、匹配临床行、诊断 ICD 患者级列表。
+- 审核动作：认领、提交结论、驳回、重开、备注；带修正审核支持
+  BP/诊断/检验/事件/患者字段和 UPSERT/DELETE/APPEND，提交后走
+  `manual_change` + rebuild。
+- 修正字段/操作集中在 `frontend/src/views/reviews/correction.ts`；前端 11 个单测。
+- 真实 API 冒烟：OPEN → CLAIMED → RESOLVED → context → OPEN。
+- 仍未完成：直接 CRUD 弹窗、artifact 下载、用户管理页；抽取/术语/审计/系统页面。

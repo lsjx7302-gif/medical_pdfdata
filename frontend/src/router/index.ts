@@ -9,6 +9,8 @@ import PatientDetailView from '@/views/patients/PatientDetailView.vue'
 import VisitListView from '@/views/visits/VisitListView.vue'
 import VisitDetailView from '@/views/visits/VisitDetailView.vue'
 import PlaceholderView from '@/views/PlaceholderView.vue'
+import ReviewListView from '@/views/reviews/ReviewListView.vue'
+import ReviewDetailView from '@/views/reviews/ReviewDetailView.vue'
 import ForbiddenView from '@/views/ForbiddenView.vue'
 
 declare module 'vue-router' {
@@ -70,23 +72,13 @@ const routes: RouteRecordRaw[] = [
       },
       {
         path: 'reviews',
-        component: PlaceholderView,
-        meta: {
-          title: '审核工作台',
-          description: '审核队列、任务详情、认领/通过/驳回/修正。计划在 M2 交付。',
-          milestone: 'M2',
-          action: 'review.read'
-        }
+        component: ReviewListView,
+        meta: { title: '审核工作台', action: 'review.read' }
       },
       {
         path: 'reviews/:reviewId',
-        component: PlaceholderView,
-        meta: {
-          title: '审核任务详情',
-          description: '任务证据、关联临床行、修正与重建结果。计划在 M2 交付。',
-          milestone: 'M2',
-          action: 'review.read'
-        }
+        component: ReviewDetailView,
+        meta: { title: '审核任务详情', action: 'review.read' }
       },
       {
         path: 'manual-changes',
