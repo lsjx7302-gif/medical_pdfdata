@@ -17,6 +17,19 @@ describe('review correction helpers', () => {
     expect(correctionFields('DIAGNOSIS_ICD11')).toEqual([])
   })
 
+  it('uses the ICD-11 payload key understood by the manual overlay', () => {
+    const diagnosisFields = correctionFields('DIAGNOSIS')
+    expect(diagnosisFields.some((field) => field.key === 'icd11_code'))
+      .toBe(true)
+    expect(diagnosisFields.some((field) => field.key === 'diagnosis_code'))
+      .toBe(false)
+    expect(buildCorrectionPayload(
+      'DIAGNOSIS',
+      { normalized_diagnosis: '', icd11_code: ' BA00 ' },
+      'UPSERT'
+    )).toEqual({ icd11_code: 'BA00' })
+  })
+
   it('drops blank values from the payload', () => {
     expect(buildCorrectionPayload(
       'BP',

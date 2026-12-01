@@ -22,7 +22,7 @@ const BP_FIELDS: CorrectionField[] = [
 
 const DIAGNOSIS_FIELDS: CorrectionField[] = [
   { key: 'normalized_diagnosis', label: '诊断内容' },
-  { key: 'diagnosis_code', label: 'ICD-11 编码' },
+  { key: 'icd11_code', label: 'ICD-11 编码' },
   {
     key: 'diagnosis_status',
     label: '诊断状态',

@@ -1400,3 +1400,14 @@ python tools\docs\build_project_qa_docx.py       # 项目问答 docx
   enqueue 0 条、概念库 50 行/搜索 3 行、目录导入按钮可见；控制台无报错。
 - 仍未完成：抽取管理（BE-10）、learned 列表（BE-12）、catalog 状态（BE-15）、
   系统状态。
+
+## 24. 修复审核修正 ICD-11 字段（2026-12-01）
+
+- 根因：前端 `domain/correction.ts` 的诊断字段 key 是 `diagnosis_code`，
+  而 Python `core/manual_overlay.py` 实际读取 `icd11_code`，导致审核修正中的
+  ICD-11 编码被静默忽略。
+- 修复：字段 key 改为 `icd11_code`；`ClinicalCrudDialog` 移除临时的 key 映射；
+  新增前端回归测试，直接校验 `correctionFields('DIAGNOSIS')` 和
+  `buildCorrectionPayload` 的输出。
+- 验证：前端 `npm run build` 通过、17 个 Vitest 通过；Python
+  `test_diagnosis_icd_override_reaches_report_row` 通过。

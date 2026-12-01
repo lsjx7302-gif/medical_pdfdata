@@ -49,17 +49,9 @@ const title = computed(
   () => `${props.mode === 'create' ? '新增' : '编辑'}${entityLabel.value}`
 )
 
-const fields = computed<CorrectionField[]>(() => {
-  const base = correctionFields(props.entityType)
-  if (props.entityType !== 'DIAGNOSIS') {
-    return base
-  }
-  return base.map((field) =>
-    field.key === 'diagnosis_code'
-      ? { ...field, key: 'icd11_code', label: 'ICD-11 编码' }
-      : field
-  )
-})
+const fields = computed<CorrectionField[]>(() =>
+  correctionFields(props.entityType)
+)
 
 const requiredKeys = computed<string[]>(() => {
   if (props.mode !== 'create') {
