@@ -65,17 +65,29 @@ VITE_FEATURE_SYSTEM_STATUS=false
 | JSON/CSV artifact | ❌ | ✅ | ✅ |
 | 审核同步 / 用户管理 / 审计 / catalog 导入 | ❌ | ❌ | ✅ |
 
-## 页面状态（M0）
+## 页面状态
 
 | 模块 | 状态 |
 |---|---|
 | 登录/刷新/登出、角色菜单、权限守卫 | ✅ |
 | 工作台基础统计 | ✅ |
 | 患者列表/详情/报表行 | ✅ |
+| 患者信息编辑 | ✅ REVIEWER/ADMIN |
 | 住院列表/详情/临床数据 | ✅ |
+| 直接 CRUD（血压/诊断/检验/事件） | ✅ REVIEWER/ADMIN |
+| 住院归档下载（JSON/CSV） | ✅ REVIEWER/ADMIN |
 | 审核工作台 | ✅ 队列/详情/认领/通过/驳回/重开/评论/修正+rebuild |
+| 用户管理 | ✅ 列表/搜索/新建/编辑/启停/重置密码（ADMIN） |
 | 抽取管理 | 占位，M3 |
-| 修正/重建/术语/用户/审计/系统 | 占位，M3 |
+| 修正/重建/术语/审计/系统 | 占位，M3 |
+
+## 样式
+
+统一使用 **Element Plus 组件 + CSS 变量**，不引入其他 UI 库。
+
+- 主题色、圆角、布局尺寸集中在 `src/styles.css` 的 `:root`；
+- 页面优先使用 Element Plus 组件（`el-card`、`el-statistic`、`el-table` 等）和 `styles.css` 里的既有类名；
+- 不在页面里散落硬编码品牌色，后续换肤只改 CSS 变量。
 
 ## 脚本
 

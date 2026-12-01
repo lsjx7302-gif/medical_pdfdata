@@ -2,6 +2,7 @@
 import { reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
+import { FirstAidKit } from '@element-plus/icons-vue'
 import { useAuthStore } from '@/stores/auth'
 import { errorMessage } from '@/api/client'
 
@@ -36,7 +37,13 @@ async function submit(): Promise<void> {
 <template>
   <div class="login-page">
     <el-card class="login-card">
-      <h1>医疗数据管理</h1>
+      <div class="login-brand">
+        <span class="brand-mark">
+          <el-icon><FirstAidKit /></el-icon>
+        </span>
+        <span class="brand-text">医疗数据管理</span>
+      </div>
+      <h1>登录控制台</h1>
       <p class="muted">请使用管理员分配的账号登录</p>
       <el-form label-position="top" @submit.prevent="submit">
         <el-form-item label="用户名">

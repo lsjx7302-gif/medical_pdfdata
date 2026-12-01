@@ -1327,6 +1327,48 @@ python tools\docs\build_project_qa_docx.py       # 项目问答 docx
 - 审核动作：认领、提交结论、驳回、重开、备注；带修正审核支持
   BP/诊断/检验/事件/患者字段和 UPSERT/DELETE/APPEND，提交后走
   `manual_change` + rebuild。
-- 修正字段/操作集中在 `frontend/src/views/reviews/correction.ts`；前端 11 个单测。
+- 修正字段/操作集中在 `frontend/src/domain/correction.ts`（2026-12-01 从
+  `views/reviews/correction.ts` 移入 domain）；前端 16 个单测。
 - 真实 API 冒烟：OPEN → CLAIMED → RESOLVED → context → OPEN。
-- 仍未完成：直接 CRUD 弹窗、artifact 下载、用户管理页；抽取/术语/审计/系统页面。
+- 仍未完成：直接 CRUD 弹窗、artifact 下载；抽取/术语/审计/系统页面。
+
+## 19. Element Plus 样式统一 + M2 用户管理（2026-12-01）
+
+- 样式统一（仅 Element Plus + CSS 变量，未引入新依赖）：
+  医疗蓝主题 `#1677ff`、统一圆角/卡片/表格样式、可折叠侧边栏、面包屑、
+  用户头像下拉、工作台渐变横幅与统计卡片、登录页品牌化，新增 `favicon.svg`。
+- FE-14 用户管理：列表/搜索/角色筛选、新建用户、编辑显示名/角色、
+  启用/停用、重置密码；仅 ADMIN 可见，权限仍由后端 `@PreAuthorize` 强制。
+- 验证：`npm run build` 通过、11 个 Vitest 通过；无头 Edge 实测
+  创建 → 编辑 → 重置密码（新密码可登录）→ 停用（登录 401），控制台无报错。
+- 仍未完成：直接 CRUD 弹窗、artifact 下载；抽取/修正/重建/术语/审计/系统页面。
+
+## 20. M2 artifact 下载（2026-12-01）
+
+- 住院详情新增「下载归档」下拉：完整 JSON、报表行 JSON、原始抽取 JSON、
+  修正前原始 JSON、CSV 压缩包（Excel）。
+- 新增 `downloadVisitArtifact` / `downloadVisitCsv`（`responseType: 'blob'`）、
+  `fileNameFromDisposition`（支持 RFC 5987 UTF-8 文件名）和 `saveBlob`。
+- Blob 错误响应单独解析后端 `{code,message,details}`，避免下载失败只显示通用错误。
+- 权限：按钮受 `can('artifact.download')` 控制，后端仍为 REVIEWER/ADMIN。
+- 验证：`npm run build` 通过、16 个 Vitest 通过；真实 API 下载
+  `V-99D2E0C1EB-json.json`（581,923 字节）与 `V-99D2E0C1EB-csv.zip`
+  （5,377 字节，ZIP 魔数 PK）成功，控制台无报错。
+- 仍未完成：直接 CRUD 弹窗；抽取/修正/重建/术语/审计/系统页面。
+
+## 21. M2 直接 CRUD（2026-12-01）
+
+- 字段/表单复用：`frontend/src/domain/correction.ts`（从 reviews 移入）、
+  `ClinicalCrudDialog.vue`、`api/crud.ts`。
+- 住院详情：血压/诊断/检验支持新增、编辑、删除；事件支持编辑、删除；
+  患者详情支持编辑患者信息。所有写操作走 `manual_change`，默认同步 rebuild。
+- 管理查询过滤 `is_suppressed=1` 的临床行（blood_pressure / diagnosis /
+  lab_info / medical_event），删除后不再出现在管理列表；报表层原本已排除。
+- H2 测试 schema 同步补 `is_suppressed INT NOT NULL DEFAULT 0`。
+- 验证：前端 `npm run build` 通过、16 个 Vitest；真实 API 冒烟
+  BP 199/88 新增 → 编辑科室 → 删除，三次 rebuild 均 SUCCESS，控制台无报错；
+  删除后 management API 不再返回该行。患者编辑对话框预填与保存重建通过。
+  Java `mvn test` 168 个用例通过（11 个条件集成测试跳过）。
+- 本地联调：Java `MEDICAL_PYTHON_SERVICE_TOKEN` 与 Python
+  `MEDICAL_INTERNAL_SERVICE_TOKEN` 必须一致；具体值只放本地 `.env`，不提交。
+- 仍未完成：抽取/修正/重建/术语/审计/系统页面。

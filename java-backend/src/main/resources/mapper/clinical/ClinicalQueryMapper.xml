@@ -75,6 +75,7 @@
                page_end, source_start, source_end, confidence
         FROM medical_event
         WHERE visit_id = #{visitId}
+          AND is_suppressed = 0
         ORDER BY source_start
     </select>
 
@@ -107,18 +108,21 @@
     <select id="selectBloodPressures" resultType="java.util.LinkedHashMap">
         SELECT * FROM blood_pressure
         WHERE visit_id = #{visitId}
+          AND is_suppressed = 0
         ORDER BY measurement_time
     </select>
 
     <select id="selectDiagnoses" resultType="java.util.LinkedHashMap">
         SELECT * FROM `diagnosis`
         WHERE visit_id = #{visitId}
+          AND is_suppressed = 0
         ORDER BY diagnosis_time
     </select>
 
     <select id="selectLabs" resultType="java.util.LinkedHashMap">
         SELECT * FROM lab_info
         WHERE patient_id = #{patientId}
+          AND is_suppressed = 0
         ORDER BY measurement_time
     </select>
 

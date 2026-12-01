@@ -21,7 +21,7 @@ import {
   correctionOperations,
   parseJsonValue,
   ruleCodes
-} from './correction'
+} from '@/domain/correction'
 
 const route = useRoute()
 const router = useRouter()

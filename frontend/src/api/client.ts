@@ -89,3 +89,30 @@ export function errorMessage(error: unknown): string {
   }
   return error instanceof Error ? error.message : '请求失败'
 }
+
+/**
+ * Blob downloads turn error responses into Blobs, so the normal
+ * `errorMessage` cannot read the backend `{code,message,details}` body.
+ */
+export async function blobErrorMessage(error: unknown): Promise<string> {
+  if (axios.isAxiosError(error) && error.response?.data instanceof Blob) {
+    const status = error.response.status
+    try {
+      const text = await error.response.data.text()
+      const data = JSON.parse(text) as {
+        message?: string
+        error?: string
+        detail?: string
+      }
+      return (
+        data.message ||
+        data.error ||
+        data.detail ||
+        `下载失败（HTTP ${status}）`
+      )
+    } catch {
+      return `下载失败（HTTP ${status}）`
+    }
+  }
+  return errorMessage(error)
+}

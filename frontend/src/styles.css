@@ -1,7 +1,37 @@
+/* =========================================================
+   医疗数据管理控制台 — Element Plus 主题与全局样式
+   仅使用 Element Plus 组件与 CSS 变量，不引入其他 UI 库。
+   ========================================================= */
+
 :root {
-  font-family: Inter, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
-  color: #1f2937;
-  background: #f5f7fa;
+  /* Element Plus 主色：医疗蓝 */
+  --el-color-primary: #1677ff;
+  --el-color-primary-light-3: #5ca0ff;
+  --el-color-primary-light-5: #8bbbff;
+  --el-color-primary-light-7: #b9d6ff;
+  --el-color-primary-light-8: #d0e4ff;
+  --el-color-primary-light-9: #e8f1ff;
+  --el-color-primary-dark-2: #125fcc;
+  --el-border-radius-base: 8px;
+  --el-border-radius-small: 6px;
+
+  /* 应用级设计变量 */
+  --app-bg: #f2f5fa;
+  --app-surface: #ffffff;
+  --app-text: #1f2937;
+  --app-text-muted: #6b7280;
+  --app-border: #e5eaf2;
+  --app-header-height: 60px;
+  --app-aside-width: 224px;
+  --app-aside-collapsed-width: 64px;
+  --app-shadow: 0 8px 24px rgba(15, 35, 70, 0.06);
+
+  color: var(--app-text);
+  background: var(--app-bg);
+  font-family: Inter, "PingFang SC", "Microsoft YaHei", system-ui,
+    -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 html,
@@ -11,33 +41,103 @@ body,
   margin: 0;
 }
 
+body {
+  background: var(--app-bg);
+}
+
+/* ---------- Element Plus 全局微调 ---------- */
+
+.el-card {
+  border-radius: 12px;
+  border-color: var(--app-border);
+}
+
+.el-card__header {
+  border-bottom-color: var(--app-border);
+  font-weight: 600;
+}
+
+.el-table th.el-table__cell {
+  background: #f7f9fc;
+  color: #4b5563;
+  font-weight: 600;
+}
+
+.el-table .el-table__row:hover > td.el-table__cell {
+  background: #f5f9ff;
+}
+
+/* ---------- 应用骨架 ---------- */
+
 .app-shell {
   height: 100vh;
 }
 
 .app-aside {
-  background: #001529;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
   color: #fff;
+  background: linear-gradient(180deg, #0b1c33 0%, #0e2a4d 100%);
+  transition: width 0.2s ease;
 }
 
 .brand {
   display: flex;
   align-items: center;
-  height: 56px;
-  padding: 0 20px;
+  gap: 10px;
+  height: var(--app-header-height);
+  padding: 0 18px;
   color: #fff;
   font-size: 15px;
   font-weight: 600;
   letter-spacing: 0.04em;
+  flex-shrink: 0;
+}
+
+.brand-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: linear-gradient(135deg, #1677ff, #3ec6c0);
+  color: #fff;
+  font-size: 18px;
+  flex-shrink: 0;
+  box-shadow: 0 4px 12px rgba(22, 119, 255, 0.35);
+}
+
+.brand-text {
+  white-space: nowrap;
+}
+
+.app-aside.is-collapsed .brand {
+  padding: 0;
+  justify-content: center;
+}
+
+.app-aside.is-collapsed .brand-text,
+.app-aside.is-collapsed .aside-footer {
+  display: none;
 }
 
 .app-menu {
+  flex: 1;
+  padding: 8px;
+  overflow-x: hidden;
+  overflow-y: auto;
   border-right: none;
   background: transparent;
 }
 
 .app-menu .el-menu-item,
 .app-menu .el-sub-menu__title {
+  height: 44px;
+  line-height: 44px;
+  margin: 2px 0;
+  border-radius: 8px;
   color: rgba(255, 255, 255, 0.72);
 }
 
@@ -49,40 +149,135 @@ body,
 
 .app-menu .el-menu-item.is-active {
   color: #fff;
-  background: #1677ff;
+  background: linear-gradient(90deg, #1677ff, #2f8bff);
+  box-shadow: 0 6px 16px rgba(22, 119, 255, 0.32);
 }
+
+.app-menu .el-sub-menu.is-active > .el-sub-menu__title {
+  color: #fff;
+}
+
+.app-aside:not(.is-collapsed) .app-menu .el-sub-menu .el-menu-item {
+  min-width: 0;
+  padding-left: 48px !important;
+}
+
+.app-aside.is-collapsed .app-menu .el-menu-item,
+.app-aside.is-collapsed .app-menu .el-sub-menu__title {
+  padding: 0 !important;
+  justify-content: center;
+}
+
+.aside-footer {
+  padding: 14px 18px;
+  color: rgba(255, 255, 255, 0.4);
+  font-size: 12px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* ---------- 顶栏 ---------- */
 
 .app-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  background: #fff;
-  border-bottom: 1px solid #e5e7eb;
+  height: var(--app-header-height);
+  padding: 0 20px;
+  background: rgba(255, 255, 255, 0.92);
+  border-bottom: 1px solid var(--app-border);
+  backdrop-filter: blur(8px);
 }
 
-.page-title {
-  font-size: 16px;
+.header-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.collapse-button {
+  color: #4b5563;
+  font-size: 18px;
+}
+
+.header-breadcrumb {
+  font-size: 13px;
+}
+
+.header-breadcrumb .el-breadcrumb__inner {
+  color: var(--app-text-muted);
+  font-weight: 500;
+}
+
+.header-breadcrumb .el-breadcrumb__item:last-child .el-breadcrumb__inner {
+  color: var(--app-text);
   font-weight: 600;
 }
 
 .user-chip {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
+  padding: 5px 10px 5px 5px;
+  border-radius: 10px;
   cursor: pointer;
-  color: #374151;
+  color: var(--app-text);
+  transition: background 0.15s ease;
 }
 
+.user-chip:hover {
+  background: #f2f5fa;
+}
+
+.avatar {
+  background: linear-gradient(135deg, #1677ff, #3ec6c0);
+  color: #fff;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.user-meta {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+
+.user-name {
+  color: var(--app-text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.user-role {
+  color: var(--app-text-muted);
+  font-size: 11px;
+}
+
+.user-caret {
+  color: #9ca3af;
+  font-size: 12px;
+}
+
+/* ---------- 主内容区 ---------- */
+
 .app-main {
-  padding: 20px;
-  background: #f5f7fa;
+  padding: 24px;
+  background: var(--app-bg);
   overflow: auto;
+}
+
+.page-title {
+  color: var(--app-text);
+  font-size: 18px;
+  font-weight: 600;
 }
 
 .card-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
 }
 
 .pager {
@@ -94,39 +289,15 @@ body,
   cursor: pointer;
 }
 
-.login-page {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 100vh;
-  background: linear-gradient(135deg, #0f172a, #1d4ed8);
-}
-
-.login-card {
-  width: 380px;
-  padding: 8px;
-}
-
-.login-card h1 {
-  margin: 0 0 8px;
-  font-size: 22px;
-}
-
 .muted,
 .hint {
-  color: #6b7280;
+  color: var(--app-text-muted);
   font-size: 13px;
 }
 
-.login-button {
-  width: 100%;
-  margin-top: 8px;
-}
-
-.stat-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: 16px;
+.muted-text {
+  color: var(--app-text-muted);
+  font-size: 13px;
 }
 
 .detail-header {
@@ -140,39 +311,22 @@ body,
   margin-top: 16px;
 }
 
-.muted-text {
-  color: #6b7280;
-  font-size: 13px;
-}
-
-.review-stats {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  gap: 12px;
-  margin-bottom: 16px;
-}
-
 .filter-bar {
   margin-bottom: 8px;
+}
+
+.tab-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
 }
 
 .detail-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
   gap: 16px;
-}
-
-.json-preview {
-  margin: 0;
-  padding: 12px;
-  background: #0f172a;
-  color: #e2e8f0;
-  border-radius: 6px;
-  max-height: 320px;
-  overflow: auto;
-  font-size: 12px;
-  line-height: 1.5;
-  white-space: pre-wrap;
 }
 
 .action-row {
@@ -186,8 +340,263 @@ body,
   margin: 0 6px 6px 0;
 }
 
-@media (max-width: 768px) {
-  .app-aside {
+.json-preview {
+  margin: 0;
+  padding: 12px;
+  background: #0f172a;
+  color: #e2e8f0;
+  border-radius: 8px;
+  max-height: 320px;
+  overflow: auto;
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+
+/* ---------- 工作台 ---------- */
+
+.welcome-banner {
+  position: relative;
+  overflow: hidden;
+  border: none;
+  background: linear-gradient(120deg, #0e3f8c 0%, #1677ff 58%, #2fbcb4 100%);
+  color: #fff;
+}
+
+.welcome-banner::before {
+  content: "";
+  position: absolute;
+  top: -90px;
+  right: -60px;
+  width: 260px;
+  height: 260px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.12);
+  pointer-events: none;
+}
+
+.welcome-banner::after {
+  content: "";
+  position: absolute;
+  right: 90px;
+  bottom: -110px;
+  width: 200px;
+  height: 200px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.08);
+  pointer-events: none;
+}
+
+.welcome-banner .el-card__body {
+  position: relative;
+  z-index: 1;
+  padding: 28px;
+}
+
+.welcome-title {
+  margin: 0 0 6px;
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.welcome-sub {
+  margin: 0 0 18px;
+  color: rgba(255, 255, 255, 0.82);
+  font-size: 13px;
+}
+
+.welcome-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.welcome-actions .el-button {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(255, 255, 255, 0.35);
+}
+
+.welcome-actions .el-button:hover,
+.welcome-actions .el-button:focus {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.24);
+  border-color: #fff;
+}
+
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 16px;
+}
+
+.stat-card {
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.stat-card.is-clickable {
+  cursor: pointer;
+}
+
+.stat-card.is-clickable:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--app-shadow);
+}
+
+.stat-content {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.stat-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  font-size: 22px;
+  flex-shrink: 0;
+}
+
+.stat-icon.blue {
+  color: #1677ff;
+  background: #e8f1ff;
+}
+
+.stat-icon.teal {
+  color: #0f9b8e;
+  background: #e6f7f5;
+}
+
+.stat-icon.amber {
+  color: #d97706;
+  background: #fff7e6;
+}
+
+.stat-icon.rose {
+  color: #d6455d;
+  background: #fdeef0;
+}
+
+.stat-body {
+  min-width: 0;
+}
+
+.stat-body .el-statistic__head {
+  margin-bottom: 2px;
+  color: var(--app-text-muted);
+  font-size: 13px;
+}
+
+.stat-body .el-statistic__number {
+  color: var(--app-text);
+  font-size: 26px;
+  font-weight: 700;
+}
+
+.mini-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 16px;
+}
+
+.mini-stat .el-card__body {
+  padding: 16px 18px;
+}
+
+.mini-stat-label {
+  color: var(--app-text-muted);
+  font-size: 13px;
+}
+
+.mini-stat-value {
+  margin-top: 4px;
+  color: var(--app-text);
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.mini-stat-value.is-danger {
+  color: #d6455d;
+}
+
+/* ---------- 登录页 ---------- */
+
+.login-page {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  padding: 24px;
+  background:
+    radial-gradient(circle at 15% 20%, rgba(22, 119, 255, 0.32), transparent 42%),
+    radial-gradient(circle at 85% 80%, rgba(62, 198, 192, 0.22), transparent 40%),
+    #081627;
+}
+
+.login-card {
+  width: 400px;
+  max-width: 100%;
+  border: none;
+  border-radius: 16px;
+  box-shadow: 0 24px 64px rgba(2, 12, 30, 0.45);
+}
+
+.login-card .el-card__body {
+  padding: 28px;
+}
+
+.login-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.login-brand .brand-mark {
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  font-size: 22px;
+}
+
+.login-brand .brand-text {
+  color: var(--app-text);
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.login-card h1 {
+  margin: 0 0 6px;
+  color: var(--app-text);
+  font-size: 22px;
+}
+
+.login-card .muted {
+  margin: 0 0 20px;
+}
+
+.login-button {
+  width: 100%;
+  margin-top: 8px;
+}
+
+/* ---------- 审核工作台 ---------- */
+
+.review-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+/* ---------- 响应式 ---------- */
+
+@media (max-width: 900px) {
+  .app-aside:not(.is-collapsed) {
     width: 180px !important;
   }
 
@@ -196,6 +605,28 @@ body,
   }
 
   .app-main {
+    padding: 16px;
+  }
+}
+
+@media (max-width: 640px) {
+  .header-breadcrumb {
+    display: none;
+  }
+
+  .user-meta {
+    display: none;
+  }
+
+  .app-main {
     padding: 12px;
+  }
+
+  .welcome-banner .el-card__body {
+    padding: 20px;
+  }
+
+  .welcome-title {
+    font-size: 19px;
   }
 }

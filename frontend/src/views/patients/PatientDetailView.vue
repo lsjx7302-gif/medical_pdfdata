@@ -5,13 +5,17 @@ import { getPatient } from '@/api/clinical'
 import { errorMessage } from '@/api/client'
 import type { Row } from '@/api/types'
 import JsonTable from '@/components/JsonTable.vue'
+import ClinicalCrudDialog from '@/components/ClinicalCrudDialog.vue'
+import { usePermission } from '@/composables/usePermission'
 
 const route = useRoute()
 const router = useRouter()
+const { can } = usePermission()
 const patientId = computed(() => String(route.params.patientId ?? ''))
 const detail = ref<Record<string, unknown> | null>(null)
 const loading = ref(false)
 const error = ref('')
+const editorVisible = ref(false)
 
 const patient = computed(
   () => (detail.value?.patient ?? {}) as Record<string, unknown>
@@ -61,7 +65,20 @@ onMounted(load)
     />
 
     <el-card v-if="detail">
-      <template #header>患者信息</template>
+      <template #header>
+        <div class="card-header">
+          <span>患者信息</span>
+          <el-button
+            v-if="can('patient.edit')"
+            type="primary"
+            plain
+            size="small"
+            @click="editorVisible = true"
+          >
+            编辑患者
+          </el-button>
+        </div>
+      </template>
       <el-descriptions :column="3" border>
         <el-descriptions-item label="患者编号">
           {{ patient.patient_id }}
@@ -118,5 +135,14 @@ onMounted(load)
         </el-tab-pane>
       </el-tabs>
     </el-card>
+
+    <ClinicalCrudDialog
+      v-model="editorVisible"
+      entity-type="PATIENT"
+      mode="edit"
+      :row="patient"
+      :patient-id="patientId"
+      @saved="load"
+    />
   </div>
 </template>

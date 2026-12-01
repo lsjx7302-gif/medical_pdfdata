@@ -11,6 +11,7 @@ import VisitDetailView from '@/views/visits/VisitDetailView.vue'
 import PlaceholderView from '@/views/PlaceholderView.vue'
 import ReviewListView from '@/views/reviews/ReviewListView.vue'
 import ReviewDetailView from '@/views/reviews/ReviewDetailView.vue'
+import UserListView from '@/views/users/UserListView.vue'
 import ForbiddenView from '@/views/ForbiddenView.vue'
 
 declare module 'vue-router' {
@@ -132,13 +133,8 @@ const routes: RouteRecordRaw[] = [
       },
       {
         path: 'users',
-        component: PlaceholderView,
-        meta: {
-          title: '用户管理',
-          description: '创建账号、分配角色、启停与重置密码。计划在 M2 交付。',
-          milestone: 'M2',
-          action: 'user.manage'
-        }
+        component: UserListView,
+        meta: { title: '用户管理', action: 'user.manage' }
       },
       {
         path: 'audit',
