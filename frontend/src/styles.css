@@ -132,6 +132,20 @@ body {
   background: transparent;
 }
 
+/* Nested submenu must stay dark; Element Plus defaults it to white. */
+.app-menu .el-menu {
+  background: transparent;
+}
+
+.app-menu .el-sub-menu .el-menu-item {
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.app-menu .el-sub-menu .el-menu-item:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.08);
+}
+
 .app-menu .el-menu-item,
 .app-menu .el-sub-menu__title {
   height: 44px;
@@ -321,6 +335,12 @@ body {
   justify-content: space-between;
   gap: 12px;
   margin-bottom: 10px;
+}
+
+.drawer-title {
+  margin: 18px 0 8px;
+  color: var(--app-text);
+  font-size: 14px;
 }
 
 .detail-grid {

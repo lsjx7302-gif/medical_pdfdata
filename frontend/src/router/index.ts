@@ -12,6 +12,12 @@ import PlaceholderView from '@/views/PlaceholderView.vue'
 import ReviewListView from '@/views/reviews/ReviewListView.vue'
 import ReviewDetailView from '@/views/reviews/ReviewDetailView.vue'
 import UserListView from '@/views/users/UserListView.vue'
+import ManualChangeListView from '@/views/manualchanges/ManualChangeListView.vue'
+import RebuildListView from '@/views/rebuilds/RebuildListView.vue'
+import AuditLogListView from '@/views/audit/AuditLogListView.vue'
+import TerminologyReviewListView from '@/views/terminology/TerminologyReviewListView.vue'
+import ConceptLibraryView from '@/views/terminology/ConceptLibraryView.vue'
+import CatalogView from '@/views/terminology/CatalogView.vue'
 import ForbiddenView from '@/views/ForbiddenView.vue'
 
 declare module 'vue-router' {
@@ -83,53 +89,28 @@ const routes: RouteRecordRaw[] = [
       },
       {
         path: 'manual-changes',
-        component: PlaceholderView,
-        meta: {
-          title: '修正管理',
-          description: '人工修正列表、孤儿修正、退役与恢复。计划在 M3 交付。',
-          milestone: 'M3',
-          action: 'manualchange.read'
-        }
+        component: ManualChangeListView,
+        meta: { title: '修正管理', action: 'manualchange.read' }
       },
       {
         path: 'rebuilds',
-        component: PlaceholderView,
-        meta: {
-          title: '重建管理',
-          description: '重建任务历史与状态。计划在 M3 交付。',
-          milestone: 'M3',
-          action: 'rebuild.read'
-        }
+        component: RebuildListView,
+        meta: { title: '重建管理', action: 'rebuild.read' }
       },
       {
         path: 'terminology/reviews',
-        component: PlaceholderView,
-        meta: {
-          title: '术语审核',
-          description: '术语待审核队列、概念搜索与结论提交。计划在 M3 交付。',
-          milestone: 'M3',
-          action: 'terminology.read'
-        }
+        component: TerminologyReviewListView,
+        meta: { title: '术语审核', action: 'terminology.read' }
       },
       {
         path: 'terminology/concepts',
-        component: PlaceholderView,
-        meta: {
-          title: '概念库',
-          description: '标准概念搜索与详情。计划在 M3 交付。',
-          milestone: 'M3',
-          action: 'terminology.read'
-        }
+        component: ConceptLibraryView,
+        meta: { title: '概念库', action: 'terminology.read' }
       },
       {
         path: 'terminology/catalog',
-        component: PlaceholderView,
-        meta: {
-          title: '术语目录导入',
-          description: '从 Python 导入完整术语目录并查看当前版本。计划在 M3 交付。',
-          milestone: 'M3',
-          action: 'catalog.import'
-        }
+        component: CatalogView,
+        meta: { title: '目录导入', action: 'catalog.import' }
       },
       {
         path: 'users',
@@ -138,13 +119,8 @@ const routes: RouteRecordRaw[] = [
       },
       {
         path: 'audit',
-        component: PlaceholderView,
-        meta: {
-          title: '审计日志',
-          description: '审计日志筛选与详情。计划在 M3 交付。',
-          milestone: 'M3',
-          action: 'audit.read'
-        }
+        component: AuditLogListView,
+        meta: { title: '审计日志', action: 'audit.read' }
       },
       {
         path: 'system',

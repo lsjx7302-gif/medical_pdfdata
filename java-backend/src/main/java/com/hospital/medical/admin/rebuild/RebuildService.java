@@ -3,6 +3,7 @@ package com.hospital.medical.admin.rebuild;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 
@@ -17,6 +18,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.hospital.medical.admin.audit.AuditService;
 import com.hospital.medical.admin.clinical.ClinicalPersistenceService;
+import com.hospital.medical.admin.common.PageResponse;
 import com.hospital.medical.admin.integration.python.PythonServiceClient;
 import com.hospital.medical.admin.integration.python.PythonServiceException;
 import com.hospital.medical.admin.integration.python.dto.ExtractionPayload;
@@ -87,6 +89,20 @@ public class RebuildService {
         Object result = view.remove("result_json");
         view.put("result", parseJson(result));
         return view;
+    }
+
+    public PageResponse<Map<String, Object>> listJobs(
+            String visitId, String status, int limit, int offset
+    ) {
+        String visitFilter = visitId == null || visitId.isBlank()
+                ? null : visitId.trim();
+        String statusFilter = status == null || status.isBlank()
+                ? null : status.trim().toUpperCase(Locale.ROOT);
+        long total = mapper.countJobs(visitFilter, statusFilter);
+        List<Map<String, Object>> items = mapper.selectJobs(
+                visitFilter, statusFilter, limit, offset
+        );
+        return new PageResponse<>(total, limit, offset, items);
     }
 
     private Map<String, Object> doRebuild(

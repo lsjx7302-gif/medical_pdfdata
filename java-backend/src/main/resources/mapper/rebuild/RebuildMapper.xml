@@ -19,6 +19,35 @@
         LIMIT #{limit}
     </select>
 
+    <select id="countJobs" resultType="long">
+        SELECT COUNT(*) FROM rebuild_job
+        <where>
+            <if test="visitId != null and visitId != ''">
+                AND visit_id = #{visitId}
+            </if>
+            <if test="status != null and status != ''">
+                AND status = #{status}
+            </if>
+        </where>
+    </select>
+
+    <select id="selectJobs" resultType="java.util.LinkedHashMap">
+        SELECT id, visit_id, requested_by, status, source, overlay_revision,
+               applied_count, orphan_count, error_code, error_message,
+               started_at, finished_at, created_at
+        FROM rebuild_job
+        <where>
+            <if test="visitId != null and visitId != ''">
+                AND visit_id = #{visitId}
+            </if>
+            <if test="status != null and status != ''">
+                AND status = #{status}
+            </if>
+        </where>
+        ORDER BY created_at DESC, id
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
     <select id="selectLatestArchive" resultType="java.util.LinkedHashMap">
         SELECT raw_text, structured_json
         FROM medical_record

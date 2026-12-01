@@ -1372,3 +1372,31 @@ python tools\docs\build_project_qa_docx.py       # 项目问答 docx
 - 本地联调：Java `MEDICAL_PYTHON_SERVICE_TOKEN` 与 Python
   `MEDICAL_INTERNAL_SERVICE_TOKEN` 必须一致；具体值只放本地 `.env`，不提交。
 - 仍未完成：抽取/修正/重建/术语/审计/系统页面。
+
+## 22. M3 修正管理 / 重建管理 / 审计日志（2026-12-01）
+
+- 修正管理 FE-17：列表按状态/类型/患者/住院筛选，详情抽屉展示 payload/identity，
+  支持孤儿筛选、退役/恢复；写操作仍以 `manual_change` 为准，重建后生效。
+- 重建管理 FE-18 + BE-11：新增 `GET /api/v1/rebuild-jobs`
+  （visitId/status/limit/offset）；前端历史列表、详情抽屉、手动重建对话框；
+  重建请求超时放宽到 300 秒。
+- 审计日志 FE-21：按动作/实体/患者/住院筛选，详情抽屉展示 before/after JSON。
+- 审核同步 FE-22 标记完成（审核队列已有 ADMIN 同步按钮）。
+- 验证：前端 `npm run build` 通过、16 个 Vitest；Playwright 修正列表 6 行、详情、退役→恢复；
+  审计列表 20 行、详情、动作筛选；重建列表 11→12 行、详情、手动重建 SUCCESS。
+  `RebuildMapperTests` 2 个通过；完整 Java 测试 168 个通过（11 个条件集成测试跳过）。
+- 仍未完成：抽取管理（BE-10）、术语管理（BE-12/15）、系统状态、CI/部署。
+
+## 23. M3 术语管理（2026-12-01）
+
+- 术语审核 FE-19：队列/统计/状态筛选、详情抽屉、候选/ICD-11 展示；
+  审核结论通过/纠正/拒绝，概念远程搜索；ADMIN 入队自动通过术语。
+- 概念库 FE-20：概念名称/ID 搜索、复制概念 ID；learned 列表待 BE-12。
+- 术语目录导入 FE-20：ADMIN 执行导入，结果 JSON 展示；catalog 版本状态待 BE-15。
+- 修复侧边栏嵌套子菜单背景：Element Plus 二级菜单默认白底导致其他子项不可见，
+  `styles.css` 增加透明背景和文字色。
+- 验证：typecheck/build 通过；Playwright 队列 20 行、详情、概念搜索、审核 391
+  「高胰岛素血症」通过（learned 12→13，pending_confirmation 62→61）、
+  enqueue 0 条、概念库 50 行/搜索 3 行、目录导入按钮可见；控制台无报错。
+- 仍未完成：抽取管理（BE-10）、learned 列表（BE-12）、catalog 状态（BE-15）、
+  系统状态。

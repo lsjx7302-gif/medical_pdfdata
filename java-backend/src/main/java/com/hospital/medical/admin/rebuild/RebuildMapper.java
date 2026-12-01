@@ -16,6 +16,18 @@ public interface RebuildMapper {
 
     List<Map<String, Object>> selectRecent(@Param("limit") int limit);
 
+    long countJobs(
+            @Param("visitId") String visitId,
+            @Param("status") String status
+    );
+
+    List<Map<String, Object>> selectJobs(
+            @Param("visitId") String visitId,
+            @Param("status") String status,
+            @Param("limit") int limit,
+            @Param("offset") int offset
+    );
+
     Map<String, Object> selectLatestArchive(@Param("visitId") String visitId);
 
     String selectPatientIdForVisit(@Param("visitId") String visitId);
