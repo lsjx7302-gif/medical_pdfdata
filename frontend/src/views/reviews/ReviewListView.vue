@@ -8,6 +8,7 @@ import {
   syncReviews
 } from '@/api/review'
 import { errorMessage } from '@/api/client'
+import { formatDateTime } from '@/domain/display'
 import type { ReviewStats, Row } from '@/api/types'
 import { usePermission } from '@/composables/usePermission'
 
@@ -43,6 +44,52 @@ const taskTypeOptions = [
   'EVENT_REVIEW',
   'DIAGNOSIS_ICD11'
 ]
+
+const STATUS_LABELS: Record<string, string> = {
+  OPEN: '待处理',
+  CLAIMED: '已认领',
+  RESOLVED: '已解决',
+  DISMISSED: '已驳回',
+  AUTO_RESOLVED: '自动解决'
+}
+
+const TASK_TYPE_LABELS: Record<string, string> = {
+  BP_REVIEW: '血压复核',
+  DIAGNOSIS_REVIEW: '诊断复核',
+  LAB_REVIEW: '检验复核',
+  EVENT_REVIEW: '事件复核',
+  DIAGNOSIS_ICD11: '诊断编码'
+}
+
+const SEVERITY_LABELS: Record<string, string> = {
+  HIGH: '高危',
+  MEDIUM: '中危',
+  LOW: '低危'
+}
+
+const ENTITY_LABELS: Record<string, string> = {
+  BP: '血压',
+  DIAGNOSIS: '诊断',
+  LAB: '检验',
+  EVENT: '事件',
+  PATIENT: '患者'
+}
+
+function entityLabel(value: unknown): string {
+  return ENTITY_LABELS[String(value ?? '')] ?? String(value ?? '')
+}
+
+function statusLabel(value: unknown): string {
+  return STATUS_LABELS[String(value ?? '')] ?? String(value ?? '')
+}
+
+function taskTypeLabel(value: unknown): string {
+  return TASK_TYPE_LABELS[String(value ?? '')] ?? String(value ?? '')
+}
+
+function severityLabel(value: unknown): string {
+  return SEVERITY_LABELS[String(value ?? '')] ?? String(value ?? '')
+}
 
 function blankToUndefined(value: string): string | undefined {
   return value.trim() ? value.trim() : undefined
@@ -239,28 +286,38 @@ onMounted(() => {
       row-class-name="clickable-row"
       @row-click="openReview"
     >
-      <el-table-column prop="id" label="ID" width="80" />
-      <el-table-column prop="task_type" label="任务类型" width="160" />
-      <el-table-column prop="entity_type" label="实体" width="110" />
-      <el-table-column prop="entity_key" label="实体键" min-width="160" />
+      <el-table-column label="任务类型" width="160">
+        <template #default="{ row }">
+          {{ taskTypeLabel(row.task_type) }}
+        </template>
+      </el-table-column>
+      <el-table-column label="实体" width="100">
+        <template #default="{ row }">
+          {{ entityLabel(row.entity_type) }}
+        </template>
+      </el-table-column>
       <el-table-column label="严重度" width="100">
         <template #default="{ row }">
           <el-tag :type="severityType(row.severity)" size="small">
-            {{ row.severity }}
+            {{ severityLabel(row.severity) }}
           </el-tag>
         </template>
       </el-table-column>
       <el-table-column label="状态" width="120">
         <template #default="{ row }">
           <el-tag :type="statusType(row.status)" size="small">
-            {{ row.status }}
+            {{ statusLabel(row.status) }}
           </el-tag>
         </template>
       </el-table-column>
       <el-table-column prop="title" label="标题" min-width="240" />
       <el-table-column prop="patient_id" label="患者" width="140" />
       <el-table-column prop="visit_id" label="住院" width="140" />
-      <el-table-column prop="created_at" label="创建时间" min-width="170" />
+      <el-table-column label="创建时间" min-width="170">
+        <template #default="{ row }">
+          {{ formatDateTime(row.created_at) }}
+        </template>
+      </el-table-column>
     </el-table>
 
     <el-pagination

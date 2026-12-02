@@ -1,12 +1,13 @@
 # 医疗 PDF 结构化抽取与数据管理
 
-本仓库包含两个独立服务，共享 MySQL `medical` 库：
+本仓库包含三个应用，共享 MySQL `medical` 库：
 
 - **`python-service/`**：PDF/OCR/LLM 抽取、术语/ICD-11/LOINC 归一、事实与报表生成、FastAPI 接口。
   默认 **stateless**：只产出 payload，不写临床表。
 - **`java-backend/`**：Spring Boot 管理后端，负责用户/角色、人工审核、CRUD、审计和重建编排，
   并且是 **临床表的唯一写入方**。
-- **`frontend/`**：后续前端独立目录。
+- **`frontend/`**：Vue 3 + Vite + TypeScript + Element Plus 管理控制台，覆盖工作台、
+  患者/住院、审核、修正、重建、术语、用户、审计等页面。
 
 ## 目录结构
 
@@ -29,11 +30,17 @@ pdf_medical_v4_qwen/
 │   ├── alembic.ini
 │   ├── .env.example
 │   └── README.md            Python 服务详细说明
-├── java-backend/            Java Spring Boot 管理后端（实施中）
+├── java-backend/            Java Spring Boot 管理后端（Phase C 已完成）
 │   ├── pom.xml
 │   ├── src/main/java/...
 │   └── src/main/resources/
-├── frontend/                前端（后续）
+├── frontend/                Vue 3 管理控制台
+│   ├── src/api/              API 客户端
+│   ├── src/auth/             权限与登录态
+│   ├── src/components/       临床表格、CRUD 弹窗等
+│   ├── src/domain/           字段映射、显示格式
+│   ├── src/views/            业务页面
+│   └── README.md             前端说明
 ├── docs/                    共享文档
 ├── HANDOFF.md               Python 抽取系统交接文档
 ├── NOTICE.md                LOINC 版权与许可
@@ -87,6 +94,20 @@ mvn spring-boot:run
 
 启动前确保 MySQL 可用并已应用 Alembic 临床表迁移；Flyway 只创建管理表。接口与权限见 [`java-backend/README.md`](java-backend/README.md)。
 
+### 前端管理控制台
+
+Vue 3 + Vite + TypeScript + Element Plus，代码在 `frontend/`：
+
+```powershell
+cd frontend
+npm install
+npm run dev      # http://127.0.0.1:5173，/api 代理到 8081
+npm run build    # 类型检查 + 生产构建
+npm run test     # Vitest
+```
+
+默认开发账号见后端配置（本地为 `admin / admin123`，仅限开发）。详细说明见 [`frontend/README.md`](frontend/README.md)。
+
 ### 数据库迁移
 
 ```powershell
@@ -104,12 +125,15 @@ Java 管理表的 Flyway 迁移在 `java-backend/src/main/resources/db/migration
 | ICD-11 | 8000 |
 | Python FastAPI | 8080 |
 | Java Spring Boot | 8081 |
-| 前端（后续） | 待定 |
+| 前端 Vite | 5173 |
 
 ## 文档
 
 - [`python-service/README.md`](python-service/README.md) — Python 服务快速开始与常用命令
-- [`HANDOFF.md`](HANDOFF.md) — Python 抽取系统交接文档
+- [`frontend/README.md`](frontend/README.md) — 前端启动、权限与页面状态
+- [`HANDOFF.md`](HANDOFF.md) — 项目交接与进度记录
+- [`docs/管理前端实施任务书_v0.2.md`](docs/管理前端实施任务书_v0.2.md) — 管理前端范围与任务状态
+- [`docs/管理前端UX改进计划.md`](docs/管理前端UX改进计划.md) — 医护可用性问题与 Phase 2 计划
 - [`docs/管理后端实施方案.md`](docs/管理后端实施方案.md) — Java 管理后端实施计划
 - [`docs/api.md`](docs/api.md) — FastAPI 接口说明
 - [`docs/数据库表说明.md`](docs/数据库表说明.md) — 24 张表逐字段说明

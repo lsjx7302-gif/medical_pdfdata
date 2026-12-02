@@ -255,7 +255,7 @@ POST /api/v1/terminology/catalog/import               # ADMIN，从 Python 导�
 - Java 在单事务内更新 `terminology_review`、`terminology_mapping`，upsert `terminology_learned`，写 `audit_log`；
 - 审核结论沉淀后，同一术语（含 OCR 变体）在后续抽取中直接复用，不再进入 pending。
 
-> 当前样例库：3 条 `pending` + 62 条 `pending_confirmation`（62 个不同 auto_approved 术语）。审核前端尚未实现，目前通过 API/CLI 操作。
+> 当前样例库：3 条 `pending` + 62 条 `pending_confirmation`（62 个不同 auto_approved 术语）。审核前端已实现（`frontend/` 术语审核/概念库/目录导入），也可继续通过 API/CLI 操作。
 
 `POST /terminology/catalog/import` 调用 Python `/internal/v1/terminology/catalog`，把完整概念库导入 Java 管理的 MySQL 表：
 
@@ -403,6 +403,7 @@ clinical_indicator 19 / diagnosis_info 47 / lab_info 406
 
 ## 规划
 
-- 审核前端（医护审核队列）。
+- 抽取管理前端（需 BE-10 抽取历史接口）。
 - 术语概念主数据维护（增删改；当前只有导入和只读搜索）。
+- 系统状态聚合与生产硬化。
 - 详见 [`../docs/管理后端实施方案.md`](../docs/管理后端实施方案.md)。

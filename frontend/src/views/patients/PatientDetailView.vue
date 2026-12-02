@@ -3,8 +3,9 @@ import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getPatient } from '@/api/clinical'
 import { errorMessage } from '@/api/client'
+import { formatDateTime } from '@/domain/display'
 import type { Row } from '@/api/types'
-import JsonTable from '@/components/JsonTable.vue'
+import ClinicalTable from '@/components/ClinicalTable.vue'
 import ClinicalCrudDialog from '@/components/ClinicalCrudDialog.vue'
 import { usePermission } from '@/composables/usePermission'
 
@@ -80,9 +81,6 @@ onMounted(load)
         </div>
       </template>
       <el-descriptions :column="3" border>
-        <el-descriptions-item label="患者编号">
-          {{ patient.patient_id }}
-        </el-descriptions-item>
         <el-descriptions-item label="姓名">
           {{ patient.masked_name }}
         </el-descriptions-item>
@@ -96,7 +94,7 @@ onMounted(load)
           {{ patient.age }}
         </el-descriptions-item>
         <el-descriptions-item label="创建时间">
-          {{ patient.created_at }}
+          {{ formatDateTime(patient.created_at) }}
         </el-descriptions-item>
       </el-descriptions>
 
@@ -117,7 +115,11 @@ onMounted(load)
         @row-click="openVisit"
       >
         <el-table-column prop="visit_id" label="住院编号" min-width="180" />
-        <el-table-column prop="created_at" label="创建时间" min-width="180" />
+        <el-table-column label="创建时间" min-width="180">
+          <template #default="{ row }">
+            {{ formatDateTime(row.created_at) }}
+          </template>
+        </el-table-column>
       </el-table>
     </el-card>
 
@@ -125,13 +127,22 @@ onMounted(load)
       <template #header>报表行</template>
       <el-tabs>
         <el-tab-pane label="血压">
-          <JsonTable :rows="reportRows.blood_pressure ?? []" />
+          <ClinicalTable
+            :rows="reportRows.blood_pressure ?? []"
+            entity="bpReport"
+          />
         </el-tab-pane>
         <el-tab-pane label="诊断">
-          <JsonTable :rows="reportRows.diagnosis ?? []" />
+          <ClinicalTable
+            :rows="reportRows.diagnosis ?? []"
+            entity="diagnosisReport"
+          />
         </el-tab-pane>
         <el-tab-pane label="检验">
-          <JsonTable :rows="reportRows.lab_result ?? []" />
+          <ClinicalTable
+            :rows="reportRows.lab_result ?? []"
+            entity="labReport"
+          />
         </el-tab-pane>
       </el-tabs>
     </el-card>

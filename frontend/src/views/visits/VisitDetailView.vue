@@ -13,7 +13,7 @@ import {
 import { deleteClinicalRow } from '@/api/crud'
 import { blobErrorMessage, errorMessage } from '@/api/client'
 import type { Row } from '@/api/types'
-import JsonTable from '@/components/JsonTable.vue'
+import ClinicalTable from '@/components/ClinicalTable.vue'
 import ClinicalCrudDialog from '@/components/ClinicalCrudDialog.vue'
 import { saveBlob } from '@/utils/download'
 import { usePermission } from '@/composables/usePermission'
@@ -37,7 +37,19 @@ const events = computed(() => (detail.value?.events ?? []) as Row[])
 const bloodPressure = computed(
   () => (detail.value?.blood_pressure ?? []) as Row[]
 )
-const diagnosis = computed(() => (detail.value?.diagnosis ?? []) as Row[])
+const showNoise = ref(false)
+const diagnosisRows = computed(
+  () => (detail.value?.diagnosis ?? []) as Row[]
+)
+const noiseDiagnosisCount = computed(
+  () =>
+    diagnosisRows.value.filter((row) => isTruthyFlag(row.is_noise)).length
+)
+const diagnosis = computed(() =>
+  showNoise.value
+    ? diagnosisRows.value
+    : diagnosisRows.value.filter((row) => !isTruthyFlag(row.is_noise))
+)
 const reportRows = computed(
   () => (detail.value?.report_rows ?? {}) as Record<string, Row[]>
 )
@@ -59,6 +71,10 @@ const entityLabels: Record<string, string> = {
 
 function entityLabel(entityType: string): string {
   return entityLabels[entityType] ?? '记录'
+}
+
+function isTruthyFlag(value: unknown): boolean {
+  return value === true || Number(value) === 1 || String(value) === 'true'
 }
 
 async function load(): Promise<void> {
@@ -164,44 +180,59 @@ onMounted(load)
       <template #header>
         <div class="card-header">
           <span>住院概览</span>
-          <el-dropdown
-            v-if="can('artifact.download')"
-            trigger="click"
-            @command="downloadArtifact"
-          >
-            <el-button type="primary" plain :loading="downloading">
-              下载归档
-              <el-icon class="el-icon--right"><ArrowDown /></el-icon>
+          <div class="action-row" style="margin-top: 0">
+            <el-button
+              v-if="patientId"
+              @click="
+                router.push(`/patients/${encodeURIComponent(patientId)}`)
+              "
+            >
+              查看患者
             </el-button>
-            <template #dropdown>
-              <el-dropdown-menu>
-                <el-dropdown-item command="json">完整 JSON</el-dropdown-item>
-                <el-dropdown-item command="report_rows">
-                  报表行 JSON
-                </el-dropdown-item>
-                <el-dropdown-item command="raw">
-                  原始抽取 JSON
-                </el-dropdown-item>
-                <el-dropdown-item command="raw_original">
-                  修正前原始 JSON
-                </el-dropdown-item>
-                <el-dropdown-item command="csv" divided>
-                  CSV 压缩包（Excel）
-                </el-dropdown-item>
-              </el-dropdown-menu>
-            </template>
-          </el-dropdown>
+            <el-dropdown
+              v-if="can('artifact.download')"
+              trigger="click"
+              @command="downloadArtifact"
+            >
+              <el-button type="primary" plain :loading="downloading">
+                下载归档
+                <el-icon class="el-icon--right"><ArrowDown /></el-icon>
+              </el-button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                  <el-dropdown-item command="json">
+                    完整 JSON
+                  </el-dropdown-item>
+                  <el-dropdown-item command="report_rows">
+                    报表行 JSON
+                  </el-dropdown-item>
+                  <el-dropdown-item command="raw">
+                    原始抽取 JSON
+                  </el-dropdown-item>
+                  <el-dropdown-item command="raw_original">
+                    修正前原始 JSON
+                  </el-dropdown-item>
+                  <el-dropdown-item command="csv" divided>
+                    CSV 压缩包（Excel）
+                  </el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
+          </div>
         </div>
       </template>
       <el-descriptions :column="3" border>
-        <el-descriptions-item label="住院编号">
-          {{ visitId }}
-        </el-descriptions-item>
-        <el-descriptions-item label="患者编号">
-          {{ patient.patient_id }}
-        </el-descriptions-item>
         <el-descriptions-item label="患者姓名">
-          {{ patient.masked_name }}
+          {{ patient.masked_name || '—' }}
+        </el-descriptions-item>
+        <el-descriptions-item label="住院号">
+          {{ patient.masked_identifier || '—' }}
+        </el-descriptions-item>
+        <el-descriptions-item label="性别">
+          {{ patient.gender || '—' }}
+        </el-descriptions-item>
+        <el-descriptions-item label="年龄">
+          {{ patient.age || '—' }}
         </el-descriptions-item>
       </el-descriptions>
       <p class="muted-text section-gap">
@@ -220,7 +251,11 @@ onMounted(load)
           <div class="tab-toolbar">
             <span class="muted-text">事件暂不支持新增，仅可编辑或删除。</span>
           </div>
-          <JsonTable :rows="events" :actions="can('clinical.write')">
+          <ClinicalTable
+            :rows="events"
+            entity="event"
+            :actions="can('clinical.write')"
+          >
             <template #actions="{ row }">
               <el-button
                 link
@@ -240,7 +275,7 @@ onMounted(load)
                 删除
               </el-button>
             </template>
-          </JsonTable>
+          </ClinicalTable>
         </el-tab-pane>
         <el-tab-pane label="血压">
           <div v-if="can('clinical.write')" class="tab-toolbar">
@@ -253,8 +288,9 @@ onMounted(load)
               新增血压
             </el-button>
           </div>
-          <JsonTable
+          <ClinicalTable
             :rows="bloodPressure"
+            entity="bp"
             :actions="can('clinical.write')"
           >
             <template #actions="{ row }">
@@ -276,11 +312,15 @@ onMounted(load)
                 删除
               </el-button>
             </template>
-          </JsonTable>
+          </ClinicalTable>
         </el-tab-pane>
         <el-tab-pane label="诊断">
-          <div v-if="can('clinical.write')" class="tab-toolbar">
+          <div class="tab-toolbar">
+            <el-checkbox v-model="showNoise">
+              显示噪声诊断（{{ noiseDiagnosisCount }}）
+            </el-checkbox>
             <el-button
+              v-if="can('clinical.write')"
               type="primary"
               plain
               size="small"
@@ -289,7 +329,11 @@ onMounted(load)
               新增诊断
             </el-button>
           </div>
-          <JsonTable :rows="diagnosis" :actions="can('clinical.write')">
+          <ClinicalTable
+            :rows="diagnosis"
+            entity="diagnosis"
+            :actions="can('clinical.write')"
+          >
             <template #actions="{ row }">
               <el-button
                 link
@@ -309,7 +353,7 @@ onMounted(load)
                 删除
               </el-button>
             </template>
-          </JsonTable>
+          </ClinicalTable>
         </el-tab-pane>
         <el-tab-pane :label="`检验 (${labs.length})`">
           <div class="tab-toolbar">
@@ -326,7 +370,11 @@ onMounted(load)
               新增检验
             </el-button>
           </div>
-          <JsonTable :rows="labs" :actions="can('clinical.write')">
+          <ClinicalTable
+            :rows="labs"
+            entity="lab"
+            :actions="can('clinical.write')"
+          >
             <template #actions="{ row }">
               <el-button
                 link
@@ -346,18 +394,27 @@ onMounted(load)
                 删除
               </el-button>
             </template>
-          </JsonTable>
+          </ClinicalTable>
         </el-tab-pane>
         <el-tab-pane label="报表行">
           <el-tabs tab-position="left">
             <el-tab-pane label="血压">
-              <JsonTable :rows="reportRows.blood_pressure ?? []" />
+              <ClinicalTable
+                :rows="reportRows.blood_pressure ?? []"
+                entity="bpReport"
+              />
             </el-tab-pane>
             <el-tab-pane label="诊断">
-              <JsonTable :rows="reportRows.diagnosis ?? []" />
+              <ClinicalTable
+                :rows="reportRows.diagnosis ?? []"
+                entity="diagnosisReport"
+              />
             </el-tab-pane>
             <el-tab-pane label="检验">
-              <JsonTable :rows="reportRows.lab_result ?? []" />
+              <ClinicalTable
+                :rows="reportRows.lab_result ?? []"
+                entity="labReport"
+              />
             </el-tab-pane>
           </el-tabs>
         </el-tab-pane>

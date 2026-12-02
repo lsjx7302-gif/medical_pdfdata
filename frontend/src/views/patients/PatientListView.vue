@@ -3,6 +3,7 @@ import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { listPatients } from '@/api/clinical'
 import { errorMessage } from '@/api/client'
+import { formatDateTime } from '@/domain/display'
 import type { Row } from '@/api/types'
 
 const pageSize = 20
@@ -64,12 +65,16 @@ onMounted(load)
       row-class-name="clickable-row"
       @row-click="openPatient"
     >
-      <el-table-column prop="patient_id" label="患者编号" min-width="170" />
       <el-table-column prop="masked_name" label="姓名" width="120" />
       <el-table-column prop="masked_identifier" label="住院号" width="140" />
       <el-table-column prop="gender" label="性别" width="80" />
       <el-table-column prop="age" label="年龄" width="100" />
-      <el-table-column prop="created_at" label="创建时间" min-width="180" />
+      <el-table-column label="创建时间" min-width="180">
+        <template #default="{ row }">
+          {{ formatDateTime(row.created_at) }}
+        </template>
+      </el-table-column>
+      <el-table-column prop="patient_id" label="患者编号" min-width="180" />
     </el-table>
 
     <el-pagination

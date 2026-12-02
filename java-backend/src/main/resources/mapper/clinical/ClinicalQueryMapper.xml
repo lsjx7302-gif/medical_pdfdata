@@ -47,9 +47,16 @@
     </select>
 
     <select id="selectVisits" resultType="java.util.LinkedHashMap">
-        SELECT visit_id, created_at
-        FROM visit
-        ORDER BY created_at DESC, visit_id
+        SELECT v.visit_id, v.created_at,
+               p.patient_id, p.masked_name, p.masked_identifier
+        FROM visit v
+        LEFT JOIN patient_info p ON p.patient_id = (
+            SELECT sd.patient_id
+            FROM source_document sd
+            WHERE sd.visit_id = v.visit_id
+            LIMIT 1
+        )
+        ORDER BY v.created_at DESC, v.visit_id
         LIMIT #{limit} OFFSET #{offset}
     </select>
 
