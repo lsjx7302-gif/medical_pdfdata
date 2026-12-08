@@ -25,8 +25,6 @@ export type Action =
   | 'rebuild.write'
   | 'terminology.read'
   | 'terminology.write'
-  | 'terminology.enqueue'
-  | 'catalog.import'
   | 'user.manage'
   | 'audit.read'
   | 'system.read'
@@ -85,8 +83,6 @@ const BASE_ACTIONS: Record<Role, Action[]> = {
     'rebuild.write',
     'terminology.read',
     'terminology.write',
-    'terminology.enqueue',
-    'catalog.import',
     'user.manage',
     'audit.read',
     'system.read'
@@ -102,7 +98,7 @@ export function featureFlags(): FeatureFlags {
     extractionUpload:
       import.meta.env.VITE_FEATURE_EXTRACTION_UPLOAD !== 'false',
     systemStatus:
-      import.meta.env.VITE_FEATURE_SYSTEM_STATUS === 'true'
+      import.meta.env.VITE_FEATURE_SYSTEM_STATUS !== 'false'
   }
 }
 

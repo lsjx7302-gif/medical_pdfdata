@@ -82,12 +82,6 @@ export const navigation: NavItem[] = [
         title: '概念库',
         icon: Collection,
         action: 'terminology.read'
-      },
-      {
-        path: '/terminology/catalog',
-        title: '目录导入',
-        icon: Collection,
-        action: 'catalog.import'
       }
     ]
   },

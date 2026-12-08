@@ -39,7 +39,9 @@ const DIAGNOSIS_TYPE_LABELS: Record<string, string> = {
   discharge_diagnosis: '出院诊断',
   progress_note_diagnosis: '病程诊断',
   consultation_diagnosis: '会诊诊断',
-  outpatient_diagnosis: '门诊诊断'
+  outpatient_diagnosis: '门诊诊断',
+  confirmed: '确诊',
+  suspected: '疑似'
 }
 
 const BOOLEAN_FIELDS = new Set([
@@ -73,7 +75,30 @@ const VALUE_LABELS: Record<string, Record<string, string>> = {
   certainty: DIAGNOSIS_STATUS_LABELS
 }
 
-export function formatDateTime(value: unknown): string {
+const DATE_ONLY_PRECISIONS = new Set([
+  'year',
+  'month',
+  'day',
+  'unknown',
+  'approximate',
+  '年',
+  '月',
+  '日',
+  '推定'
+])
+
+/**
+ * Format a clinical timestamp for display.
+ *
+ * Inferred/date-only values are stored as midnight (e.g. 2026-05-01 00:00:00).
+ * When precision says the time part is unknown, show only the date. If the
+ * backend has no precision, a 00:00 value is treated as date-only as well;
+ * real hour/minute values keep HH:mm and seconds are always dropped.
+ */
+export function formatDateTime(
+  value: unknown,
+  precision?: unknown
+): string {
   if (value === null || value === undefined || value === '') {
     return '—'
   }
@@ -82,13 +107,24 @@ export function formatDateTime(value: unknown): string {
     return text
   }
   const match = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})/.exec(text)
-  if (match) {
-    return `${match[1]} ${match[2]}`
+  if (!match) {
+    return text
   }
-  return text
+  const precisionText = String(precision ?? '').trim().toLowerCase()
+  if (DATE_ONLY_PRECISIONS.has(precisionText)) {
+    return match[1]
+  }
+  if (!precisionText && match[2] === '00:00') {
+    return match[1]
+  }
+  return `${match[1]} ${match[2]}`
 }
 
-export function formatCell(key: string, value: unknown): string {
+export function formatCell(
+  key: string,
+  value: unknown,
+  precision?: unknown
+): string {
   if (value === null || value === undefined || value === '') {
     return '—'
   }
@@ -102,7 +138,7 @@ export function formatCell(key: string, value: unknown): string {
     return Number(value) === 1 || String(value) === 'true' ? '是' : '否'
   }
   if (DATE_FIELDS.has(key)) {
-    return formatDateTime(value)
+    return formatDateTime(value, precision)
   }
   const label = VALUE_LABELS[key]?.[String(value)]
   return label ?? String(value)

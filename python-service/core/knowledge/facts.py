@@ -11,7 +11,7 @@ from core.extraction.blood_pressure import (
     is_kept_bp_measurement_type,
     valid_bp,
 )
-from core.extraction.diagnosis import looks_like_noise_fragment
+from core.extraction.diagnosis import is_clinical_finding, looks_like_noise_fragment
 from core.extraction.doctor import extract_event_doctor
 from core.extraction.lab_results import (
     _DATE_TOKEN_RE,
@@ -485,6 +485,10 @@ def build_diagnosis_facts(raw, events, source_document_id=""):
             # Kept rather than dropped: the fact layer is the archive. The flag
             # lets a query exclude non-disease fragments without losing them.
             "is_noise": 1 if looks_like_noise_fragment(normalized_name) else 0,
+            # Organ/function descriptions (肝功能异常, 心肌损害) are findings,
+            # not independent diseases; the report layer excludes them from
+            # diagnosis rows and ICD-11 coding.
+            "is_finding": 1 if is_clinical_finding(normalized_name) else 0,
             "_dedupe_key": (normalized_name, status, dtype, diagnosis_time, event_type),
             "id": diagnosis_id,
         }
@@ -530,7 +534,10 @@ def build_lab_result_facts(raw, events, source_document_id="", file_name="", tex
                     text, event_start, event.get("event_type")
                 )
                 if date_time:
-                    time_source = "医疗事件抬头日期（推定）"
+                    # The date comes from an explicit OCR label
+                    # (入院时间/出院时间/申请时间/完成时间/应诊时间), so it is
+                    # not a guess; keep it out of the per-row review queue.
+                    time_source = "医疗事件抬头日期"
         lab_id = lab_fact_id(
             source_document_id, index, name, value, item.get("unit", ""),
             date_time, item.get("source_start"),

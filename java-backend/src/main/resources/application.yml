@@ -34,6 +34,10 @@ medical:
     base-url: ${MEDICAL_PYTHON_BASE_URL:http://127.0.0.1:8080}
     service-token: ${MEDICAL_PYTHON_SERVICE_TOKEN:}
     timeout-seconds: ${MEDICAL_REBUILD_TIMEOUT_SECONDS:300}
+  source:
+    # Original PDFs are upstream input, not archived. This root is only used
+    # to serve source PDFs that still exist on the local host for comparison.
+    pdf-root: ${MEDICAL_SOURCE_PDF_ROOT:../python-service}
   admin:
     version: 0.1.0
     jwt:

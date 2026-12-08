@@ -6,6 +6,7 @@ import java.util.Map;
 import org.springframework.stereotype.Service;
 
 import com.hospital.medical.admin.clinical.ClinicalQueryMapper;
+import com.hospital.medical.admin.extraction.ExtractionJobMapper;
 import com.hospital.medical.admin.rebuild.RebuildMapper;
 import com.hospital.medical.admin.review.ReviewTaskMapper;
 import com.hospital.medical.admin.terminology.TerminologyReviewMapper;
@@ -18,17 +19,20 @@ public class DashboardService {
     private final ReviewTaskMapper reviewTaskMapper;
     private final RebuildMapper rebuildMapper;
     private final TerminologyReviewMapper terminologyReviewMapper;
+    private final ExtractionJobMapper extractionJobMapper;
 
     public DashboardService(
             ClinicalQueryMapper clinicalQueryMapper,
             ReviewTaskMapper reviewTaskMapper,
             RebuildMapper rebuildMapper,
-            TerminologyReviewMapper terminologyReviewMapper
+            TerminologyReviewMapper terminologyReviewMapper,
+            ExtractionJobMapper extractionJobMapper
     ) {
         this.clinicalQueryMapper = clinicalQueryMapper;
         this.reviewTaskMapper = reviewTaskMapper;
         this.rebuildMapper = rebuildMapper;
         this.terminologyReviewMapper = terminologyReviewMapper;
+        this.extractionJobMapper = extractionJobMapper;
     }
 
     public Map<String, Object> summary() {
@@ -47,7 +51,16 @@ public class DashboardService {
         result.put("failed_rebuild_jobs", rebuildMapper.countByStatus("FAILED"));
         result.put("running_rebuild_jobs", rebuildMapper.countByStatus("RUNNING"));
         result.put("recent_rebuilds", rebuildMapper.selectRecent(5));
-        result.put("extraction_history_ready", false);
+        result.put(
+                "running_extraction_jobs",
+                extractionJobMapper.countByStatus("RUNNING")
+        );
+        result.put(
+                "failed_extraction_jobs",
+                extractionJobMapper.countByStatus("FAILED")
+        );
+        result.put("recent_extractions", extractionJobMapper.selectRecent(5));
+        result.put("extraction_history_ready", true);
         return result;
     }
 }

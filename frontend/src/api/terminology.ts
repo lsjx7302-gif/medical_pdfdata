@@ -1,5 +1,5 @@
 import { http } from './client'
-import type { PageResponse, Row, TerminologyStats } from './types'
+import type { PageResponse, TerminologyStats } from './types'
 
 export interface TerminologyReview extends Record<string, unknown> {
   review_id: number
@@ -75,12 +75,6 @@ export function resolveTerminologyReview(
     .then((response) => response.data)
 }
 
-export function enqueueAutoApproved(): Promise<Row> {
-  return http
-    .post<Row>('/terminology/reviews/enqueue-auto-approved')
-    .then((response) => response.data)
-}
-
 export function searchTerminologyConcepts(
   keyword: string,
   limit = 20
@@ -92,10 +86,3 @@ export function searchTerminologyConcepts(
     .then((response) => response.data)
 }
 
-export function importTerminologyCatalog(): Promise<Row> {
-  return http
-    .post<Row>('/terminology/catalog/import', undefined, {
-      timeout: 300_000
-    })
-    .then((response) => response.data)
-}

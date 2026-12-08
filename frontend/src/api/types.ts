@@ -27,9 +27,13 @@ export type Row = Record<string, unknown>
 
 export interface ReviewStats {
   total?: number
+  active?: number
+  closed?: number
   by_status?: Record<string, number>
   by_type?: Record<string, number>
   by_severity?: Record<string, number>
+  active_by_type?: Record<string, number>
+  active_by_severity?: Record<string, number>
 }
 
 export interface DashboardSummary {
@@ -41,6 +45,9 @@ export interface DashboardSummary {
   failed_rebuild_jobs: number
   running_rebuild_jobs: number
   recent_rebuilds: Row[]
+  running_extraction_jobs: number
+  failed_extraction_jobs: number
+  recent_extractions: Row[]
   extraction_history_ready: boolean
 }
 

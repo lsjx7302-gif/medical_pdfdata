@@ -95,29 +95,6 @@ class TerminologyReviewControllerTests {
     }
 
     @Test
-    void viewerCannotEnqueueAutoApproved() throws Exception {
-        mockMvc.perform(
-                        post("/api/v1/terminology/reviews/enqueue-auto-approved")
-                                .header("Authorization", token("REVIEWER"))
-                )
-                .andExpect(status().isForbidden());
-    }
-
-    @Test
-    void adminCanEnqueueAutoApproved() throws Exception {
-        when(service.enqueueAutoApproved(eq(1L), any())).thenReturn(
-                Map.of("enqueued", 62, "status", "pending_confirmation")
-        );
-
-        mockMvc.perform(
-                        post("/api/v1/terminology/reviews/enqueue-auto-approved")
-                                .header("Authorization", token("ADMIN"))
-                )
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.enqueued").value(62));
-    }
-
-    @Test
     void viewerCanSearchConcepts() throws Exception {
         when(service.searchConcepts("心", 20)).thenReturn(
                 List.of(Map.of("concept_id", "LC-DIS-000007", "preferred_name", "心力衰竭"))

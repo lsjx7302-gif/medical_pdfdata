@@ -37,13 +37,27 @@ class ClinicalQueryControllerTests {
     @Test
     @WithMockUser(roles = "VIEWER")
     void listPatients() throws Exception {
-        when(queryService.listPatients(50, 0)).thenReturn(
+        when(queryService.listPatients(50, 0, null)).thenReturn(
                 new PageResponse<>(1, 50, 0, List.of(Map.of("patient_id", "P-1")))
         );
         mockMvc.perform(get("/api/v1/patients"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.total").value(1))
                 .andExpect(jsonPath("$.items[0].patient_id").value("P-1"));
+    }
+
+    @Test
+    @WithMockUser(roles = "VIEWER")
+    void searchPatientsPassesKeyword() throws Exception {
+        when(queryService.listPatients(20, 0, "张")).thenReturn(
+                new PageResponse<>(1, 20, 0, List.of(Map.of("masked_name", "张*")))
+        );
+        mockMvc.perform(get("/api/v1/patients")
+                        .param("q", "张")
+                        .param("limit", "20"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(1))
+                .andExpect(jsonPath("$.items[0].masked_name").value("张*"));
     }
 
     @Test

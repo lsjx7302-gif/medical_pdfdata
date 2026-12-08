@@ -28,9 +28,12 @@ public class PatientController {
     @GetMapping
     public PageResponse<Map<String, Object>> list(
             @RequestParam(defaultValue = "50") int limit,
-            @RequestParam(defaultValue = "0") int offset
+            @RequestParam(defaultValue = "0") int offset,
+            @RequestParam(required = false) String q
     ) {
-        return queryService.listPatients(clampLimit(limit), Math.max(0, offset));
+        return queryService.listPatients(
+                clampLimit(limit), Math.max(0, offset), q
+        );
     }
 
     @GetMapping("/{patientId}")

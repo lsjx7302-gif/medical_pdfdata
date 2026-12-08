@@ -27,10 +27,9 @@ describe('roleCan', () => {
     expect(roleCan('review.sync', 'REVIEWER', DEFAULT_FLAGS)).toBe(false)
   })
 
-  it('allows ADMIN to manage users, audit and catalog', () => {
+  it('allows ADMIN to manage users and audit', () => {
     expect(roleCan('user.manage', 'ADMIN', DEFAULT_FLAGS)).toBe(true)
     expect(roleCan('audit.read', 'ADMIN', DEFAULT_FLAGS)).toBe(true)
-    expect(roleCan('catalog.import', 'ADMIN', DEFAULT_FLAGS)).toBe(true)
     expect(roleCan('review.sync', 'ADMIN', DEFAULT_FLAGS)).toBe(true)
   })
 
@@ -53,6 +52,13 @@ describe('roleCan', () => {
         extractionUpload: false
       })
     ).toBe(false)
+    expect(roleCan('system.read', 'ADMIN', DEFAULT_FLAGS)).toBe(false)
+    expect(
+      roleCan('system.read', 'ADMIN', {
+        ...DEFAULT_FLAGS,
+        systemStatus: true
+      })
+    ).toBe(true)
   })
 
   it('denies everything without a role', () => {

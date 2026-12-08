@@ -6,6 +6,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.UUID;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -14,11 +15,13 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.hospital.medical.admin.audit.AuditService;
 import com.hospital.medical.admin.clinical.ClinicalPersistenceService;
+import com.hospital.medical.admin.common.PageResponse;
 import com.hospital.medical.admin.integration.python.PythonServiceClient;
 import com.hospital.medical.admin.integration.python.PythonServiceException;
 import com.hospital.medical.admin.integration.python.dto.ExtractionPayload;
@@ -36,6 +39,7 @@ public class ExtractionService {
     private final ClinicalPersistenceService clinicalPersistence;
     private final ManualChangeService manualChangeService;
     private final AuditService auditService;
+    private final ExtractionJobMapper jobMapper;
     private final TransactionTemplate transactionTemplate;
 
     public ExtractionService(
@@ -44,6 +48,7 @@ public class ExtractionService {
             ClinicalPersistenceService clinicalPersistence,
             ManualChangeService manualChangeService,
             AuditService auditService,
+            ExtractionJobMapper jobMapper,
             PlatformTransactionManager transactionManager
     ) {
         this.objectMapper = objectMapper;
@@ -51,6 +56,7 @@ public class ExtractionService {
         this.clinicalPersistence = clinicalPersistence;
         this.manualChangeService = manualChangeService;
         this.auditService = auditService;
+        this.jobMapper = jobMapper;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
     }
 
@@ -83,22 +89,68 @@ public class ExtractionService {
             );
         }
 
-        List<Map<String, Object>> learned = manualChangeService.learnedTerms();
-        List<Map<String, Object>> changes =
-                manualChangeService.activeChangesForFile(fileName);
+        String jobId = UUID.randomUUID().toString();
+        // 医疗数据默认使用精确模式；上传接口未显式指定模式时不得退回快速模式。
+        String normalizedMode =
+                mode == null || mode.isBlank() ? "accurate" : mode.trim();
+        jobMapper.insertJob(
+                jobId, fileName, content.length, file.getContentType(),
+                normalizedMode, bpLlm, actorId, actorName
+        );
 
-        ExtractionPayload payload;
         try {
-            payload = pythonClient.extract(
+            List<Map<String, Object>> learned = manualChangeService.learnedTerms();
+            List<Map<String, Object>> changes =
+                    manualChangeService.activeChangesForFile(fileName);
+
+            ExtractionPayload payload = pythonClient.extract(
                     content,
                     fileName,
                     file.getContentType(),
-                    mode,
+                    normalizedMode,
                     bpLlm,
                     objectMapper.valueToTree(learned),
                     objectMapper.valueToTree(changes)
             );
+
+            if (!"success".equals(payload.status())) {
+                throw new ResponseStatusException(
+                        HttpStatus.UNPROCESSABLE_ENTITY,
+                        payload.error() == null ? "extraction failed" : payload.error()
+                );
+            }
+
+            // The internal Python endpoint writes uploads to a request-scoped temp
+            // directory. Never persist that transient path into source_document or
+            // the archive; the original PDF is an upstream input, not an archive.
+            ExtractionPayload effective = withoutTemporaryPath(payload);
+
+            List<Long> applied =
+                    longList(effective.overlay(), "applied_change_ids");
+            List<Long> orphans =
+                    longList(effective.overlay(), "orphan_change_ids");
+            Map<String, Object> summary = summary(effective, applied, orphans);
+            summary.put("job_id", jobId);
+            addPatientIdentity(summary, effective);
+            String summaryJson = toJson(summary);
+
+            transactionTemplate.executeWithoutResult(status -> {
+                clinicalPersistence.persist(effective);
+                manualChangeService.markApplied(applied);
+                manualChangeService.markOrphans(orphans);
+                jobMapper.markSucceeded(
+                        jobId, effective.patientId(), effective.visitId(),
+                        summaryJson
+                );
+                auditService.record(
+                        actorId, actorName, "EXTRACTION_SUCCESS", "VISIT",
+                        effective.visitId(), effective.patientId(), effective.visitId(),
+                        null, summary
+                );
+            });
+            return summary;
         } catch (PythonServiceException exception) {
+            markFailedQuietly(jobId, exception.getMessage());
             if (exception.statusCode() == 400 || exception.statusCode() == 422) {
                 throw new ResponseStatusException(
                         HttpStatus.UNPROCESSABLE_ENTITY,
@@ -111,35 +163,101 @@ public class ExtractionService {
                     "Python extraction failed: " + exception.getMessage(),
                     exception
             );
+        } catch (ResponseStatusException exception) {
+            markFailedQuietly(jobId, exception.getReason());
+            throw exception;
+        } catch (RuntimeException exception) {
+            markFailedQuietly(jobId, exception.getMessage());
+            throw exception;
         }
+    }
 
-        if (!"success".equals(payload.status())) {
+    public PageResponse<Map<String, Object>> listJobs(
+            int limit,
+            int offset,
+            String status,
+            String patientId,
+            String visitId,
+            String q
+    ) {
+        String statusFilter = blankToNull(status);
+        String patientFilter = blankToNull(patientId);
+        String visitFilter = blankToNull(visitId);
+        String keyword = blankToNull(q);
+        long total = jobMapper.countJobs(
+                statusFilter, patientFilter, visitFilter, keyword
+        );
+        List<Map<String, Object>> items = jobMapper.selectJobs(
+                statusFilter, patientFilter, visitFilter, keyword,
+                limit, offset
+        ).stream().map(this::jobView).toList();
+        return new PageResponse<>(total, limit, offset, items);
+    }
+
+    public Map<String, Object> jobDetail(String jobId) {
+        Map<String, Object> row = jobMapper.selectJob(jobId);
+        if (row == null) {
             throw new ResponseStatusException(
-                    HttpStatus.UNPROCESSABLE_ENTITY,
-                    payload.error() == null ? "extraction failed" : payload.error()
+                    HttpStatus.NOT_FOUND, "extraction job not found"
             );
         }
+        return jobView(row);
+    }
 
-        // The internal Python endpoint writes uploads to a request-scoped temp
-        // directory. Never persist that transient path into source_document or
-        // the archive; the original PDF is an upstream input, not an archive.
-        ExtractionPayload effective = withoutTemporaryPath(payload);
+    private void addPatientIdentity(
+            Map<String, Object> summary, ExtractionPayload payload
+    ) {
+        JsonNode patient = payload.patient();
+        if (patient == null || !patient.isObject()) {
+            return;
+        }
+        summary.put("masked_name", patient.path("masked_name").asText(""));
+        summary.put(
+                "masked_identifier",
+                patient.path("masked_identifier").asText("")
+        );
+    }
 
-        List<Long> applied = longList(effective.overlay(), "applied_change_ids");
-        List<Long> orphans = longList(effective.overlay(), "orphan_change_ids");
-        Map<String, Object> summary = summary(effective, applied, orphans);
-
-        transactionTemplate.executeWithoutResult(status -> {
-            clinicalPersistence.persist(effective);
-            manualChangeService.markApplied(applied);
-            manualChangeService.markOrphans(orphans);
-            auditService.record(
-                    actorId, actorName, "EXTRACTION_SUCCESS", "VISIT",
-                    effective.visitId(), effective.patientId(), effective.visitId(),
-                    null, summary
+    private String toJson(Object value) {
+        try {
+            return objectMapper.writeValueAsString(value);
+        } catch (JsonProcessingException exception) {
+            throw new ResponseStatusException(
+                    HttpStatus.INTERNAL_SERVER_ERROR,
+                    "cannot serialize extraction summary",
+                    exception
             );
-        });
-        return summary;
+        }
+    }
+
+    private Map<String, Object> jobView(Map<String, Object> row) {
+        Map<String, Object> view = new LinkedHashMap<>(row);
+        Object raw = row.get("summary_json");
+        if (raw instanceof String text && !text.isBlank()) {
+            try {
+                view.put("summary", objectMapper.readValue(text, Map.class));
+            } catch (JsonProcessingException ignored) {
+                // Keep the raw summary_json; the UI can still show the job.
+            }
+        }
+        return view;
+    }
+
+    private String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
+    }
+
+    private void markFailedQuietly(String jobId, String message) {
+        try {
+            jobMapper.markFailed(
+                    jobId,
+                    message == null || message.isBlank()
+                            ? "extraction failed"
+                            : message
+            );
+        } catch (RuntimeException ignored) {
+            // Preserve the original extraction error.
+        }
     }
 
     private Map<String, Object> summary(

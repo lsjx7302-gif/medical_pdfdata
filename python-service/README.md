@@ -59,7 +59,7 @@ copy .env.example .env
 | `ICD_API_BASE_URL` | `http://localhost:8000` |
 | `ICD_API_ENABLED` | `true`（设为 `false` 可跳过 ICD-11 查询；诊断类将不会自动通过） |
 | `TESSERACT_CMD` | 自动按候选路径查找 |
-| `MEDICAL_EXTRACT_MODE` | `fast` |
+| `MEDICAL_EXTRACT_MODE` | `accurate` |
 | `MEDICAL_ARCHIVE_RETENTION_DAYS` | `7`（全文存档保留天数；`0`=不存档，负数=永久） |
 | `MEDICAL_BP_LLM` | `1`（默认开启动态血压页级大模型兜底；设为 `0` 或运行时加 `--no-bp-llm` 关闭） |
 | `MEDICAL_BP_LLM_MAX_PAGES` | `3`（每份病历最多送几页；`0` 表示不送） |
@@ -126,7 +126,7 @@ python tools/prune_archives.py
 python tools/prune_archives.py --apply
 ```
 
-抽取模式：`--mode fast`（默认，规则优先少调模型）/ `--mode accurate`（选诊断相关片段补充调用模型）。
+抽取模式：`--mode accurate`（默认，逐段规则校验并补全，医疗数据必须）/ `--mode fast`（规则优先少调模型，仅内部兼容/排障）。
 
 动态血压兜底：**默认开启**，只对评分最高的几页动态血压报告调用模型，用来补 OCR 粘连、
 单位损坏导致的漏值。即使规则已抽到血压，也会对候选页调用模型，**会额外产生耗时和 API

@@ -40,7 +40,7 @@ VITE_API_BASE_URL=/api/v1
 VITE_FEATURE_ARTIFACT_VIEWER=false
 VITE_FEATURE_PATIENT_EDIT_REVIEWER=true
 VITE_FEATURE_EXTRACTION_UPLOAD=true
-VITE_FEATURE_SYSTEM_STATUS=false
+VITE_FEATURE_SYSTEM_STATUS=true
 ```
 
 权限未定期间，不确定的页面/按钮用 feature flag 控制；确认后只改环境变量，
@@ -71,22 +71,24 @@ VITE_FEATURE_SYSTEM_STATUS=false
 |---|---|
 | 登录/刷新/登出、角色菜单、权限守卫 | ✅ |
 | 工作台基础统计 | ✅ |
-| 患者列表/详情/报表行 | ✅ |
+| 患者列表/详情/报表行 | ✅ 搜索（姓名/住院号/患者编号）+ 临床首页 |
 | 患者信息编辑 | ✅ REVIEWER/ADMIN |
-| 住院列表/详情/临床数据 | ✅ |
+| 住院列表/详情/临床数据 | ✅ 住院临床视图：KPI、事件时间线、诊断摘要、异常检验、最近审核；数据明细折叠 |
 | 直接 CRUD（血压/诊断/检验/事件） | ✅ REVIEWER/ADMIN |
 | 住院归档下载（JSON/CSV） | ✅ REVIEWER/ADMIN |
-| 审核工作台 | ✅ 队列/详情/认领/通过/驳回/重开/评论/修正+rebuild |
+| 审核工作台 | ✅ 队列（姓名/住院号）/详情（原文高亮、当前值 vs 审核建议、一键确认、修正抽屉）/认领/驳回/重开/评论/修正+rebuild |
 | 用户管理 | ✅ 列表/搜索/新建/编辑/启停/重置密码（ADMIN） |
 | 修正管理 | ✅ 列表/筛选/详情/孤儿/退役/恢复 |
 | 重建管理 | ✅ 历史/详情/手动重建 |
 | 审计日志 | ✅ 筛选/详情/before-after（ADMIN） |
-| 术语审核 | ✅ 队列/统计/详情/概念搜索/提交/入队 |
+| 术语审核 | ✅ 队列/统计/详情/概念搜索/提交（auto_approved 直接确认，不入队） |
 | 概念库 | ✅ 概念搜索/复制 ID |
-| 术语目录导入 | ✅ 执行导入（版本状态待 BE-15） |
-| 临床可读性 / 编码降级 | ✅ Phase 1：中文临床表格、日期格式化、隐藏技术字段、诊断噪声默认隐藏 |
-| 抽取管理 | 占位，M3 |
-| 系统状态 | 占位，M3 |
+| 术语目录导入 | API/运维执行（`POST /terminology/catalog/import`），前端不提供菜单 |
+| 临床可读性 / 编码降级 | ✅ Phase 1：中文临床表格、日期格式化、隐藏技术字段、诊断噪声默认隐藏；Phase 2 P0-1/2/3：患者搜索 + 临床首页、住院临床视图、表格筛选/分页/行详情/异常高亮 |
+| 抽取管理 | ✅ 上传 PDF（固定精确模式）、结果摘要、历史列表、任务详情、失败原因 |
+| 系统状态 | ✅ Java/MySQL/Python/ICD-11 状态、版本、运行配置、刷新（ADMIN） |
+| 报告预览/打印 | ✅ 住院报告（血压/诊断/检验）、打印/另存 PDF |
+| 原文/PDF 对照 | ✅ PDF 内嵌预览、归档原文高亮、抽取片段定位（REVIEWER/ADMIN） |
 
 ## 临床可读性约定
 

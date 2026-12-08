@@ -157,9 +157,13 @@ public class ReviewTaskService {
     public Map<String, Object> stats() {
         Map<String, Object> response = new LinkedHashMap<>();
         response.put("total", mapper.countAll());
+        response.put("active", mapper.countOpen());
+        response.put("closed", mapper.countClosed());
         response.put("by_status", grouped(mapper.groupByStatus()));
         response.put("by_type", grouped(mapper.groupByType()));
         response.put("by_severity", grouped(mapper.groupBySeverity()));
+        response.put("active_by_type", grouped(mapper.groupActiveByType()));
+        response.put("active_by_severity", grouped(mapper.groupActiveBySeverity()));
         return response;
     }
 

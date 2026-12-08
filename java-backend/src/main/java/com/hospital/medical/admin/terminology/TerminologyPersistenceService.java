@@ -85,10 +85,8 @@ public class TerminologyPersistenceService {
                 if ("disease".equals(termType) && !icdCode.isBlank()) {
                     insertDiagnosisCodeMapping(patientId, term, existing.id());
                 }
-                if (!existingDecision.startsWith("human_")
-                        && "auto_approved".equals(decision)) {
-                    ensureConfirmationReview(existing.id(), termType, normalizedTerm, version);
-                }
+                // auto_approved is a final system decision: it does not create a
+                // confirmation review. Only needs_review/unmapped wait for humans.
                 continue;
             }
 
@@ -101,8 +99,6 @@ public class TerminologyPersistenceService {
             }
             if ("needs_review".equals(decision) || "unmapped".equals(decision)) {
                 mapper.insertReview(mappingId, "pending");
-            } else if ("auto_approved".equals(decision)) {
-                ensureConfirmationReview(mappingId, termType, normalizedTerm, version);
             }
         }
         supersedeStaleReviews(patientId, seen);
@@ -224,22 +220,6 @@ public class TerminologyPersistenceService {
 
     private void supersedePendingForMapping(long mappingId, String comment) {
         mapper.supersedePendingForMapping(mappingId, comment);
-    }
-
-    /**
-     * Auto-approved terms still need a clinician's confirmation. Create at most
-     * one open confirmation review per term, and never for a learned term.
-     */
-    private void ensureConfirmationReview(
-            long mappingId, String termType, String normalizedTerm, String version
-    ) {
-        if (mapper.countOpenReviews(termType, normalizedTerm, version) > 0) {
-            return;
-        }
-        if (mapper.countLearned(termType, normalizedTerm, version) > 0) {
-            return;
-        }
-        mapper.insertReview(mappingId, "pending_confirmation");
     }
 
     private void supersedeStaleReviews(String patientId, Set<String> currentKeys) {

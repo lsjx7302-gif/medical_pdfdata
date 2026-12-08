@@ -5,31 +5,39 @@
 
     <sql id="listFilters">
         <where>
-            <if test="status != null">
-                AND status = #{status}
-            </if>
+            <choose>
+                <when test="status == 'ACTIVE'">
+                    AND rt.status IN ('OPEN','CLAIMED')
+                </when>
+                <when test="status != null">
+                    AND rt.status = #{status}
+                </when>
+            </choose>
             <if test="taskType != null">
-                AND task_type = #{taskType}
+                AND rt.task_type = #{taskType}
             </if>
             <if test="patientId != null">
-                AND patient_id = #{patientId}
+                AND rt.patient_id = #{patientId}
             </if>
             <if test="visitId != null">
-                AND visit_id = #{visitId}
+                AND rt.visit_id = #{visitId}
             </if>
         </where>
     </sql>
 
     <select id="count" resultType="long">
-        SELECT COUNT(*) FROM review_task
+        SELECT COUNT(*) FROM review_task rt
         <include refid="listFilters"/>
     </select>
 
     <select id="selectPage" resultType="java.util.LinkedHashMap">
-        SELECT *
-        FROM review_task
+        SELECT rt.*, p.masked_name, p.masked_identifier,
+               v.created_at AS visit_created_at
+        FROM review_task rt
+        LEFT JOIN patient_info p ON p.patient_id = rt.patient_id
+        LEFT JOIN visit v ON v.visit_id = rt.visit_id
         <include refid="listFilters"/>
-        ORDER BY priority ASC, created_at ASC
+        ORDER BY rt.priority ASC, rt.created_at ASC
         LIMIT #{limit} OFFSET #{offset}
     </select>
 
@@ -44,6 +52,11 @@
     <select id="countOpen" resultType="long">
         SELECT COUNT(*) FROM review_task
         WHERE status IN ('OPEN','CLAIMED')
+    </select>
+
+    <select id="countClosed" resultType="long">
+        SELECT COUNT(*) FROM review_task
+        WHERE status IN ('RESOLVED','DISMISSED','AUTO_RESOLVED')
     </select>
 
     <select id="groupByStatus" resultType="java.util.LinkedHashMap">
@@ -61,6 +74,20 @@
     <select id="groupBySeverity" resultType="java.util.LinkedHashMap">
         SELECT severity AS group_key, COUNT(*) AS group_total
         FROM review_task
+        GROUP BY severity
+    </select>
+
+    <select id="groupActiveByType" resultType="java.util.LinkedHashMap">
+        SELECT task_type AS group_key, COUNT(*) AS group_total
+        FROM review_task
+        WHERE status IN ('OPEN','CLAIMED')
+        GROUP BY task_type
+    </select>
+
+    <select id="groupActiveBySeverity" resultType="java.util.LinkedHashMap">
+        SELECT severity AS group_key, COUNT(*) AS group_total
+        FROM review_task
+        WHERE status IN ('OPEN','CLAIMED')
         GROUP BY severity
     </select>
 

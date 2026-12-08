@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
+import { Search } from '@element-plus/icons-vue'
 import { listPatients } from '@/api/clinical'
 import { errorMessage } from '@/api/client'
 import { formatDateTime } from '@/domain/display'
@@ -11,14 +12,23 @@ const router = useRouter()
 const rows = ref<Row[]>([])
 const total = ref(0)
 const page = ref(1)
+const keyword = ref('')
 const loading = ref(false)
 const error = ref('')
+
+const emptyText = computed(() =>
+  keyword.value.trim() ? '没有找到匹配的患者' : '暂无患者数据'
+)
 
 async function load(): Promise<void> {
   loading.value = true
   error.value = ''
   try {
-    const data = await listPatients(pageSize, (page.value - 1) * pageSize)
+    const data = await listPatients(
+      pageSize,
+      (page.value - 1) * pageSize,
+      keyword.value
+    )
     rows.value = data.items
     total.value = data.total
   } catch (requestError) {
@@ -26,6 +36,17 @@ async function load(): Promise<void> {
   } finally {
     loading.value = false
   }
+}
+
+function search(): void {
+  page.value = 1
+  void load()
+}
+
+function resetSearch(): void {
+  keyword.value = ''
+  page.value = 1
+  void load()
 }
 
 function openPatient(row: Row): void {
@@ -59,9 +80,30 @@ onMounted(load)
       :closable="false"
     />
 
+    <el-form inline class="filter-bar" @submit.prevent="search">
+      <el-form-item label="查找患者">
+        <el-input
+          v-model="keyword"
+          clearable
+          placeholder="姓名 / 住院号 / 患者编号"
+          style="width: 280px"
+          @keyup.enter="search"
+        >
+          <template #prefix>
+            <el-icon><Search /></el-icon>
+          </template>
+        </el-input>
+      </el-form-item>
+      <el-form-item>
+        <el-button type="primary" @click="search">搜索</el-button>
+        <el-button @click="resetSearch">重置</el-button>
+      </el-form-item>
+    </el-form>
+
     <el-table
       v-loading="loading"
       :data="rows"
+      :empty-text="emptyText"
       row-class-name="clickable-row"
       @row-click="openPatient"
     >
@@ -86,6 +128,5 @@ onMounted(load)
       :current-page="page"
       @current-change="changePage"
     />
-    <p class="muted-text">按患者编号/姓名搜索将在 BE-14 完成后接入。</p>
   </el-card>
 </template>

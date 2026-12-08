@@ -4,11 +4,13 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
@@ -20,6 +22,7 @@ import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.multipart.MultipartFile;
 
+import com.hospital.medical.admin.common.PageResponse;
 import com.hospital.medical.admin.security.JwtService;
 import com.hospital.medical.admin.user.AppUser;
 
@@ -35,6 +38,39 @@ class ExtractionControllerTests {
 
     @MockBean
     private ExtractionService extractionService;
+
+    @Test
+    void viewerCanReadExtractionHistory() throws Exception {
+        when(extractionService.listJobs(
+                50, 0, null, null, null, null
+        )).thenReturn(new PageResponse<>(
+                1, 50, 0, List.of(Map.of("id", "job-1", "status", "SUCCEEDED"))
+        ));
+
+        mockMvc.perform(
+                        get("/api/v1/extractions")
+                                .header("Authorization", token("VIEWER"))
+                )
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(1))
+                .andExpect(jsonPath("$.items[0].id").value("job-1"));
+    }
+
+    @Test
+    void viewerCanReadExtractionDetail() throws Exception {
+        when(extractionService.jobDetail("job-1")).thenReturn(
+                Map.of("id", "job-1", "status", "SUCCEEDED",
+                        "summary", Map.of("visit_id", "V-1"))
+        );
+
+        mockMvc.perform(
+                        get("/api/v1/extractions/job-1")
+                                .header("Authorization", token("VIEWER"))
+                )
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value("job-1"))
+                .andExpect(jsonPath("$.summary.visit_id").value("V-1"));
+    }
 
     @Test
     void viewerCannotUpload() throws Exception {

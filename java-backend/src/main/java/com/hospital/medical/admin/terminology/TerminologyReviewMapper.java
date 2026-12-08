@@ -32,13 +32,6 @@ public interface TerminologyReviewMapper {
 
     long countLearned();
 
-    List<Map<String, Object>> selectAutoApprovedToEnqueue();
-
-    int insertReview(
-            @Param("mappingId") long mappingId,
-            @Param("status") String status
-    );
-
     List<Map<String, Object>> searchConcepts(
             @Param("like") String like,
             @Param("limit") int limit

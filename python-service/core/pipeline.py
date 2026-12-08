@@ -12,6 +12,7 @@ from core.extraction.text import (
     normalize_medical_text,
 )
 from core.extraction.bp_llm import enrich_dynamic_bp_records
+from core.extraction.diagnosis import clean_diagnosis_content
 from core.extraction.lab_results import extract_lab_results
 from core.knowledge.facts import build_standardized_facts
 from core.extraction.fusion import merge_results
@@ -83,9 +84,24 @@ def merge_full_text_rules(chunk_results, full_text_rules):
     return final
 
 
+def clean_merged_diagnoses(diagnoses):
+    cleaned = []
+    for item in diagnoses or []:
+        if not isinstance(item, dict):
+            continue
+        content = clean_diagnosis_content(item.get("content", ""))
+        if not content:
+            continue
+        item = dict(item)
+        item["content"] = content
+        cleaned.append(item)
+    return cleaned
+
+
 def normalize_mode(mode=None):
-    value = (mode or get_env("MEDICAL_EXTRACT_MODE") or "fast").strip().lower()
-    return value if value in {"fast", "accurate"} else "fast"
+    # 医疗抽取默认走精确模式；fast 仅保留给内部兼容/排障，不再作为默认值。
+    value = (mode or get_env("MEDICAL_EXTRACT_MODE") or "accurate").strip().lower()
+    return value if value in {"fast", "accurate"} else "accurate"
 
 
 def run(pdf_path, mode=None, learned_terms=None, bp_llm=None):
@@ -106,8 +122,15 @@ def run(pdf_path, mode=None, learned_terms=None, bp_llm=None):
         return {"error": "pdf_empty"}
 
     normalized_text = normalize_medical_text(text)
+    normalized_pages = [
+        {
+            "page": page.get("page"),
+            "text": normalize_medical_text(page.get("text", "")),
+        }
+        for page in document.get("pages", [])
+    ]
     with timer("Full-text rules"):
-        full_text_rules = extract_by_rules(normalized_text)
+        full_text_rules = extract_by_rules(normalized_text, pages=normalized_pages)
 
     with timer("Chunk select"):
         llm_chunks = select_llm_chunks(normalized_text, mode, full_text_rules)
@@ -133,9 +156,17 @@ def run(pdf_path, mode=None, learned_terms=None, bp_llm=None):
 
     with timer("Merge/facts/terminology"):
         final = merge_full_text_rules(chunk_results, full_text_rules)
+        # LLM fallback results bypass the rule-level diagnosis cleaner; apply
+        # the same prose filter to every source before facts/reports are built.
+        final["diagnoses"] = clean_merged_diagnoses(final.get("diagnoses"))
+        if final.get("diagnosis"):
+            cleaned_diagnosis = clean_diagnosis_content(final["diagnosis"])
+            final["diagnosis"] = cleaned_diagnosis or final["diagnosis"]
         # Lab results are extracted from the cleaned full text with rules; the
         # LLM's lab list is intentionally not trusted to invent values/units.
-        final["lab_results"] = extract_lab_results(normalized_text)
+        final["lab_results"] = extract_lab_results(
+            normalized_text, pages=normalized_pages
+        )
         # Lab terminology is resolved directly in the report layer for the
         # first version; feeding every lab item through the review queue would
         # add dozens of pending rows without LOINC codes yet.

@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElMessage } from 'element-plus'
 import {
-  enqueueAutoApproved,
   getTerminologyReview,
   getTerminologyStats,
   listTerminologyReviews,
@@ -19,7 +18,6 @@ import { usePermission } from '@/composables/usePermission'
 const pageSize = 20
 const { can } = usePermission()
 const canWrite = computed(() => can('terminology.write'))
-const canEnqueue = computed(() => can('terminology.enqueue'))
 
 const rows = ref<TerminologyReview[]>([])
 const total = ref(0)
@@ -27,7 +25,6 @@ const page = ref(1)
 const loading = ref(false)
 const error = ref('')
 const stats = ref<TerminologyStats | null>(null)
-const enqueuing = ref(false)
 
 const filters = reactive({ status: '' })
 const statusOptions = [
@@ -161,37 +158,6 @@ function changePage(nextPage: number): void {
   void load()
 }
 
-async function enqueue(): Promise<void> {
-  if (!canEnqueue.value) {
-    return
-  }
-  try {
-    await ElMessageBox.confirm(
-      '把当前自动通过但尚未人工确认的术语加入待确认队列；已入队或已学习的术语会跳过。',
-      '入队自动通过术语',
-      {
-        type: 'info',
-        confirmButtonText: '入队',
-        cancelButtonText: '取消'
-      }
-    )
-  } catch {
-    return
-  }
-  enqueuing.value = true
-  try {
-    const result = await enqueueAutoApproved()
-    ElMessage.success(
-      `扫描 ${result.scanned ?? 0} 条，新入队 ${result.enqueued ?? 0} 条`
-    )
-    await Promise.all([load(), loadStats()])
-  } catch (requestError) {
-    ElMessage.error(errorMessage(requestError))
-  } finally {
-    enqueuing.value = false
-  }
-}
-
 const detailVisible = ref(false)
 const detailLoading = ref(false)
 const detail = ref<TerminologyReview | null>(null)
@@ -283,15 +249,6 @@ onMounted(() => {
           <el-button size="small" :loading="loading" @click="load">
             刷新
           </el-button>
-          <el-button
-            v-if="canEnqueue"
-            type="primary"
-            size="small"
-            :loading="enqueuing"
-            @click="enqueue"
-          >
-            入队自动通过术语
-          </el-button>
         </div>
       </div>
     </template>
@@ -310,10 +267,7 @@ onMounted(() => {
         <el-statistic title="待审核" :value="stats?.pending ?? 0" />
       </el-card>
       <el-card shadow="never">
-        <el-statistic
-          title="待确认"
-          :value="stats?.pending_confirmation ?? 0"
-        />
+        <el-statistic title="已通过" :value="statusCount('approved')" />
       </el-card>
       <el-card shadow="never">
         <el-statistic

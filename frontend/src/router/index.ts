@@ -8,7 +8,11 @@ import PatientListView from '@/views/patients/PatientListView.vue'
 import PatientDetailView from '@/views/patients/PatientDetailView.vue'
 import VisitListView from '@/views/visits/VisitListView.vue'
 import VisitDetailView from '@/views/visits/VisitDetailView.vue'
-import PlaceholderView from '@/views/PlaceholderView.vue'
+import VisitReportView from '@/views/visits/VisitReportView.vue'
+import VisitSourceView from '@/views/visits/VisitSourceView.vue'
+import ExtractionListView from '@/views/extractions/ExtractionListView.vue'
+import ExtractionDetailView from '@/views/extractions/ExtractionDetailView.vue'
+import SystemStatusView from '@/views/system/SystemStatusView.vue'
 import ReviewListView from '@/views/reviews/ReviewListView.vue'
 import ReviewDetailView from '@/views/reviews/ReviewDetailView.vue'
 import UserListView from '@/views/users/UserListView.vue'
@@ -17,7 +21,6 @@ import RebuildListView from '@/views/rebuilds/RebuildListView.vue'
 import AuditLogListView from '@/views/audit/AuditLogListView.vue'
 import TerminologyReviewListView from '@/views/terminology/TerminologyReviewListView.vue'
 import ConceptLibraryView from '@/views/terminology/ConceptLibraryView.vue'
-import CatalogView from '@/views/terminology/CatalogView.vue'
 import ForbiddenView from '@/views/ForbiddenView.vue'
 
 declare module 'vue-router' {
@@ -68,14 +71,24 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '住院详情', action: 'visit.read' }
       },
       {
+        path: 'visits/:visitId/report',
+        component: VisitReportView,
+        meta: { title: '病历摘要报告', action: 'visit.read' }
+      },
+      {
+        path: 'visits/:visitId/source',
+        component: VisitSourceView,
+        meta: { title: '原文/PDF 对照', action: 'artifact.download' }
+      },
+      {
         path: 'extractions',
-        component: PlaceholderView,
-        meta: {
-          title: '抽取管理',
-          description: '上传 PDF、查看抽取历史和结果。计划在 M3 交付。',
-          milestone: 'M3',
-          action: 'extraction.read'
-        }
+        component: ExtractionListView,
+        meta: { title: '抽取管理', action: 'extraction.read' }
+      },
+      {
+        path: 'extractions/:jobId',
+        component: ExtractionDetailView,
+        meta: { title: '抽取任务详情', action: 'extraction.read' }
       },
       {
         path: 'reviews',
@@ -108,11 +121,6 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '概念库', action: 'terminology.read' }
       },
       {
-        path: 'terminology/catalog',
-        component: CatalogView,
-        meta: { title: '目录导入', action: 'catalog.import' }
-      },
-      {
         path: 'users',
         component: UserListView,
         meta: { title: '用户管理', action: 'user.manage' }
@@ -124,13 +132,8 @@ const routes: RouteRecordRaw[] = [
       },
       {
         path: 'system',
-        component: PlaceholderView,
-        meta: {
-          title: '系统状态',
-          description: 'Java/Python/数据库健康与版本。计划在 M3/P1 交付。',
-          milestone: 'M3',
-          action: 'system.read'
-        }
+        component: SystemStatusView,
+        meta: { title: '系统状态', action: 'system.read' }
       }
     ]
   },

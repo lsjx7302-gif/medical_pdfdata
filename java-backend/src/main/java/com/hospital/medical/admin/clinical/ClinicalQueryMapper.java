@@ -22,6 +22,14 @@ public interface ClinicalQueryMapper {
             @Param("offset") int offset
     );
 
+    long countPatientsFiltered(@Param("q") String q);
+
+    List<Map<String, Object>> selectPatientsFiltered(
+            @Param("q") String q,
+            @Param("limit") int limit,
+            @Param("offset") int offset
+    );
+
     long countPatient(@Param("patientId") String patientId);
 
     List<Map<String, Object>> selectPatientSummary(

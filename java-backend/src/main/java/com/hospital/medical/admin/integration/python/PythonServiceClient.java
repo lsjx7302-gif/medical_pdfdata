@@ -10,6 +10,7 @@ import org.springframework.http.client.MultipartBodyBuilder;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.util.UriComponentsBuilder;
 
@@ -31,6 +32,71 @@ public class PythonServiceClient {
 
     public PythonServiceClient(RestClient pythonRestClient) {
         this.restClient = pythonRestClient;
+    }
+
+    /**
+     * Public liveness endpoint. Used by the system status page.
+     */
+    public Map<String, Object> health() {
+        try {
+            Map<String, Object> body = restClient.get()
+                    .uri("/health")
+                    .retrieve()
+                    .body(Map.class);
+            return body == null ? Map.of() : body;
+        } catch (RestClientResponseException exception) {
+            throw new PythonServiceException(
+                    exception.getStatusCode().value(),
+                    exception.getResponseBodyAsString()
+            );
+        } catch (ResourceAccessException exception) {
+            throw new PythonServiceException(
+                    502, "Python service unavailable: " + exception.getMessage()
+            );
+        }
+    }
+
+    /**
+     * Readiness endpoint checks MySQL and ICD-11. A 503 still carries a JSON
+     * body, so use exchange() instead of retrieve() to keep it.
+     */
+    public Map<String, Object> readiness() {
+        try {
+            Map<String, Object> body = restClient.get()
+                    .uri("/health/ready")
+                    .exchange((request, response) -> response.bodyTo(Map.class));
+            return body == null ? Map.of() : body;
+        } catch (ResourceAccessException exception) {
+            throw new PythonServiceException(
+                    502, "Python service unavailable: " + exception.getMessage()
+            );
+        } catch (RestClientException exception) {
+            throw new PythonServiceException(
+                    502, "Python readiness failed: " + exception.getMessage()
+            );
+        }
+    }
+
+    /**
+     * Token-protected liveness endpoint with stateless/contract information.
+     */
+    public Map<String, Object> internalHealth() {
+        try {
+            Map<String, Object> body = restClient.get()
+                    .uri("/internal/v1/health")
+                    .retrieve()
+                    .body(Map.class);
+            return body == null ? Map.of() : body;
+        } catch (RestClientResponseException exception) {
+            throw new PythonServiceException(
+                    exception.getStatusCode().value(),
+                    exception.getResponseBodyAsString()
+            );
+        } catch (ResourceAccessException exception) {
+            throw new PythonServiceException(
+                    502, "Python service unavailable: " + exception.getMessage()
+            );
+        }
     }
 
     /**

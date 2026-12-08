@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   buildCorrectionPayload,
   correctionFields,
+  correctionOperationLabel,
   correctionOperations,
   parseJsonValue,
   ruleCodes
@@ -45,9 +46,15 @@ describe('review correction helpers', () => {
   })
 
   it('limits operations by entity type', () => {
-    expect(correctionOperations('BP')).toEqual(['UPSERT', 'DELETE', 'APPEND'])
+    expect(correctionOperations('BP')).toEqual(['UPSERT', 'DELETE'])
     expect(correctionOperations('EVENT')).toEqual(['UPSERT', 'DELETE'])
     expect(correctionOperations('PATIENT')).toEqual(['UPSERT'])
+  })
+
+  it('labels operations in Chinese', () => {
+    expect(correctionOperationLabel('UPSERT')).toBe('修改')
+    expect(correctionOperationLabel('DELETE')).toBe('删除')
+    expect(correctionOperationLabel('APPEND')).toBe('新增')
   })
 
   it('parses rule codes from JSON strings or arrays', () => {

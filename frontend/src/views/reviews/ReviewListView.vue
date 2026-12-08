@@ -9,6 +9,14 @@ import {
 } from '@/api/review'
 import { errorMessage } from '@/api/client'
 import { formatDateTime } from '@/domain/display'
+import {
+  reviewEntityLabel as entityLabel,
+  reviewSeverityLabel as severityLabel,
+  reviewSeverityType as severityType,
+  reviewStatusLabel as statusLabel,
+  reviewStatusType as statusType,
+  reviewTaskTypeLabel as taskTypeLabel
+} from '@/domain/review'
 import type { ReviewStats, Row } from '@/api/types'
 import { usePermission } from '@/composables/usePermission'
 
@@ -17,7 +25,7 @@ const router = useRouter()
 const { can } = usePermission()
 
 const filters = reactive({
-  status: '',
+  status: 'ACTIVE',
   taskType: '',
   patientId: '',
   visitId: ''
@@ -31,6 +39,7 @@ const error = ref('')
 const stats = ref<ReviewStats | null>(null)
 
 const statusOptions = [
+  'ACTIVE',
   'OPEN',
   'CLAIMED',
   'RESOLVED',
@@ -44,52 +53,6 @@ const taskTypeOptions = [
   'EVENT_REVIEW',
   'DIAGNOSIS_ICD11'
 ]
-
-const STATUS_LABELS: Record<string, string> = {
-  OPEN: '待处理',
-  CLAIMED: '已认领',
-  RESOLVED: '已解决',
-  DISMISSED: '已驳回',
-  AUTO_RESOLVED: '自动解决'
-}
-
-const TASK_TYPE_LABELS: Record<string, string> = {
-  BP_REVIEW: '血压复核',
-  DIAGNOSIS_REVIEW: '诊断复核',
-  LAB_REVIEW: '检验复核',
-  EVENT_REVIEW: '事件复核',
-  DIAGNOSIS_ICD11: '诊断编码'
-}
-
-const SEVERITY_LABELS: Record<string, string> = {
-  HIGH: '高危',
-  MEDIUM: '中危',
-  LOW: '低危'
-}
-
-const ENTITY_LABELS: Record<string, string> = {
-  BP: '血压',
-  DIAGNOSIS: '诊断',
-  LAB: '检验',
-  EVENT: '事件',
-  PATIENT: '患者'
-}
-
-function entityLabel(value: unknown): string {
-  return ENTITY_LABELS[String(value ?? '')] ?? String(value ?? '')
-}
-
-function statusLabel(value: unknown): string {
-  return STATUS_LABELS[String(value ?? '')] ?? String(value ?? '')
-}
-
-function taskTypeLabel(value: unknown): string {
-  return TASK_TYPE_LABELS[String(value ?? '')] ?? String(value ?? '')
-}
-
-function severityLabel(value: unknown): string {
-  return SEVERITY_LABELS[String(value ?? '')] ?? String(value ?? '')
-}
 
 function blankToUndefined(value: string): string | undefined {
   return value.trim() ? value.trim() : undefined
@@ -131,7 +94,7 @@ function search(): void {
 }
 
 function resetFilters(): void {
-  filters.status = ''
+  filters.status = 'ACTIVE'
   filters.taskType = ''
   filters.patientId = ''
   filters.visitId = ''
@@ -165,38 +128,15 @@ async function sync(): Promise<void> {
   }
 }
 
-function statusType(status: unknown): '' | 'success' | 'info' | 'warning' | 'danger' {
-  switch (String(status ?? '')) {
-    case 'RESOLVED':
-      return 'success'
-    case 'CLAIMED':
-      return 'warning'
-    case 'DISMISSED':
-      return 'info'
-    case 'AUTO_RESOLVED':
-      return 'info'
-    default:
-      return ''
-  }
+
+function activeCount(): number {
+  return stats.value?.active
+    ?? stats.value?.by_status?.OPEN
+    ?? 0
 }
 
-function severityType(severity: unknown): '' | 'success' | 'info' | 'warning' | 'danger' {
-  switch (String(severity ?? '')) {
-    case 'HIGH':
-      return 'danger'
-    case 'MEDIUM':
-      return 'warning'
-    default:
-      return 'info'
-  }
-}
-
-function statusCount(key: string): number {
-  return stats.value?.by_status?.[key] ?? 0
-}
-
-function severityCount(key: string): number {
-  return stats.value?.by_severity?.[key] ?? 0
+function activeSeverityCount(key: string): number {
+  return stats.value?.active_by_severity?.[key] ?? 0
 }
 
 onMounted(() => {
@@ -231,19 +171,19 @@ onMounted(() => {
 
     <div class="review-stats">
       <el-card shadow="never">
-        <el-statistic title="任务总数" :value="stats?.total ?? 0" />
+        <el-statistic title="待处理（未结）" :value="activeCount()" />
       </el-card>
       <el-card shadow="never">
         <el-statistic
-          title="待处理"
-          :value="statusCount('OPEN') + statusCount('CLAIMED')"
+          title="高危（未结）"
+          :value="activeSeverityCount('HIGH')"
         />
       </el-card>
       <el-card shadow="never">
-        <el-statistic title="高危" :value="severityCount('HIGH')" />
+        <el-statistic title="已关闭" :value="stats?.closed ?? 0" />
       </el-card>
       <el-card shadow="never">
-        <el-statistic title="已解决" :value="statusCount('RESOLVED')" />
+        <el-statistic title="历史任务" :value="stats?.total ?? 0" />
       </el-card>
     </div>
 
@@ -253,7 +193,7 @@ onMounted(() => {
           <el-option
             v-for="option in statusOptions"
             :key="option"
-            :label="option"
+            :label="statusLabel(option)"
             :value="option"
           />
         </el-select>
@@ -263,7 +203,7 @@ onMounted(() => {
           <el-option
             v-for="option in taskTypeOptions"
             :key="option"
-            :label="option"
+            :label="taskTypeLabel(option)"
             :value="option"
           />
         </el-select>
@@ -310,9 +250,22 @@ onMounted(() => {
           </el-tag>
         </template>
       </el-table-column>
-      <el-table-column prop="title" label="标题" min-width="240" />
-      <el-table-column prop="patient_id" label="患者" width="140" />
-      <el-table-column prop="visit_id" label="住院" width="140" />
+      <el-table-column
+        prop="title"
+        label="标题"
+        min-width="260"
+        show-overflow-tooltip
+      />
+      <el-table-column label="患者姓名" width="110">
+        <template #default="{ row }">
+          {{ row.masked_name || '—' }}
+        </template>
+      </el-table-column>
+      <el-table-column label="住院号" width="130">
+        <template #default="{ row }">
+          {{ row.masked_identifier || '—' }}
+        </template>
+      </el-table-column>
       <el-table-column label="创建时间" min-width="170">
         <template #default="{ row }">
           {{ formatDateTime(row.created_at) }}

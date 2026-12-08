@@ -32,11 +32,17 @@ public interface ReviewTaskMapper {
 
     long countOpen();
 
+    long countClosed();
+
     List<Map<String, Object>> groupByStatus();
 
     List<Map<String, Object>> groupByType();
 
     List<Map<String, Object>> groupBySeverity();
+
+    List<Map<String, Object>> groupActiveByType();
+
+    List<Map<String, Object>> groupActiveBySeverity();
 
     int claim(@Param("id") long id, @Param("actorId") long actorId);
 

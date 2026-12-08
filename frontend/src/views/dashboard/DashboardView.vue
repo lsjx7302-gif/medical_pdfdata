@@ -76,7 +76,7 @@ const statCards = computed<StatCard[]>(() => [
   },
   {
     key: 'terminology',
-    title: '待确认术语',
+    title: '待审核术语',
     value: stats.terminology,
     icon: markRaw(Collection),
     tone: 'rose',
@@ -185,9 +185,19 @@ onMounted(async () => {
         </div>
       </el-card>
       <el-card shadow="never" class="mini-stat">
-        <div class="mini-stat-label">抽取历史</div>
-        <div class="mini-stat-value">待接入</div>
-        <div class="mini-stat-label">BE-10 完成后显示</div>
+        <div class="mini-stat-label">抽取任务 · 运行中</div>
+        <div class="mini-stat-value">
+          {{ summary.running_extraction_jobs }}
+        </div>
+      </el-card>
+      <el-card shadow="never" class="mini-stat">
+        <div class="mini-stat-label">抽取任务 · 失败</div>
+        <div
+          class="mini-stat-value"
+          :class="{ 'is-danger': summary.failed_extraction_jobs > 0 }"
+        >
+          {{ summary.failed_extraction_jobs }}
+        </div>
       </el-card>
     </div>
   </div>

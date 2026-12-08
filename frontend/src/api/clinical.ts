@@ -4,10 +4,13 @@ import type { PageResponse, Row } from './types'
 
 export function listPatients(
   limit: number,
-  offset: number
+  offset: number,
+  q?: string
 ): Promise<PageResponse<Row>> {
   return http
-    .get<PageResponse<Row>>('/patients', { params: { limit, offset } })
+    .get<PageResponse<Row>>('/patients', {
+      params: { limit, offset, q: q?.trim() || undefined }
+    })
     .then((response) => response.data)
 }
 
@@ -38,6 +41,50 @@ export function getVisit(visitId: string): Promise<Record<string, unknown>> {
 export function getVisitLabs(visitId: string): Promise<Row[]> {
   return http
     .get<Row[]>(`/visits/${encodeURIComponent(visitId)}/labs`)
+    .then((response) => response.data)
+}
+
+export interface VisitArchiveStatus {
+  visit_id: string
+  available: boolean
+  created_at: string | null
+  retention_days: number
+}
+
+export interface VisitSourceText {
+  visit_id: string
+  available: boolean
+  created_at: string | null
+  retention_days: number
+  raw_text: string
+}
+
+export function getVisitSourceText(
+  visitId: string
+): Promise<VisitSourceText> {
+  return http
+    .get<VisitSourceText>(
+      `/visits/${encodeURIComponent(visitId)}/source-text`
+    )
+    .then((response) => response.data)
+}
+
+export function fetchVisitSourcePdf(visitId: string): Promise<Blob> {
+  return http
+    .get<Blob>(
+      `/visits/${encodeURIComponent(visitId)}/source-pdf`,
+      { responseType: 'blob' }
+    )
+    .then((response) => response.data)
+}
+
+export function getVisitArchiveStatus(
+  visitId: string
+): Promise<VisitArchiveStatus> {
+  return http
+    .get<VisitArchiveStatus>(
+      `/visits/${encodeURIComponent(visitId)}/archive-status`
+    )
     .then((response) => response.data)
 }
 

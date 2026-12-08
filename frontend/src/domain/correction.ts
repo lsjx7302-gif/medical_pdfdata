@@ -12,7 +12,7 @@ const BP_FIELDS: CorrectionField[] = [
   {
     key: 'measurement_time',
     label: '测量时间',
-    placeholder: 'YYYY-MM-DD HH:mm:ss'
+    placeholder: 'YYYY-MM-DD 或 YYYY-MM-DD HH:mm'
   },
   { key: 'measurement_type', label: '测量类型' },
   { key: 'review_status', label: '复核状态' },
@@ -34,7 +34,7 @@ const DIAGNOSIS_FIELDS: CorrectionField[] = [
   {
     key: 'diagnosis_time',
     label: '诊断时间',
-    placeholder: 'YYYY-MM-DD HH:mm:ss'
+    placeholder: 'YYYY-MM-DD 或 YYYY-MM-DD HH:mm'
   },
   {
     key: 'evidence_text',
@@ -50,7 +50,7 @@ const LAB_FIELDS: CorrectionField[] = [
   {
     key: 'measurement_time',
     label: '检测时间',
-    placeholder: 'YYYY-MM-DD HH:mm:ss'
+    placeholder: 'YYYY-MM-DD 或 YYYY-MM-DD HH:mm'
   },
   { key: 'reference_range', label: '参考范围' },
   { key: 'standard_concept_id', label: '标准概念 ID' },
@@ -63,12 +63,12 @@ const EVENT_FIELDS: CorrectionField[] = [
   {
     key: 'event_start_time',
     label: '开始时间',
-    placeholder: 'YYYY-MM-DD HH:mm:ss'
+    placeholder: 'YYYY-MM-DD 或 YYYY-MM-DD HH:mm'
   },
   {
     key: 'event_end_time',
     label: '结束时间',
-    placeholder: 'YYYY-MM-DD HH:mm:ss'
+    placeholder: 'YYYY-MM-DD 或 YYYY-MM-DD HH:mm'
   },
   { key: 'department', label: '科室' },
   { key: 'doctor', label: '医生' },
@@ -99,6 +99,17 @@ export function correctionFields(entityType: string): CorrectionField[] {
   }
 }
 
+export const CORRECTION_OPERATION_LABELS: Record<string, string> = {
+  UPSERT: '修改',
+  DELETE: '删除',
+  APPEND: '新增'
+}
+
+export function correctionOperationLabel(value: unknown): string {
+  return CORRECTION_OPERATION_LABELS[String(value ?? '')]
+    ?? String(value ?? '')
+}
+
 export function correctionOperations(entityType: string): string[] {
   if (entityType === 'PATIENT') {
     return ['UPSERT']
@@ -107,7 +118,7 @@ export function correctionOperations(entityType: string): string[] {
     return ['UPSERT', 'DELETE']
   }
   if (entityType === 'BP' || entityType === 'DIAGNOSIS' || entityType === 'LAB') {
-    return ['UPSERT', 'DELETE', 'APPEND']
+    return ['UPSERT', 'DELETE']
   }
   return ['UPSERT']
 }

@@ -14,6 +14,16 @@
         UNION SELECT visit_id FROM `diagnosis` WHERE patient_id = #{patientId}
     </sql>
 
+    <sql id="patientSearchFilter">
+        <where>
+            <if test="q != null and q != ''">
+                (masked_name LIKE CONCAT('%', #{q}, '%')
+                 OR masked_identifier LIKE CONCAT('%', #{q}, '%')
+                 OR patient_id LIKE CONCAT('%', #{q}, '%'))
+            </if>
+        </where>
+    </sql>
+
     <select id="countPatients" resultType="long">
         SELECT COUNT(*) FROM patient_info
     </select>
@@ -21,6 +31,19 @@
     <select id="selectPatients" resultType="java.util.LinkedHashMap">
         SELECT <include refid="patientColumns"/>
         FROM patient_info
+        ORDER BY created_at DESC, patient_id
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countPatientsFiltered" resultType="long">
+        SELECT COUNT(*) FROM patient_info
+        <include refid="patientSearchFilter"/>
+    </select>
+
+    <select id="selectPatientsFiltered" resultType="java.util.LinkedHashMap">
+        SELECT <include refid="patientColumns"/>
+        FROM patient_info
+        <include refid="patientSearchFilter"/>
         ORDER BY created_at DESC, patient_id
         LIMIT #{limit} OFFSET #{offset}
     </select>
@@ -36,7 +59,37 @@
     </select>
 
     <select id="selectVisitsForPatient" resultType="java.util.LinkedHashMap">
-        SELECT v.visit_id, v.created_at
+        SELECT v.visit_id, v.created_at,
+               (SELECT MIN(e.event_start_time)
+                FROM medical_event e
+                WHERE e.visit_id = v.visit_id
+                  AND e.is_suppressed = 0
+                  AND e.event_start_time IS NOT NULL) AS first_event_time,
+               (SELECT MAX(e.event_start_time)
+                FROM medical_event e
+                WHERE e.visit_id = v.visit_id
+                  AND e.is_suppressed = 0
+                  AND e.event_start_time IS NOT NULL) AS last_event_time,
+               (SELECT e.department
+                FROM medical_event e
+                WHERE e.visit_id = v.visit_id
+                  AND e.is_suppressed = 0
+                  AND e.department IS NOT NULL
+                  AND e.department != ''
+                ORDER BY e.source_start
+                LIMIT 1) AS department,
+               (SELECT COUNT(*)
+                FROM medical_event e
+                WHERE e.visit_id = v.visit_id
+                  AND e.is_suppressed = 0) AS event_count,
+               (SELECT COUNT(*)
+                FROM blood_pressure b
+                WHERE b.visit_id = v.visit_id
+                  AND b.is_suppressed = 0) AS blood_pressure_count,
+               (SELECT COUNT(*)
+                FROM `diagnosis` d
+                WHERE d.visit_id = v.visit_id
+                  AND d.is_suppressed = 0) AS diagnosis_count
         FROM visit v
         WHERE v.visit_id IN (<include refid="visitIdsForPatient"/>)
         ORDER BY v.created_at DESC, v.visit_id

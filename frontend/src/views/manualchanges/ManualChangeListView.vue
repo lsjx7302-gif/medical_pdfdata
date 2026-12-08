@@ -10,6 +10,7 @@ import {
 } from '@/api/manualChanges'
 import { errorMessage } from '@/api/client'
 import { usePermission } from '@/composables/usePermission'
+import { correctionOperationLabel } from '@/domain/correction'
 
 const pageSize = 20
 const { can } = usePermission()
@@ -46,12 +47,6 @@ const ENTITY_LABELS: Record<string, string> = {
   PATIENT: '患者'
 }
 
-const OPERATION_LABELS: Record<string, string> = {
-  UPSERT: '修改',
-  DELETE: '删除',
-  APPEND: '新增'
-}
-
 function blankToUndefined(value: string): string | undefined {
   return value.trim() ? value.trim() : undefined
 }
@@ -62,10 +57,6 @@ function statusLabel(value: unknown): string {
 
 function entityLabel(value: unknown): string {
   return ENTITY_LABELS[String(value ?? '')] ?? String(value ?? '')
-}
-
-function operationLabel(value: unknown): string {
-  return OPERATION_LABELS[String(value ?? '')] ?? String(value ?? '')
 }
 
 function statusTagType(
@@ -357,7 +348,7 @@ onMounted(load)
       <el-table-column label="操作" width="90">
         <template #default="{ row }">
           <el-tag :type="operationTagType(row.operation)" size="small">
-            {{ operationLabel(row.operation) }}
+            {{ correctionOperationLabel(row.operation) }}
           </el-tag>
         </template>
       </el-table-column>
@@ -444,7 +435,7 @@ onMounted(load)
           {{ entityLabel(detail.entity_type) }}
         </el-descriptions-item>
         <el-descriptions-item label="操作">
-          {{ operationLabel(detail.operation) }}
+          {{ correctionOperationLabel(detail.operation) }}
         </el-descriptions-item>
         <el-descriptions-item label="状态">
           <el-tag :type="statusTagType(detail.status)" size="small">

@@ -81,37 +81,6 @@
         SELECT COUNT(*) FROM terminology_learned
     </select>
 
-    <select id="selectAutoApprovedToEnqueue" resultType="java.util.LinkedHashMap">
-        SELECT m.term_type, COALESCE(m.normalized_term, m.raw_term)
-                   AS term_text, m.terminology_version,
-               MIN(m.mapping_id) AS mapping_id
-        FROM terminology_mapping m
-        WHERE m.decision = 'auto_approved'
-          AND NOT EXISTS (
-              SELECT 1 FROM terminology_review r
-              JOIN terminology_mapping om ON om.mapping_id = r.mapping_id
-              WHERE r.status IN ('pending','pending_confirmation')
-                AND om.term_type = m.term_type
-                AND COALESCE(om.normalized_term, om.raw_term)
-                    = COALESCE(m.normalized_term, m.raw_term)
-                AND om.terminology_version = m.terminology_version
-          )
-          AND NOT EXISTS (
-              SELECT 1 FROM terminology_learned l
-              WHERE l.term_type = m.term_type
-                AND l.terminology_version = m.terminology_version
-                AND (l.normalized_term = COALESCE(m.normalized_term, m.raw_term)
-                  OR l.raw_term = COALESCE(m.normalized_term, m.raw_term))
-          )
-        GROUP BY m.term_type, COALESCE(m.normalized_term, m.raw_term),
-                 m.terminology_version
-    </select>
-
-    <insert id="insertReview">
-        INSERT INTO terminology_review (mapping_id, status)
-        VALUES (#{mappingId}, #{status})
-    </insert>
-
     <select id="searchConcepts" resultType="java.util.LinkedHashMap">
         SELECT concept_id, term_type, preferred_name, terminology_version
         FROM terminology_concept
