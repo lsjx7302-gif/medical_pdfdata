@@ -45,6 +45,11 @@ class ClinicalQueryIntegrationTests {
                 .andExpect(jsonPath("$.total").value(10))
                 .andExpect(jsonPath("$.items").isArray());
 
+        mockMvc.perform(get("/api/v1/patients").param("q", patientId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(1))
+                .andExpect(jsonPath("$.items[0].patient_id").value(patientId));
+
         mockMvc.perform(get("/api/v1/patients/{id}", patientId))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.patient_id").value(patientId))

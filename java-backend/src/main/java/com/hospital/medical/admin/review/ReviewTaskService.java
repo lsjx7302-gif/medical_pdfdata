@@ -12,6 +12,8 @@ import org.springframework.web.server.ResponseStatusException;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.hospital.medical.admin.audit.AuditService;
+import com.hospital.medical.admin.clinical.ClinicalQueryMapper;
+import com.hospital.medical.admin.clinical.ClinicalQueryService;
 import com.hospital.medical.admin.common.PageResponse;
 import com.hospital.medical.admin.manualchange.ManualChangeService;
 import com.hospital.medical.admin.manualchange.dto.ManualChangeRequest;
@@ -31,19 +33,25 @@ public class ReviewTaskService {
     private final ManualChangeService manualChangeService;
     private final RebuildService rebuildService;
     private final AuditService auditService;
+    private final ClinicalQueryMapper clinicalQueryMapper;
+    private final ClinicalQueryService clinicalQueryService;
 
     public ReviewTaskService(
             ReviewTaskMapper mapper,
             ObjectMapper objectMapper,
             ManualChangeService manualChangeService,
             RebuildService rebuildService,
-            AuditService auditService
+            AuditService auditService,
+            ClinicalQueryMapper clinicalQueryMapper,
+            ClinicalQueryService clinicalQueryService
     ) {
         this.mapper = mapper;
         this.objectMapper = objectMapper;
         this.manualChangeService = manualChangeService;
         this.rebuildService = rebuildService;
         this.auditService = auditService;
+        this.clinicalQueryMapper = clinicalQueryMapper;
+        this.clinicalQueryService = clinicalQueryService;
     }
 
     public PageResponse<Map<String, Object>> list(
@@ -73,12 +81,89 @@ public class ReviewTaskService {
         return task;
     }
 
+    /**
+     * Everything the review detail page needs in one request: the task, the
+     * matched clinical row, patient/visit summaries, archive status and (for
+     * patient-level ICD tasks) the affected report rows.
+     */
+    public Map<String, Object> context(long id) {
+        Map<String, Object> task = get(id);
+        String patientId = text(task, "patient_id");
+        String visitId = text(task, "visit_id");
+        String entityType = text(task, "entity_type");
+        String entityKey = text(task, "entity_key");
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("task", task);
+        result.put("patient", patientSummary(patientId));
+        result.put("visit", visitSummary(visitId));
+        result.put("clinical_row", clinicalRow(entityType, entityKey));
+        result.put(
+                "archive",
+                visitId.isBlank() ? null : clinicalQueryService.archiveStatus(visitId)
+        );
+        if (!patientId.isBlank() && "DIAGNOSIS_ICD11".equals(entityType)) {
+            result.put(
+                    "diagnosis_infos",
+                    clinicalQueryMapper.selectDiagnosisInfos(patientId)
+            );
+        }
+        return result;
+    }
+
+    private Map<String, Object> patientSummary(String patientId) {
+        if (patientId.isBlank()) {
+            return Map.of();
+        }
+        List<Map<String, Object>> rows =
+                clinicalQueryMapper.selectPatientSummary(patientId);
+        return rows.isEmpty() ? Map.of() : rows.get(0);
+    }
+
+    private Map<String, Object> visitSummary(String visitId) {
+        if (visitId.isBlank()) {
+            return Map.of();
+        }
+        Map<String, Object> row = clinicalQueryMapper.selectVisitSummary(visitId);
+        return row == null ? Map.of() : row;
+    }
+
+    private Map<String, Object> clinicalRow(String entityType, String entityKey) {
+        if (entityKey.isBlank()) {
+            return null;
+        }
+        return switch (entityType) {
+            case "BP" -> clinicalQueryMapper.selectBloodPressureById(entityKey);
+            case "DIAGNOSIS" -> clinicalQueryMapper.selectDiagnosisById(entityKey);
+            case "EVENT" -> clinicalQueryMapper.selectEventById(entityKey);
+            case "LAB" -> labRow(entityKey);
+            default -> null;
+        };
+    }
+
+    private Map<String, Object> labRow(String entityKey) {
+        if (entityKey.startsWith("LABINFO:")) {
+            try {
+                return clinicalQueryMapper.selectLabById(
+                        Long.parseLong(entityKey.substring("LABINFO:".length()))
+                );
+            } catch (NumberFormatException exception) {
+                return null;
+            }
+        }
+        return clinicalQueryMapper.selectLabBySourceFactId(entityKey);
+    }
+
     public Map<String, Object> stats() {
         Map<String, Object> response = new LinkedHashMap<>();
         response.put("total", mapper.countAll());
+        response.put("active", mapper.countOpen());
+        response.put("closed", mapper.countClosed());
         response.put("by_status", grouped(mapper.groupByStatus()));
         response.put("by_type", grouped(mapper.groupByType()));
         response.put("by_severity", grouped(mapper.groupBySeverity()));
+        response.put("active_by_type", grouped(mapper.groupActiveByType()));
+        response.put("active_by_severity", grouped(mapper.groupActiveBySeverity()));
         return response;
     }
 

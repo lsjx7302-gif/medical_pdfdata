@@ -56,6 +56,11 @@ public class ReviewController {
         return taskService.get(id);
     }
 
+    @GetMapping("/{id}/context")
+    public Map<String, Object> context(@PathVariable long id) {
+        return taskService.context(id);
+    }
+
     @PostMapping("/sync")
     @PreAuthorize("hasRole('ADMIN')")
     public ReviewSyncService.SyncResult sync() {

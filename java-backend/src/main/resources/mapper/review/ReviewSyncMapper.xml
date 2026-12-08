@@ -27,7 +27,6 @@
     <select id="selectLabCandidates" resultType="java.util.LinkedHashMap">
         SELECT * FROM lab_info
         WHERE measurement_time IS NULL
-           OR time_source LIKE '%推定%'
            OR `unit` IS NULL OR `unit` = ''
            OR standard_concept_id IS NULL OR standard_concept_id = ''
            OR loinc_code IS NULL OR loinc_code = ''

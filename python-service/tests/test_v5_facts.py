@@ -97,7 +97,7 @@ class LabFactTimeFallbackTests(unittest.TestCase):
             self._raw(text), self._event(text), text=text
         )
         self.assertEqual(facts[0]["measurement_time"], "2026-05-20")
-        self.assertEqual(facts[0]["time_source"], "医疗事件抬头日期（推定）")
+        self.assertEqual(facts[0]["time_source"], "医疗事件抬头日期")
 
     def test_lab_time_falls_back_to_date_inside_event_text(self):
         text = "2026-05-10 外院\n入院诊断：肌酐 169μmol/L"

@@ -1,6 +1,7 @@
 package com.hospital.medical.admin.clinical;
 
 import java.util.List;
+import java.util.Map;
 
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
@@ -21,4 +22,8 @@ public interface ArchiveMapper {
     );
 
     List<String> selectLatestStructuredJson(@Param("visitId") String visitId);
+
+    List<Map<String, Object>> selectLatestArchive(
+            @Param("visitId") String visitId
+    );
 }

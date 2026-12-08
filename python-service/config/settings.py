@@ -54,7 +54,7 @@ class Settings(BaseSettings):
 
     # OCR / extraction
     tesseract_cmd: str | None = None
-    medical_extract_mode: str = "fast"
+    medical_extract_mode: str = "accurate"
 
     # Archives / BP LLM
     medical_archive_retention_days: str | None = None

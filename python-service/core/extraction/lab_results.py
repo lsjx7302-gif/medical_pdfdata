@@ -28,7 +28,7 @@ LAB_ITEMS = [
     {"name": "尿酸", "aliases": ["血尿酸", "尿酸", "UA"], "unit": "μmol/L", "specimen": "血清"},
     {"name": "尿素", "aliases": ["尿素氮", "尿素", "BUN"], "unit": "mmol/L", "specimen": "血清"},
     {"name": "碳酸氢盐", "aliases": ["碳酸氢盐", "碳酸氢根", "碣酸氢盐", "HCO3"], "unit": "mmol/L", "specimen": "血清"},
-    {"name": "阴离子间隙", "aliases": ["阴离子间隙", "AG"], "unit": "", "specimen": "血清"},
+    {"name": "阴离子间隙", "aliases": ["阴离子间隙", "AG"], "unit": "mmol/L", "specimen": "血清"},
     {"name": "离子钙", "aliases": ["离子钙", "游离钙"], "unit": "mmol/L", "specimen": "血清"},
     {"name": "丙氨酸氨基转移酶", "aliases": ["丙氨酸氨基转移酶", "谷丙转氨酶", "ALT"], "unit": "U/L", "specimen": "血清"},
     {"name": "天门冬氨酸氨基转移酶", "aliases": ["天门冬氨酸氨基转移酶", "谷草转氨酶", "AST"], "unit": "U/L", "specimen": "血清"},
@@ -427,9 +427,28 @@ def _abnormal(value, unit, range_match, marker):
     return ""
 
 
-def extract_lab_results(text):
+def _page_spans(pages):
+    """Return (start, end, page_number, page_text) for a newline-joined page list."""
+    spans = []
+    offset = 0
+    for page in pages or []:
+        page_text = page.get("text", "")
+        spans.append((offset, offset + len(page_text), page.get("page"), page_text))
+        offset += len(page_text) + 1
+    return spans
+
+
+def _locate_page(spans, position):
+    for start, end, page_number, page_text in spans:
+        if start <= position <= end:
+            return start, page_number, page_text
+    return None
+
+
+def extract_lab_results(text, pages=None):
     """Extract known laboratory items from normalized medical text."""
     text = normalize_medical_text(text or "")
+    spans = _page_spans(pages)
     results = []
     seen = set()
     for match in _ALIAS_PATTERN.finditer(text):
@@ -439,6 +458,10 @@ def extract_lab_results(text):
             continue
         start = match.start()
         end = match.end()
+        # "蛋白" is a generic urine alias; it must not match the tail of a
+        # different analyte such as "尿 a1 微球蛋白" (which has its own unit).
+        if alias == "蛋白" and text[max(0, start - 2):start] in {"微球", "球"}:
+            continue
         rest = text[end:end + 100]
         # Allow "血红蛋白最低 89g/L" / "肌酐为 169 μmol/L" and similar
         # qualifier words between the item name and the value.
@@ -482,6 +505,20 @@ def extract_lab_results(text):
         # usually a truncated pg/mL / fL unit from OCR, not a real unit.
         if unit in {"pg", "fL"} and name not in {"平均红细胞血红蛋白量", "平均红细胞体积"}:
             continue
+        unit_source = "原文" if unit else ""
+        if not unit and qualitative:
+            # "+-"/"3+" results have no unit by design. Label the value type so
+            # the review queue does not ask a human to supply a non-existent
+            # unit for urine protein, leukocyte esterase, etc.
+            unit = "定性"
+            unit_source = "定性值"
+        if not unit and item.get("unit"):
+            # The item dictionary carries the unit used by the source hospital.
+            # Keep the provenance explicit and lower confidence so an inferred
+            # unit never looks like text that was actually read from the PDF.
+            unit = item["unit"]
+            unit_source = "默认词表"
+            confidence = min(confidence, 0.75)
         unit_end = cursor + (unit_match.end() if unit_match else 0)
         tail = rest[unit_end:]
         range_match = _RANGE_RE.match(tail)
@@ -509,6 +546,16 @@ def extract_lab_results(text):
             if bounds and not (bounds[0] <= numeric <= bounds[1]):
                 continue
         date_time = _nearest_date(text, start)
+        page_number = None
+        if spans:
+            located = _locate_page(spans, start)
+            if located:
+                page_start, page_number, page_text = located
+                page_date = _nearest_date(
+                    page_text, max(0, start - page_start), max_back=len(page_text)
+                )
+                if page_date:
+                    date_time = page_date
         source_start = start
         source_end = end + unit_end
         source_text = text[max(0, start - 30):min(len(text), source_end + 30)]
@@ -521,8 +568,10 @@ def extract_lab_results(text):
             "raw_value": raw_value,
             "value": value,
             "unit": unit,
+            "unit_source": unit_source,
             "specimen": specimen,
             "date_time": date_time,
+            "page_number": page_number,
             "time_source": "检验附近日期" if date_time else "",
             "abnormal_flag": abnormal,
             "reference_range": (

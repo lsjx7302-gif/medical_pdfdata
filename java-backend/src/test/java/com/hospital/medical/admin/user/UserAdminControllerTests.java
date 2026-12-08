@@ -100,6 +100,21 @@ class UserAdminControllerTests {
     }
 
     @Test
+    void adminCreateRejectsInvalidRole() throws Exception {
+        mockMvc.perform(
+                        post("/api/v1/users")
+                                .header("Authorization", token("ADMIN"))
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"username\":\"alice\","
+                                        + "\"password\":\"secret123\","
+                                        + "\"role\":\"OWNER\"}")
+                )
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("validation_failed"))
+                .andExpect(jsonPath("$.details.role").isNotEmpty());
+    }
+
+    @Test
     void adminResetsPassword() throws Exception {
         mockMvc.perform(
                         post("/api/v1/users/2/reset-password")

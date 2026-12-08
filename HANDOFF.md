@@ -1,6 +1,6 @@
 # 项目交接文档
 
-交接日期：2026-07-24　最后更新：2026-10-24
+交接日期：2026-07-24　最后更新：2026-12-02
 
 > **目录变更（2026-11-09）**：Python 抽取代码已移到 `python-service/`。本文中的相对路径（`main.py`、`core/`、`db/`、`config/`、`output/`、`data/`、`tests/` 等）均相对 `python-service/`。仓库根目录还有 `java-backend/`（Spring Boot 管理后端）、`docs/` 和 `docker-compose.yml`。
 
@@ -81,7 +81,8 @@
 已经做的事：
 
 - 住院号 OCR 变形也能识别，例如 `8#tt9`、`8##*##9`、`8#stt:t9` 会统一成 `8****9`。
-- 脱敏姓名来自姓名，例如 `卢齐` 输出 `卢*`。
+- 脱敏姓名来自姓名：源文件已经脱敏的 `卢#齐` 保留为 `卢*齐`（首字 + `*` + 末字）；
+  未脱敏的完整姓名 `卢齐` 仍只保留首字 `卢*`。
 - 脱敏住院号来自住院号，例如 `8#tt9` 输出 `8****9`。
 - 患者内部编号和本次住院编号仍是内部 ID，不能替代脱敏姓名或脱敏住院号。
 
@@ -1112,7 +1113,7 @@ python tools\docs\build_project_qa_docx.py       # 项目问答 docx
 `test4.pdf` 当前身份：
 
 - 脱敏住院号：`8****9`
-- 脱敏姓名：`卢*`
+- 脱敏姓名：`卢*齐`
 
 `test5.pdf` 报表血压（口径收窄后只剩一条）：
 
@@ -1210,7 +1211,7 @@ python tools\docs\build_project_qa_docx.py       # 项目问答 docx
   重复 ACTIVE 的冲突由服务单测覆盖。review_task 的去重键、terminology_learned
   的术语唯一键在 H2 测试表建了普通唯一约束，用来验证 `ON DUPLICATE KEY UPDATE`。
 - 连接级 SQL（`VisitLockService` 的 `GET_LOCK/RELEASE_LOCK`）保持原生 JDBC。
-- 验证：`mvn test` 158 个用例通过（11 个需要外部数据库/Python 服务的集成测试
+- 验证：`mvn test` 168 个用例通过（11 个需要外部数据库/Python 服务的集成测试
   按环境变量跳过）。
 
 ## 12. 真实 MySQL 验证（2026-11-22）
@@ -1259,7 +1260,7 @@ python tools\docs\build_project_qa_docx.py       # 项目问答 docx
 - JWT 无状态：角色变更/停用在 access token 过期或 refresh 后生效。
 - 测试：`UserAdminServiceTests`、`UserAdminControllerTests`、`UserMapperTests`，
   以及真实 MySQL `UserAdminIntegrationTests`（`MEDICAL_USER_ADMIN_TEST=true`）。
-- 当前总测试：`mvn test` 158 个用例，0 失败，11 个条件集成测试默认跳过。
+- 当前总测试：`mvn test` 168 个用例，0 失败，11 个条件集成测试默认跳过。
 
 ## 14. Phase C：直接 CRUD（2026-11-23）
 
@@ -1273,7 +1274,7 @@ python tools\docs\build_project_qa_docx.py       # 项目问答 docx
 - 归档过期时 rebuild 返回 409，修正保持 ACTIVE，下次抽取生效。
 - 测试：`ClinicalCrudServiceTests`、`ClinicalCrudControllerTests`、H2 映射测试，
   以及真实 MySQL + Python 的 `ClinicalCrudIntegrationTests`（`MEDICAL_CRUD_TEST=true`）。
-- 当前总测试：`mvn test` 158 个用例，0 失败，11 个条件集成测试默认跳过。
+- 当前总测试：`mvn test` 168 个用例，0 失败，11 个条件集成测试默认跳过。
 
 ## 15. Phase C：术语 catalog 导入（2026-11-23）
 
@@ -1289,7 +1290,7 @@ python tools\docs\build_project_qa_docx.py       # 项目问答 docx
   覆盖 `InternalCatalogResponse` 及各嵌套 schema。
 - 测试：Python 285 个用例；Java 新增服务/控制器/H2/契约测试，以及真实 Python + MySQL 的
   `TerminologyCatalogIntegrationTests`（`MEDICAL_CATALOG_TEST=true`）。
-- 当前总测试：Python 285；Java `mvn test` 158 个用例，0 失败，11 个条件集成测试默认跳过。
+- 当前总测试：Python 285；Java `mvn test` 168 个用例，0 失败，11 个条件集成测试默认跳过。
 
 ## 16. Phase C：CSV artifact（2026-11-23）
 
@@ -1299,4 +1300,597 @@ python tools\docs\build_project_qa_docx.py       # 项目问答 docx
   中文化映射（状态/时间精度/时间来源/事件类型/诊断类型/确定性/复核状态）。
 - 测试：`CsvExporterTests`、`ArtifactServiceTests`、`ArtifactControllerTests`，
   以及真实归档库 `CsvArtifactIntegrationTests`（`MEDICAL_CSV_TEST=true`）。
-- 当前总测试：`mvn test` 158 个用例，0 失败，11 个条件集成测试默认跳过。
+- 当前总测试：`mvn test` 168 个用例，0 失败，11 个条件集成测试默认跳过。
+
+## 17. 管理前端 M0 + 后端支撑（2026-11-23）
+
+- 新增 `frontend/`：Vue 3 + Vite + TypeScript + Element Plus + Pinia + Router；
+  登录/刷新/登出、路由守卫、角色菜单、工作台、患者/住院只读页已可用；
+  抽取/修正/重建/术语/用户/审计/系统页已建导航与权限占位；审核工作台在 M2 实现。
+- 权限集中在 `frontend/src/auth/permissions.ts` 的 `can()` + feature flags；
+  页面禁止散落角色判断；5 个 Vitest 覆盖临时矩阵和 flag。
+- 后端新增：
+  - `GET /api/v1/dashboard/summary`：患者/住院/待处理审核/待确认术语/重建任务汇总；
+  - `GET /api/v1/reviews/{id}/context`：任务 + 匹配临床行 + 患者/visit + 归档状态，
+    `DIAGNOSIS_ICD11` 附带 `diagnosis_infos`；
+  - 统一错误响应 `{code,message,details}`；
+  - springdoc 2.6.0：`/v3/api-docs`、`/swagger-ui/index.html`。
+- Mapper 增加 dashboard 聚合、审核上下文、重建 job 历史查询。
+- 验证：Java `mvn test` 168 个用例，0 失败（11 个条件集成测试跳过）；前端
+  `npm run build` 通过、5 个 Vitest 通过；冒烟 dashboard summary、review context、
+  OpenAPI 均 200。
+- 未完成：抽取管理、修正/重建、术语、用户、审计页面；BE-10~BE-15 支撑接口。
+
+## 18. M2 审核工作台基础（2026-11-24）
+
+- 审核队列：状态/任务类型/患者/住院筛选、统计卡片、分页、ADMIN 同步任务。
+- 审核详情：任务证据/rule_codes、患者/visit、归档状态、匹配临床行、诊断 ICD 患者级列表。
+- 审核动作：认领、提交结论、驳回、重开、备注；带修正审核支持
+  BP/诊断/检验/事件/患者字段和 UPSERT/DELETE/APPEND，提交后走
+  `manual_change` + rebuild。
+- 修正字段/操作集中在 `frontend/src/domain/correction.ts`（2026-12-01 从
+  `views/reviews/correction.ts` 移入 domain）；前端 16 个单测。
+- 真实 API 冒烟：OPEN → CLAIMED → RESOLVED → context → OPEN。
+- 仍未完成：直接 CRUD 弹窗、artifact 下载；抽取/术语/审计/系统页面。
+
+## 19. Element Plus 样式统一 + M2 用户管理（2026-12-01）
+
+- 样式统一（仅 Element Plus + CSS 变量，未引入新依赖）：
+  医疗蓝主题 `#1677ff`、统一圆角/卡片/表格样式、可折叠侧边栏、面包屑、
+  用户头像下拉、工作台渐变横幅与统计卡片、登录页品牌化，新增 `favicon.svg`。
+- FE-14 用户管理：列表/搜索/角色筛选、新建用户、编辑显示名/角色、
+  启用/停用、重置密码；仅 ADMIN 可见，权限仍由后端 `@PreAuthorize` 强制。
+- 验证：`npm run build` 通过、11 个 Vitest 通过；无头 Edge 实测
+  创建 → 编辑 → 重置密码（新密码可登录）→ 停用（登录 401），控制台无报错。
+- 仍未完成：直接 CRUD 弹窗、artifact 下载；抽取/修正/重建/术语/审计/系统页面。
+
+## 20. M2 artifact 下载（2026-12-01）
+
+- 住院详情新增「下载归档」下拉：完整 JSON、报表行 JSON、原始抽取 JSON、
+  修正前原始 JSON、CSV 压缩包（Excel）。
+- 新增 `downloadVisitArtifact` / `downloadVisitCsv`（`responseType: 'blob'`）、
+  `fileNameFromDisposition`（支持 RFC 5987 UTF-8 文件名）和 `saveBlob`。
+- Blob 错误响应单独解析后端 `{code,message,details}`，避免下载失败只显示通用错误。
+- 权限：按钮受 `can('artifact.download')` 控制，后端仍为 REVIEWER/ADMIN。
+- 验证：`npm run build` 通过、16 个 Vitest 通过；真实 API 下载
+  `V-99D2E0C1EB-json.json`（581,923 字节）与 `V-99D2E0C1EB-csv.zip`
+  （5,377 字节，ZIP 魔数 PK）成功，控制台无报错。
+- 仍未完成：直接 CRUD 弹窗；抽取/修正/重建/术语/审计/系统页面。
+
+## 21. M2 直接 CRUD（2026-12-01）
+
+- 字段/表单复用：`frontend/src/domain/correction.ts`（从 reviews 移入）、
+  `ClinicalCrudDialog.vue`、`api/crud.ts`。
+- 住院详情：血压/诊断/检验支持新增、编辑、删除；事件支持编辑、删除；
+  患者详情支持编辑患者信息。所有写操作走 `manual_change`，默认同步 rebuild。
+- 管理查询过滤 `is_suppressed=1` 的临床行（blood_pressure / diagnosis /
+  lab_info / medical_event），删除后不再出现在管理列表；报表层原本已排除。
+- H2 测试 schema 同步补 `is_suppressed INT NOT NULL DEFAULT 0`。
+- 验证：前端 `npm run build` 通过、16 个 Vitest；真实 API 冒烟
+  BP 199/88 新增 → 编辑科室 → 删除，三次 rebuild 均 SUCCESS，控制台无报错；
+  删除后 management API 不再返回该行。患者编辑对话框预填与保存重建通过。
+  Java `mvn test` 168 个用例通过（11 个条件集成测试跳过）。
+- 本地联调：Java `MEDICAL_PYTHON_SERVICE_TOKEN` 与 Python
+  `MEDICAL_INTERNAL_SERVICE_TOKEN` 必须一致；具体值只放本地 `.env`，不提交。
+- 仍未完成：抽取/修正/重建/术语/审计/系统页面。
+
+## 22. M3 修正管理 / 重建管理 / 审计日志（2026-12-01）
+
+- 修正管理 FE-17：列表按状态/类型/患者/住院筛选，详情抽屉展示 payload/identity，
+  支持孤儿筛选、退役/恢复；写操作仍以 `manual_change` 为准，重建后生效。
+- 重建管理 FE-18 + BE-11：新增 `GET /api/v1/rebuild-jobs`
+  （visitId/status/limit/offset）；前端历史列表、详情抽屉、手动重建对话框；
+  重建请求超时放宽到 300 秒。
+- 审计日志 FE-21：按动作/实体/患者/住院筛选，详情抽屉展示 before/after JSON。
+- 审核同步 FE-22 标记完成（审核队列已有 ADMIN 同步按钮）。
+- 验证：前端 `npm run build` 通过、16 个 Vitest；Playwright 修正列表 6 行、详情、退役→恢复；
+  审计列表 20 行、详情、动作筛选；重建列表 11→12 行、详情、手动重建 SUCCESS。
+  `RebuildMapperTests` 2 个通过；完整 Java 测试 168 个通过（11 个条件集成测试跳过）。
+- 仍未完成：抽取管理（BE-10）、术语管理（BE-12/15）、系统状态、CI/部署。
+
+## 23. M3 术语管理（2026-12-01）
+
+- 术语审核 FE-19：队列/统计/状态筛选、详情抽屉、候选/ICD-11 展示；
+  审核结论通过/纠正/拒绝，概念远程搜索；ADMIN 入队自动通过术语。
+- 概念库 FE-20：概念名称/ID 搜索、复制概念 ID；learned 列表待 BE-12。
+- 术语目录导入 FE-20：ADMIN 执行导入，结果 JSON 展示；catalog 版本状态待 BE-15。
+- 修复侧边栏嵌套子菜单背景：Element Plus 二级菜单默认白底导致其他子项不可见，
+  `styles.css` 增加透明背景和文字色。
+- 验证：typecheck/build 通过；Playwright 队列 20 行、详情、概念搜索、审核 391
+  「高胰岛素血症」通过（learned 12→13，pending_confirmation 62→61）、
+  enqueue 0 条、概念库 50 行/搜索 3 行、目录导入按钮可见；控制台无报错。
+- 仍未完成：抽取管理（BE-10）、learned 列表（BE-12）、catalog 状态（BE-15）、
+  系统状态。
+
+## 24. 修复审核修正 ICD-11 字段（2026-12-01）
+
+- 根因：前端 `domain/correction.ts` 的诊断字段 key 是 `diagnosis_code`，
+  而 Python `core/manual_overlay.py` 实际读取 `icd11_code`，导致审核修正中的
+  ICD-11 编码被静默忽略。
+- 修复：字段 key 改为 `icd11_code`；`ClinicalCrudDialog` 移除临时的 key 映射；
+  新增前端回归测试，直接校验 `correctionFields('DIAGNOSIS')` 和
+  `buildCorrectionPayload` 的输出。
+- 验证：前端 `npm run build` 通过、17 个 Vitest 通过；Python
+  `test_diagnosis_icd_override_reaches_report_row` 通过。
+
+## 25. 临床表格可读性（2026-12-01）
+
+- 新增 `frontend/src/domain/display.ts`：中文字段/编码标签、日期格式化、
+  布尔字段转换、技术字段识别。
+- 新增 `ClinicalTable.vue`：事件、血压、诊断、检验、报表行专用列定义，
+  隐藏 ID/来源位置/置信度等技术字段，中文表头，日期统一为
+  `YYYY-MM-DD HH:mm`，操作列固定在右侧。
+- 患者详情、住院详情和报表行从原始 JSON 表格切换为临床表格；
+  患者/住院/审核列表的创建时间格式化；审核列表任务类型、状态、严重度中文化。
+- 诊断默认隐藏 `is_noise` 行，可勾选「显示噪声诊断」恢复；
+  住院详情增加「查看患者」快捷入口。
+- 验证：`npm run build` 通过、17 个 Vitest；Playwright 截图检查
+  事件/血压/诊断/检验/患者详情/审核列表，无控制台报错。
+
+## 26. 医护可用性反馈记录（2026-12-01）
+
+- 用户反馈：管理前端“数据管理展示有点乱，完全不方便医护人员观看”。
+- 进一步澄清：核心问题是界面上编码太多（患者/住院编号、实体键、LOINC、
+  ICD-11 编码等），不是单纯排版乱；业务名称应优先，编码降到详情/复制/技术信息。
+- 判断：数据层正确，问题在信息架构和展示层；部分“怪数据”是抽取层问题，
+  不是前端显示错误。
+- Phase 1 已完成：中文临床表格、日期格式化、技术字段隐藏、诊断噪声默认隐藏、
+  审核列表标签中文化。
+- 编码降级已完成：住院列表补充患者姓名/住院号（后端 `selectVisits` 关联
+  `patient_info`）；患者列表姓名/住院号前置；临床表格移除 LOINC 和 ICD-11
+  编码列；审核队列移除 ID/实体键，实体类型中文化。
+- Phase 2 计划（患者搜索、患者临床首页、住院时间线、审核工作台重做、
+  报告预览/打印、角色化首页）见 `docs/管理前端UX改进计划.md`。
+- 文档同步：`README.md`、`docs/项目目录结构.md`、任务书附录 D、
+  `frontend/README.md`、`docs/管理前端UX改进计划.md` 已同步当前进度。
+- 后续 UI 改版以此计划为基线，先医护主路径，再补管理视图。
+
+## 27. 患者搜索与临床首页（2026-12-02）
+
+**BE-14 患者搜索**
+- `GET /api/v1/patients?q=` 支持按脱敏姓名、脱敏住院号、患者内部编号模糊搜索；
+  空关键词仍返回全部患者。SQL 参数绑定，无字符串拼接。
+- `selectVisitsForPatient` 补充 `first_event_time` / `last_event_time` / `department` /
+  `event_count` / `blood_pressure_count` / `diagnosis_count`，供住院时间线使用。
+- 测试：Controller 搜索参数、Mapper 三种关键词和住院时间线字段；集成测试按
+  `patient_id` 搜索。
+
+**前端 Phase 2 P0-1**
+- 患者列表增加搜索框（姓名/住院号/患者编号）、重置、空结果提示。
+- 患者详情改为临床首页：身份区、KPI（住院/血压/诊断/异常检验/待处理审核）、
+  住院时间线、血压趋势、异常检验、诊断问题列表、最近审核；报表行和技术信息
+  收进“数据明细”折叠区，患者编号不在主视图展示。
+- 新增 `frontend/src/domain/patientSummary.ts`（血压解析、异常检验、诊断问题）和
+  `frontend/src/domain/review.ts`（审核标签复用，ReviewListView 同步改用）。
+- 新增 `frontend/src/components/BloodPressureTrend.vue`：双线 SVG 趋势图，
+  颜色 `#257de0` / `#f47230` 经 dataviz 校验（CVD/亮度/色度通过；橙色对比度
+  2.88:1 通过直接标注 + 图例 + 数据表补足）；含十字准线、键盘左右切换、
+  最新值直接标注和数据表。
+- 验证：Java 183 项测试（13 跳过）、前端 23 项 Vitest、`npm run build` 通过；
+  Edge headless 截图检查患者首页和血压趋势图布局。
+
+> 当前分支仍为 `feature/management-frontend`，未合 `master`。下一步按 UX 计划
+> 推进住院详情临床视图（P0-2）。
+
+## 28. 住院详情临床视图（2026-12-02）
+
+- 重做 `frontend/src/views/visits/VisitDetailView.vue`：
+  - 身份区显示患者姓名/性别/年龄/住院号、科室、记录跨度、归档状态；
+  - KPI：医疗事件、血压记录、诊断（默认排除噪声）、异常检验、待处理审核；
+  - 事件时间线：按记录时间排序，支持事件类型/关键节点筛选、默认 6 条可展开；
+    事件标题与类型重复时只显示一次；
+  - 诊断摘要、异常检验、最近审核（按 visit 过滤）；
+  - “数据明细”折叠区保留事实层 CRUD、报表行和技术信息；事实层可修正，
+    报表行标注患者维度。
+- 新增 `getVisitArchiveStatus` API 客户端；归档不可用时禁用下载入口。
+- `domain/patientSummary.ts` 增加 `visitDiagnoses`、`labDisplayName`、
+  `labDisplayValue`、`labFlagTone`、`labValueClass`；患者首页与住院详情共用。
+- 临床首页样式从 `PatientDetailView.vue` 收敛到 `styles.css`，
+  事件时间线标题支持标签 + 标题并排。
+- 验证：前端 25 项 Vitest、`npm run build` 通过；Edge headless 截图检查
+  住院临床视图。后端无改动。
+- P0-3 表格体验已由第 30 节完成。
+
+## 29. 审核工作台重做（2026-12-02）
+
+**队列**
+- `ReviewTaskMapper.selectPage` 关联 `patient_info` / `visit`，返回 `masked_name`、
+  `masked_identifier`、`visit_created_at`；H2 测试库补两张表并断言关联字段。
+- 审核队列改为显示患者姓名/住院号，状态/任务类型筛选中文化，标题单行省略 + tooltip。
+
+**详情**
+- 左侧“原文证据”：`source_text` / `evidence_text` / 事件 `raw_text` 提取原文，
+  命中血压值、诊断名、检验项目/数值、事件标题时用 `<mark>` 高亮；
+  ICD-11 任务展示去重后的待匹配病名和诊断报表行。
+- 右侧“当前值 vs 审核建议”：按任务类型生成对比行，需关注项高亮；
+  审核原因用中文规则标签展示，原始 `rule_codes` 收进技术信息。
+- 一键“确认无误”、修正抽屉（按实体类型生成字段，DELETE 免填）、驳回（必填理由）、
+  重新打开、备注；处理结论/时间/备注保留追溯。
+- `detail_json`、临床行、诊断报表行原始 JSON 收进“技术信息”折叠区。
+- 新增 `domain/reviewWorkbench.ts`（原文分段高亮、对比行、病名/置信度解析）和
+  `domain/review.ts` 规则标签；新增 12 项 Vitest。
+- 验证：Java 183 项测试（13 跳过）、前端 37 项 Vitest、`npm run build` 通过；
+  Edge headless 截图检查审核队列和血压/诊断/检验/ICD-11 任务详情。
+
+## 30. 临床表格体验（2026-12-02）
+
+- `ClinicalTable.vue` 统一增加：
+  - 关键词搜索；
+  - 检验/检验报表“只看异常”，血压报表“只看异常”，
+    血压复查状态、诊断状态/确定性、事件类型筛选；
+  - 超过 20 行自动分页；全空列自动隐藏；
+  - 异常值高亮：红色（危急/阳性/上升）、橙色（偏低/需复核/疑似），空值弱化；
+  - 点击行打开详情抽屉：主要字段、原文片段、技术字段分区展示；
+  - 事件表把“类型 + 标题”合并为一列，标题与类型重复时只显示一次。
+- `main.ts` 将 Element Plus locale 切换为 `zh-cn`，分页/空态等文案统一中文。
+- 验证：前端 37 项 Vitest、`npm run build` 通过；Edge headless 截图检查
+  检验表/事件表、筛选工具栏和行详情抽屉。
+
+## 31. 抽取上传与历史（2026-12-02）
+
+**后端 BE-10**
+- 新增 Flyway `V2__extraction_job.sql`：`extraction_job` 管理表
+  （RUNNING/SUCCEEDED/FAILED、文件信息、患者/住院、摘要 JSON、失败原因、
+  请求人、起止时间）。
+- `ExtractionService` 每次上传写 job：Python 调用前 insert RUNNING，
+  成功后与临床落库同事务 markSucceeded，异常 markFailed；
+  摘要增加 `job_id`、`masked_name`、`masked_identifier`。
+- 新增 `GET /api/v1/extractions`（状态/患者/住院/文件名筛选、分页）和
+  `GET /api/v1/extractions/{jobId}`；列表关联 `patient_info` 返回脱敏姓名/住院号。
+- 工作台 summary 增加运行中/失败抽取任务计数和最近抽取记录。
+- 测试：新增 `ExtractionJobMapperTests`，扩展 Service/Controller/Dashboard 测试；
+  H2 测试库新增 `extraction_job_h2.sql`。
+
+**前端 FE-15/16**
+- 新增 `ExtractionListView.vue`：上传 PDF 对话框（固定精确模式，见第 34 节）、结果摘要、
+  历史列表（状态/文件筛选、分页、患者姓名/住院号、结果计数、耗时）、任务详情入口。
+- 新增 `ExtractionDetailView.vue`：状态、失败原因、报表行计数、任务信息、
+  技术信息折叠（任务 ID、患者/住院编号、结果摘要 JSON）。
+- 新增 `api/extractions.ts`、`domain/extraction.ts`（状态、计数、文件大小、耗时）
+  及 4 项 Vitest。
+- 工作台移除“抽取历史待接入”，改为运行中/失败抽取任务计数。
+- 验证：Java 187 项测试（13 跳过）、前端 41 项 Vitest、`npm run build` 通过；
+  用无效 PDF 实测失败任务落库；Edge headless 截图检查列表/详情/上传对话框。
+
+## 32. 系统状态页（2026-12-02）
+
+**后端**
+- `PythonServiceClient` 增加 `health()`、`readiness()`、`internalHealth()`；
+  readiness 用 `exchange` 保留 503 响应体，便于展示数据库降级原因。
+- 新增 `SystemStatusService` / `SystemStatusController`：
+  - `GET /api/v1/system/status`，仅 ADMIN；
+  - 聚合 Java 版本/运行时长/时区、MySQL 版本/延迟、Python 版本/契约版本/
+    stateless/数据库/ICD-11、ICD-11 检查方式、归档保留/JWT TTL；
+  - 整体状态：数据库不可用 `down`，Python/ICD-11 异常 `degraded`，全部正常 `ok`。
+- 新增 `SystemStatusServiceTests`、`SystemStatusControllerTests`（ADMIN 200、VIEWER 403、未认证 401）。
+
+**前端**
+- 新增 `SystemStatusView.vue`、`api/system.ts`、`domain/system.ts`：
+  - 整体状态横幅、组件卡片（Java/MySQL/Python/ICD-11/运行配置）、手动刷新；
+  - 状态/运行时长/延迟中文展示；Python/ICD 错误可见；
+  - `system.read` 仍只给 ADMIN；`VITE_FEATURE_SYSTEM_STATUS` 默认改为 true
+    （设为 false 可关闭）。
+- `/system` 路由从占位页切换到系统状态页，删除未使用的 `PlaceholderView.vue`。
+- 验证：Java 194 项测试（13 跳过）、前端 44 项 Vitest、`npm run build` 通过；
+  实测 `/api/v1/system/status` 返回 Java 0.1.0、MySQL 8.4.10、Python 1.0.0、
+  ICD-11 正常；Edge headless 截图检查页面。
+
+## 33. 报告预览/打印与原文/PDF 对照（2026-12-02）
+
+**后端**
+- 新增 `GET /api/v1/visits/{id}/source-text`：返回归档 `raw_text`、
+  生成时间、保留天数；无归档时 `available=false`。
+- 新增 `GET /api/v1/visits/{id}/source-pdf`：从 `source_document.pdf_path`
+  读取 PDF，路径限制在 `MEDICAL_SOURCE_PDF_ROOT`（默认 `../python-service`）内，
+  防目录穿越；文件不存在返回 404。
+- `ArchiveMapper` 增加 `selectLatestArchive`；新增 `SourcePreviewService` /
+  `SourcePreviewController`，仅 REVIEWER/ADMIN。
+- 测试：SourcePreviewService（原文、PDF、目录穿越、缺失文件）、
+  SourcePreviewController（角色权限、PDF 响应）。
+
+**前端**
+- 新增 `/visits/:visitId/report`：病历摘要报告（血压/诊断/检验），
+  列宽固定、打印样式隐藏导航和操作区，支持浏览器打印/另存 PDF。
+- 新增 `/visits/:visitId/source`：
+  - 抽取片段列表（血压/诊断/检验），点击后在归档原文中定位并高亮；
+  - PDF 内嵌预览、新窗口打开、下载；PDF 不可用时给出说明；
+  - 归档原文全文 + 搜索高亮；
+  - 仅 REVIEWER/ADMIN 可见。
+- 住院详情增加“报告预览”和“原文/PDF 对照”入口。
+- 新增 `domain/sourcePreview.ts` 抽取片段整理 + 3 项 Vitest。
+- 验证：Java 202 项测试（13 跳过）、前端 47 项 Vitest、`npm run build` 通过；
+  实测 source-text（17,390 字）和 source-pdf（1.4MB PDF）正常；
+  Edge headless 检查报告/对照页；浏览器打印生成 2 页 PDF 检查布局。
+- 下一步：工作台统计/报表概览（FE-24）或 P2 角色化首页。
+
+## 34. 医疗场景固定精确抽取模式（2026-12-07）
+
+业务决定：医疗数据不提供「快速」选项，上传抽取固定使用 `accurate`（精确）模式。
+
+- 前端 `ExtractionListView.vue`：移除「快速/精确」下拉，上传固定传 `mode=accurate`，
+  对话框显示静态说明「医疗数据固定使用精确模式」。
+- Java `ExtractionService`：`mode` 省略或为空时默认 `accurate`（原为 null，由 Python
+  回落到 fast）；管理 API 的调用方不传 mode 也不会退回快速模式。
+- Python `normalize_mode()` / `config.settings.MEDICAL_EXTRACT_MODE` 默认改为
+  `accurate`；`fast` 仅保留给 CLI/内部排障和兼容，不再是默认值。
+- 动态血压页级 LLM 兜底仍由 `MEDICAL_BP_LLM` 单独控制，默认开启，不随模式变化。
+- 测试：新增 `tests/test_pipeline_mode.py` 5 个用例（默认/空值/非法值 → accurate，
+  显式 fast 仍兼容）；Java 新增 `blankModeDefaultsToAccurate`。
+- 文档同步：`python-service/README.md`、`.env.example`、`docs/api.md`、
+  `frontend/README.md`、`java-backend/README.md`、任务书 FE-15、UX 计划 3.5。
+- 历史抽取任务（如 2026-12-07 冒烟上传的 test2.pdf）仍显示当时的 `fast`，属真实历史记录。
+
+## 35. 血压展示改为同日列表（2026-12-07）
+
+用户反馈：同一份动态血压报告的全天 / 日间 / 夜间三个平均值用折线图展示，容易被误认为按时间先后测量了三次。
+
+- 患者首页：同一天有多条血压记录、或只有一条记录时，改为列表展示
+  （时间、测量类型标签、血压值、异常等级、复核状态）；标题显示
+  「同日血压」/「血压记录」，列表上方说明「同一天的全天 / 日间 / 夜间
+  平均值来自同一次动态血压监测，不是重复识别」。
+- 多日数据仍保留收缩压/舒张压趋势图；同一天有多个类型时，趋势图按日期
+  只取全天平均值，完整记录在数据表/列表中查看。
+- 新增 `frontend/src/components/BloodPressureList.vue`；
+  `BloodPressureTrend.vue` 保留给多日趋势；`ClinicalTable` 的血压表把
+  「测量类型」提前到时间列之后并渲染为标签。
+- 日精度时间只显示日期，不再显示 `00:00`。
+- 验证：`npm run build` 通过，48 项 Vitest 通过；尚*帆 页面实测为列表，
+  141/77（全天）、145/80（日间）、127/65（夜间）三条类型标签和说明正常。
+- 数据未改动：三个值均来自同一份 2026-05-04 动态血压报告。
+
+## 36. 患者姓名保留 PDF 的「姓*名」脱敏格式（2026-12-07）
+
+用户反馈：PDF 上的姓名是「一个字 + 掩码 + 一个字」（如 `尚#帆`），系统却显示成
+`尚*`，和 PDF 对不上。
+
+根因：`clean_name()` 把 `#` 转成 `*` 后，`mask_patient_name()` 只取首字，
+丢弃了源文件已经保留的末字。
+
+- `mask_patient_name()` 改为：源名称已经带掩码（`董*瑜` / `董#瑜` / OCR 把 `#`
+  读成 `4` 的 `尚4帆`）时，保留「首字*末字」；未脱敏的完整姓名仍只保留
+  首字（`张三` → `张*`），不放宽隐私口径。
+- `clean_name()` 继续把 `#` 归一为 `*`；全角 `＃`、`×`、`✕` 也归一为 `*`。
+- 已同步现有样例库：10 位患者的 `patient_info.masked_name` 更新为
+  `陈*鸿`、`董*瑜`、`曹*轩`、`王*国`、`卢*齐`、`赵*琳`、`商*宇`、`高*佑`、
+  `孙*源`、`尚*帆`；`medical_record.structured_json`、`extraction_job.summary_json`、
+  相关 JSON 字段和 `output/json` / `output/tables` 中的旧姓名一并替换。
+  `audit_log` 保持原样，不改历史审计。
+- 测试：`test_privacy.py` 增加 `董#瑜`、`尚4帆`、`尚*帆` 和 `extract_by_rules`
+  用例；`test_mysql_client.py` 的样例姓名期望改为 `王*国` / `卢*齐`。
+- 验证：`tests.test_privacy` 11 项、相关 Python 测试 131 项通过。
+
+## 37. OCR 引擎对比结论：保持 Tesseract（2026-12-07）
+
+对 3 份样例 PDF、6 个关键页（test9 p1/p7/p9、test7 p1/p8、test2 p1）做了本地 CPU
+对比：Tesseract（当前链路）、PP-OCRv5 mobile、PP-OCRv6 small、PP-OCRv5 server。
+
+| 引擎 | 关键字段命中 | 单位错误 | 6 页耗时 | 备注 |
+|---|---:|---:|---:|---|
+| Tesseract | 38/38 | 0 | 76.9s | 单位最稳；漏 4 个糖耐量葡萄糖值，test7 胰岛素丢 `.5` |
+| PP-OCRv5 mobile | 38/38 | 25 | 93.2s | 多抓到 4 个葡萄糖值；`nmol/L` 常成 `nmo1/L` |
+| PP-OCRv6 small | 38/38 | 17 | 49.0s | 最快；检验召回更好；仍有 `l/1` 混淆 |
+| PP-OCRv5 server | 未完成 | — | — | CPU 上过慢，已停止 |
+
+结论（业务决定 2026-12-07）：**保持现状，继续使用 Tesseract**，暂不切换 OCR 引擎。
+后续如果重新评估，优先验证“PP-OCRv6 small + 单位归一化”方案，并用更大标注集覆盖
+模糊、旋转、表格页；当前样例只有 6 页，不能代表全部 10 份 PDF。
+
+对比用的临时环境与结果保留在 `C:\Users\sjx\AppData\Local\Temp\medical-ocr-venv` 和
+`C:\Users\sjx\AppData\Local\Temp\ocr-compare`，不进入仓库。
+
+## 38. 规则 vs Qwen 文本语义交叉验证 POC（2026-12-07）
+
+用 test9 / test7 / test2 三份样例的**脱敏 OCR 全文**（不发送图片），比较
+`core/extraction` 规则抽取与 `Qwen/Qwen3.6-35B-A3B` 结构化抽取，字段级对齐。
+
+| 文档 | 动态血压平均值 | 检验（规则 / Qwen / 共同） | 诊断（报告层 / Qwen） | Qwen 耗时 |
+|---|---|---|---|---:|
+| test9 | 3/3 一致 | 16 / 21 / 13 | 7 / 7（高血压1级更具体） | 35.0s |
+| test7 | 3/3 一致 | 9 / 25 / 7 | 7 / 6（缺肾性高血压） | 49.5s |
+| test2 | 无动态血压 | 2 / 4 / 1 | 3 / 4（含重复错字） | 18.2s |
+
+- **血压**：三份报告的动态血压平均值全部一致，无类型冲突；test7 规则层多出
+  2 条最大值的记录（138/74、144/94），Qwen 按提示枚举只抽平均值，属口径差异。
+- **检验**：Qwen 明显补足时间序列项（皮质醇 3 点、C肽/胰岛素多时间点、OGTT
+  5.26/8.32/9.23/5.3 等）；规则层数量少但重复多。两边按“数值+单位”对齐后，
+  test9 共同 13 条、test7 共同 7 条、test2 共同 1 条；剩余主要是命名粒度不同
+  （规则 `C肽` vs Qwen `空腹 C肽`）和 OCR 数值歧义（`171` vs `1711`、
+  `372` vs `372.5`）。
+- **诊断**：Qwen 输出更干净（test9 7 条、test7 6 条、test2 4 条），规则层原始
+  片段分别 257 / 237 / 211 条；test9 7/7 命中，test7 缺 `肾性高血压`，
+  test2 3/3 命中并多一个 OCR 变体 `包皮嗣肿`。
+- **来源引用**：Qwen 的 `source_text` 校验，血压 25/25、诊断 54/54 可在 OCR
+  原文定位；检验 45/52，剩余差异是标点/空格，不是编造数值。
+- **结论**：文本语义交叉验证能有效发现规则漏抽、清洗诊断碎片、提高检验召回；
+  但它无法纠正 OCR 字符错误（两边读同一份文本）。适合做“共识层”：
+  两边一致且 source_text 可定位 + 规则约束通过 → 高置信；Qwen-only/规则-only/
+  冲突 → 审核。自动通过仍不能替代人工金标准校准。
+- 本 POC 未改代码；结果文件在 `C:\Users\sjx\AppData\Local\Temp\qwen-crosscheck`。
+
+### 38.1 *备用方案：AI-规则共识降审（默认不启用）
+
+> **\* 默认不启用。** 只有人工审核量确实无法承受、且业务/临床负责人确认后，
+> 才按本节启用；未确认前只做影子模式统计，不自动放行任何数据。
+
+**适用场景**：审核队列长期积压（当前样例 233 条临床 + 64 条术语），人工处理不过来，
+且业务愿意接受“自动通过 + 抽样审计”的风险模型。
+
+**方法**：规则抽取 vs Qwen 文本语义抽取，字段级一致性判断。
+
+| 条件 | 处理 |
+|---|---|
+| 两边一致 + `source_text` 可在 OCR 原文定位 + 单位/范围/日期校验通过 | 低风险字段自动通过，保留抽样审计 |
+| 两边一致但属于高风险（血压时间、诊断新增/删除、危急值、患者身份） | 仍人工复核 |
+| 两边不一致 / 只有一边有值 / 校验不通过 | 进审核，展示两边值和来源 |
+
+**启用前必须做的校准**：
+
+1. 影子模式运行 2–4 周：AI 和规则都跑，但不自动放行，只记录“一致/冲突”，
+   与人工结论对比；
+2. 按字段统计“一致时正确率”：血压、检验、诊断分别统计；
+3. 只有一致时正确率稳定达到约定阈值（例如 ≥99%）的低风险字段才开放自动通过；
+4. 自动通过项保留 5%–20% 随机抽样审计；错误率超阈值立即收紧；
+5. 所有自动通过写审计，保留规则值、AI 值、`source_text`、规则校验结果。
+
+**风险**：
+
+- AI 和规则读同一份 OCR 文本，`171` vs `1711`、`372` vs `372.5` 这类字符错误
+  两边会一起错；字符层仍需图像 VLM 或人工复核；
+- 诊断、患者身份、危急值不建议仅凭一致自动通过；
+- 没有金标准校准前，不得把“一致”当成“正确”。
+
+**当前状态**：未实现、未启用，仅作为审核量实在降不下来时的备用方案记录。
+
+## 39. 术语自动通过改为直接确认（2026-12-08）
+
+**业务决定**：`auto_approved` 的门槛（置信度 ≥0.90、领先第二候选 ≥0.08、疾病类
+必须有 ICD-11 佐证）已经足够严格，自动通过的术语不再要求医护逐条点击确认。
+
+**改动**
+- Java 抽取落库 `TerminologyPersistenceService` 不再为 `auto_approved` 创建
+  `pending_confirmation` 审核；只有 `needs_review` / `unmapped` 继续生成 `pending`。
+- 移除 `POST /api/v1/terminology/reviews/enqueue-auto-approved`、前端“入队自动通过术语”
+  按钮及 `terminology.enqueue` 权限。
+- 新增 Alembic `0003_auto_confirm_terms`：现有 61 条
+  `pending_confirmation` 转为 `approved`，`reviewer='system:auto_approved'`，
+  并补齐 `selected_concept_id` / `selected_terminology_version` / `reviewed_at`。
+- `terminology_learned` 仍只沉淀人工结论；自动通过每次抽取会按同一套门槛重新判定，
+  不写入 learned，避免机器结论变成不可再评估的固定规则。
+- 术语审核页统计卡“待确认”改为“已通过”；状态筛选仍保留 `pending_confirmation`
+  以查看历史数据。
+
+**结果**：默认队列从 64 条降到 3 条（`颅内感染`、`肝功能异常`、`急性感染相关性脑病`），
+这 3 条仍是概念库缺词或置信度不足，保持人工处理。
+
+## 40. 移除前端“目录导入”菜单（2026-12-08）
+
+“术语管理 → 目录导入”只是把 Python `assets/terminology/concepts.json` 全量同步到
+Java 概念表的运维动作，不是医护日常功能；页面本身也只是按钮 + 原始 JSON，版本状态
+仍待 BE-15。已从前端侧边栏和路由移除，`CatalogView.vue` 与 `catalog.import`
+前端权限一并删除。
+
+- 后端接口保留：`POST /api/v1/terminology/catalog/import`（ADMIN），术语库源文件更新后
+  由运维/脚本调用。
+- 不导入不影响抽取/审核主流程（抽取会按需补概念）；只影响概念库搜索的完整度。
+- `frontend/README.md`、实施任务书已同步标注为 API/运维执行。
+
+## 41. 抽取降噪第一版：页面级诊断、诊断清洗、检验单位/日期（2026-12-08）
+
+目标：先不扩大审核规则，直接从抽取层减少噪声，再用 10 份样例对比效果。
+
+**改动**
+- 诊断按页抽取：`pdf_to_document` 的页文本传给 `extract_by_rules`，每页单独匹配
+  `入院诊断/出院诊断/初步诊断/诊断`，避免整份 PDF 拍平后正则跨页吞下一段病程记录；
+  诊断保留 `page_number` 和页码内的 `source_start`。
+- 诊断内容清洗：`clean_diagnosis_content` 去掉编号、治疗/检查/签名/叮嘱等尾部文字，
+  只保留疾病样短语；疾病校验要求“已知疾病词 + 最多 8 字修饰”或“以疾病后缀结尾”，
+  并过滤句子、剂量、检查描述、否定/排除性长文。
+- 续页上下文回填：页内找不到科室/日期时，按全局位置回填
+  `nearest_department` / `extract_datetime`，避免续页诊断因“未识别科室”被报表丢弃。
+- 诊断去重：同一 `(内容, 类型, 科室, 日期, 诊断角色)` 只保留一条。
+- 检验单位：原文没有单位时回退到 `LAB_ITEMS` 词表默认单位，标记
+  `unit_source=默认词表`，置信度降到 ≤0.75；不再把“单位缺失”全部留给人。
+- 检验日期：新增页内日期回退。全局 800 字窗口找不到日期时，在当前页内向前找
+  （页边界内可超过 800 字），减少“推定时间”。
+- LLM 兜底诊断也走 `clean_merged_diagnoses`，避免 LLM 返回的句子绕开规则清洗。
+
+**对比方法**：10 份样例，`--no-db --no-bp-llm`，关闭 LLM（base URL 指向不可达地址）
+和 ICD-11，只比较规则抽取。基线在 `output/baseline_20261208/`，改后在
+`output/after_20261208/`。
+
+| 指标 | 基线 | 改后 |
+|---|---:|---:|
+| 原始诊断行 | 278 | 222 |
+| 诊断报表行 | 47 | 40 |
+| 诊断状态待审（DX_STATUS） | 101 | 1 |
+| 诊断噪声待审（DX_NOISE） | 42 | 0 |
+| 诊断重复待审（DX_DUP） | 9 | 6 |
+| 检验原始行 | 456 | 453 |
+| 检验报表行 | 406 | 400 |
+| 检验缺单位 | 37 | 0 |
+| 检验缺时间（原始行） | 95 | 45 |
+| 检验推定时间待审（LAB_EST） | 51 | 0 |
+| 投影审核任务（诊断+检验+血压，不含 ICD-11） | 232 | 20 |
+
+诊断报表行减少的 7 行主要是重复/合并行减少；逐疾病名对比只少了 2 个
+“肾性高血压”的鉴别诊断描述（test4/test8），同时新增了 `颅内感染`、
+`肠道菌群失调`、`肝功能损伤`、`部分小肠积液`、`结缔组织疾病` 等此前被漏掉/误判的词。
+
+检验处理补充（同日，按业务确认）：
+- `医疗事件抬头日期（推定）` 改为 `医疗事件抬头日期`：日期来自 OCR 抬头明确标签
+  （入院/出院/申请/完成/应诊时间），与 OCR 文本一致，不再逐条进审核队列；
+- 定性结果（尿蛋白、白细胞酯酶等 `+-`/`3+`）单位标为 `定性`，不再要求补单位；
+- `阴离子间隙` 补默认单位 `mmol/L`；
+- 阻止通用别名 `蛋白` 误匹配 `尿 a1 微球蛋白`（test8 的 12.7/12.71 和 test4 的 13.21
+  是误匹配，不是真实尿蛋白）。因此检验原始行 456→453、报表行 406→400，
+  减少的是重复行和误匹配行，唯一检验项未丢失。
+
+**验证**：Python 298 项测试通过（新增 `tests/test_diagnosis_extraction.py`、
+检验定性单位/阴离子间隙/微球蛋白误匹配测试）。
+
+**审核规则同步（2026-12-08）**
+- Java `ReviewSyncService` 不再生成 `LAB_ESTIMATED_TIME`；`selectLabCandidates`
+  移除 `time_source LIKE '%推定%'`。报告抬头明确日期标签（入院/出院/申请/完成/应诊）
+  视为已核对，不再逐条审。
+- `UNIT_NOT_REQUIRED = {尿蛋白, 白细胞酯酶, 阴离子间隙}`：这些项目缺单位时不生成
+  `LAB_MISSING_UNIT`；规则列表为空的检验行直接跳过，不创建空任务。
+- 新增 `ReviewSyncServiceTests` 覆盖上述规则。
+
+**当前工作台（未重新抽取，旧临床数据）**：执行一次 `POST /reviews/sync` 后，
+未结任务 233 → **174**，自动关闭 62 条（46 条推定时间、13 条定性/已知单位、
+3 条失效缺时间）。检验任务 89 → 30（22 条仍缺单位的定量项目 + 8 条缺时间）；
+诊断 133、血压 6、ICD-11 5 不变。
+
+**重新抽取验证（2026-12-08）**
+- 重启 Python 服务加载新代码后，通过 Java `POST /api/v1/extractions?bpLlm=false`
+  重新抽取 10 份样例，10 个任务全部 SUCCEEDED。
+- 再次 `POST /reviews/sync`：`tasksSeen=21`、`autoResolved=161`、`openTasks=21`。
+- 最终未结任务 **21 条**：ICD-11 未匹配 7、检验缺时间 7、血压复核 6、
+  诊断状态 1（疑似高血压）。诊断噪声、诊断重复、检验缺单位、检验推定时间均为 0。
+- 临床表现状：诊断 222（`is_noise=0`，confirmed 221 / suspected 1）、
+  `lab_info` 400（缺单位 0、推定时间 0、缺时间 7）、`diagnosis_info` 40、
+  患者/住院各 10；术语队列 pending 2、pending_confirmation 0。
+- 审核队列默认筛选改为 `ACTIVE`（OPEN+CLAIMED）。数据库里还有 223 条
+  AUTO_RESOLVED 历史任务，若不筛状态会显示 244 条；默认现在只显示 21 条未结任务。
+
+**Finding 规则与 7 条 ICD-11 任务（2026-12-08）**
+- 7 个未匹配词经逐患者核对，都是器官/功能描述而非独立疾病：肝功能异常、
+  肝功能损伤、心肌损害、肠道菌群失调、部分小肠积液、结缔组织疾病、
+  急性感染相关性脑病；底层具体疾病（脂肪肝、高血压、心力衰竭、支原体感染等）
+  已抽取并编码。
+- `assets/rules/domain_rules.json` 新增 `clinical_finding_terms`；
+  `diagnosis.is_clinical_finding()` 同时覆盖“器官 + 功能异常/损害”模式。
+- 报表层 `diagnosis_rows.py` 从诊断内容中剔除 finding，只保留具体疾病；
+  事实层保留原始诊断并写入 `is_finding=1`，可在归档 JSON 追溯。
+- 7 条 `DIAGNOSIS_ICD11` 任务已按“非独立疾病/症状性描述”驳回（DISMISSED）。
+- 再次重新抽取 10 份样例并 sync：未结任务 **14 条**（检验缺时间 7、血压复核 6、
+  诊断状态 1）；`diagnosis_info` 未匹配行 **0**，7 个 finding 词在 `diagnosis_info`
+  中均为 0；诊断事实仍保留 222 条并带 `is_finding` 标记。
+- 审核队列当前：OPEN 14、DISMISSED 7、AUTO_RESOLVED 223；工作台默认 ACTIVE=14。
+
+**测试**：Python 302 项、Java 190 项、前端 48 项 Vitest + build 全部通过。
+
+## 42. 审核工作台统计口径（2026-12-08）
+
+`GET /api/v1/reviews/stats` 原先只返回全量 `total/by_status/by_type/by_severity`，
+工作台卡片把历史 `AUTO_RESOLVED`/`DISMISSED` 也算进“任务总数/高危/已解决”，
+出现“总数 244、待处理 14、高危 71、已解决 0”的误导展示。
+
+- 后端新增 `active`（OPEN+CLAIMED）、`closed`（RESOLVED+DISMISSED+AUTO_RESOLVED）、
+  `active_by_type`、`active_by_severity`；保留原有全量字段。
+- 前端卡片改为：待处理（未结）8、高危（未结）7、已关闭 236、历史任务 244。
+- 数据从 229 AUTO_RESOLVED + 7 DISMISSED + 8 OPEN 得出；不再把历史任务混入
+  “高危”或“已解决”。
+
+## 43. 血压日期精度不再生成复核（2026-12-08）
+
+剩余 6 条 `BP_REVIEW_STATUS` 全部是 `review_status=推定时间`、
+`time_precision=day`、日期非空的血压记录；业务确认只精确到日期即可，不要求时分。
+
+- `ReviewSyncService.bloodPressureCandidates`：满足
+  `推定时间 + day/日精度 + measurement_time 非空` 时不再添加 `BP_REVIEW_STATUS`；
+  缺日期、其他复核状态、低置信度和重复仍照常生成。
+- 规则为空的血压行直接跳过，不创建空任务。
+- 重新 `sync`：`tasksSeen=8`、`autoResolved=6`、`openTasks=8`。
+- 当前未结：检验缺时间 7、诊断状态 1（疑似高血压）；工作台统计为
+  待处理 8、高危未结 7、已关闭 236、历史任务 244。

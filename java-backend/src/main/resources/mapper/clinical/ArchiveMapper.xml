@@ -27,4 +27,11 @@
         ORDER BY id DESC LIMIT 1
     </select>
 
+    <select id="selectLatestArchive" resultType="java.util.LinkedHashMap">
+        SELECT raw_text, created_at
+        FROM medical_record
+        WHERE visit_id = #{visitId}
+        ORDER BY id DESC LIMIT 1
+    </select>
+
 </mapper>

@@ -17,7 +17,7 @@ _REQUIRED = (
     "medical_keywords", "chunk_medical_keywords", "identity_keywords",
     "semantic_keywords", "progress_note_headings", "protected_qualifiers",
     "attribute_groups", "non_term_phrases", "diagnosis_terms",
-    "diagnosis_ocr_corrections",
+    "clinical_finding_terms", "diagnosis_ocr_corrections",
     "term_type_rules", "unmapped_markers", "event_headings",
 )
 
@@ -50,6 +50,9 @@ PROGRESS_NOTE_HEADINGS = tuple(_RULES["progress_note_headings"])
 PROTECTED_QUALIFIERS = tuple(_RULES["protected_qualifiers"])
 NON_TERM_PHRASES = tuple(_RULES["non_term_phrases"])
 DIAGNOSIS_TERMS = tuple(_RULES["diagnosis_terms"])
+# Organ/function abnormalities that belong in a findings view, not in the
+# diagnosis table or the ICD-11 coding queue (e.g. 肝功能异常, 心肌损害).
+CLINICAL_FINDING_TERMS = tuple(_RULES["clinical_finding_terms"])
 # Rewrites OCR-mangled wording into the spelling DIAGNOSIS_TERMS knows. Applied
 # before matching, because a name that differs by one garbled character fails
 # the substring lookup and would otherwise fall through to the loose fallback.

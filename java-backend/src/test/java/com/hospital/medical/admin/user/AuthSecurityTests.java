@@ -88,6 +88,17 @@ class AuthSecurityTests {
     }
 
     @Test
+    void loginRejectsUnknownUserWithStableErrorCode() throws Exception {
+        mockMvc.perform(
+                        post("/api/v1/auth/login")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"username\":\"missing\",\"password\":\"wrong\"}")
+                )
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("invalid_credentials"));
+    }
+
+    @Test
     void refreshReturnsANewTokenPairWithoutAccessToken() throws Exception {
         AppUser user = new AppUser(
                 1L, "admin", "hash", "管理员", "ADMIN", true

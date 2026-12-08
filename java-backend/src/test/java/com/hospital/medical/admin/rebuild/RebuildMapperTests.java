@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
+import java.util.List;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
@@ -38,8 +39,23 @@ class RebuildMapperTests {
         assertEquals("RUNNING", running.get("status"));
         assertEquals("MANUAL", running.get("source"));
         assertEquals(1L, ((Number) running.get("requested_by")).longValue());
+        assertEquals(1L, mapper.countByStatus("RUNNING"));
+        assertEquals(1, mapper.selectRecent(5).size());
+
+        assertEquals(1L, mapper.countJobs(null, null));
+        assertEquals(1L, mapper.countJobs("V-1", null));
+        assertEquals(0L, mapper.countJobs("V-2", null));
+        List<Map<String, Object>> runningJobs = mapper.selectJobs(null, null, 10, 0);
+        assertEquals(1, runningJobs.size());
+        assertEquals("job-1", runningJobs.get(0).get("id"));
 
         mapper.updateJobSuccess("job-1", 2, 3, 1, "{\"ok\":true}");
+        assertEquals(1L, mapper.countJobs("V-1", "SUCCESS"));
+        List<Map<String, Object>> successJobs = mapper.selectJobs(
+                "V-1", "SUCCESS", 10, 0
+        );
+        assertEquals(1, successJobs.size());
+        assertEquals("SUCCESS", successJobs.get(0).get("status"));
         Map<String, Object> success = mapper.selectJob("job-1");
         assertEquals("SUCCESS", success.get("status"));
         assertEquals(2L, ((Number) success.get("overlay_revision")).longValue());
@@ -47,12 +63,16 @@ class RebuildMapperTests {
         assertEquals(1, ((Number) success.get("orphan_count")).intValue());
         assertEquals("{\"ok\":true}", success.get("result_json"));
         assertNotNull(success.get("finished_at"));
+        assertEquals(1L, mapper.countByStatus("SUCCESS"));
 
         mapper.failJob("job-1", "PYTHON_ERROR", "boom");
         Map<String, Object> failed = mapper.selectJob("job-1");
         assertEquals("FAILED", failed.get("status"));
         assertEquals("PYTHON_ERROR", failed.get("error_code"));
         assertEquals("boom", failed.get("error_message"));
+        assertEquals(1L, mapper.countByStatus("FAILED"));
+        assertEquals(0L, mapper.countJobs("V-1", "SUCCESS"));
+        assertEquals(1L, mapper.countJobs("V-1", "FAILED"));
 
         assertNull(mapper.selectJob("missing"));
     }

@@ -1,3 +1,16 @@
+DROP TABLE IF EXISTS patient_info;
+CREATE TABLE patient_info (
+    patient_id VARCHAR(100) PRIMARY KEY,
+    masked_name VARCHAR(100),
+    masked_identifier VARCHAR(100)
+);
+
+DROP TABLE IF EXISTS visit;
+CREATE TABLE visit (
+    visit_id VARCHAR(100) PRIMARY KEY,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
 DROP TABLE IF EXISTS review_task;
 CREATE TABLE review_task (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,

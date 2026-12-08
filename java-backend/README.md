@@ -69,12 +69,52 @@ POST  /api/v1/users/{id}/reset-password
 - 所有变更写 `audit_log`：`USER_CREATE` / `USER_UPDATE` / `USER_PASSWORD_RESET`；
 - JWT 无状态：角色变更/停用后，已签发的 access token 在过期前仍有效；refresh token 刷新时会重新检查用户状态。
 
+## 工作台 API
+
+```text
+GET /api/v1/dashboard/summary   # VIEWER/REVIEWER/ADMIN
+```
+
+返回患者数、住院数、待处理审核任务、待确认术语、失败/运行中重建任务、
+运行中/失败抽取任务、最近重建和最近抽取记录；`extraction_history_ready` 为 `true`。
+
+## 系统状态 API
+
+```text
+GET /api/v1/system/status    # ADMIN
+```
+
+聚合 Java 版本/运行时长、MySQL 版本/延迟、Python `/health` + `/health/ready` +
+`/internal/v1/health`、ICD-11 状态和运行配置。每个组件独立检查；Python/ICD-11
+不可用时返回 `degraded`，数据库不可用时返回 `down`。
+
+## 错误响应与 OpenAPI
+
+错误统一返回：
+
+```json
+{"code":"not_found","message":"review task not found","details":{}}
+```
+
+常见 `code`：`bad_request`、`unauthorized`、`forbidden`、`not_found`、`conflict`、
+`unprocessable_entity`、`bad_gateway`、`validation_failed`、`invalid_credentials`、
+`internal_error`。
+
+OpenAPI（开发环境）：
+
+```text
+GET /v3/api-docs
+GET /swagger-ui/index.html
+```
+
+生产环境建议只在内网开放这两个路径。
+
 ## 只读查询 API
 
 需要登录（`Authorization: Bearer <token>`），角色 `VIEWER` / `REVIEWER` / `ADMIN` 均可读：
 
 ```text
-GET /api/v1/patients?limit=50&offset=0
+GET /api/v1/patients?limit=50&offset=0&q=...
 GET /api/v1/patients/{patientId}
 GET /api/v1/patients/{patientId}/visits
 GET /api/v1/patients/{patientId}/report-rows
@@ -88,8 +128,16 @@ GET /api/v1/visits/{visitId}/labs
 GET /api/v1/visits/{visitId}/report-rows
 GET /api/v1/visits/{visitId}/source-documents
 GET /api/v1/visits/{visitId}/archive-status
+GET /api/v1/visits/{visitId}/source-text   # REVIEWER/ADMIN
+GET /api/v1/visits/{visitId}/source-pdf    # REVIEWER/ADMIN
 ```
 
+- `source-text` 返回 `medical_record.raw_text` 归档（默认保留 7 天）；归档过期或未生成时 `available=false`。
+- `source-pdf` 从 `source_document.pdf_path` 读取原始 PDF，路径必须位于
+  `MEDICAL_SOURCE_PDF_ROOT`（默认 `../python-service`）内；文件不存在返回 404。
+  原始 PDF 属于上游输入，不作为长期归档。
+- `q` 按脱敏姓名、脱敏住院号或患者内部编号模糊搜索；为空时返回全部患者。
+- 患者详情里的住院记录会附带首次/最近事件时间、科室和事件/血压/诊断计数，供临床首页时间线使用。
 - 事件列表不返回 `raw_text`。
 - 日期时间按 `Asia/Shanghai` 的 ISO 字符串输出。
 - `lab_info` 在基线 schema 里没有 `visit_id`，所以 `/visits/{id}/labs` 按该 visit 对应患者查询。
@@ -99,6 +147,7 @@ GET /api/v1/visits/{visitId}/archive-status
 ```text
 GET  /api/v1/reviews?status=&taskType=&patientId=&visitId=&limit=&offset=
 GET  /api/v1/reviews/{id}
+GET  /api/v1/reviews/{id}/context          # 任务 + 临床行 + 患者/visit + 归档状态
 GET  /api/v1/reviews/stats
 POST /api/v1/reviews/sync                  # ADMIN，扫描临床表生成/更新任务
 POST /api/v1/reviews/{id}/claim            # REVIEWER/ADMIN
@@ -158,13 +207,18 @@ PATCH  /api/v1/clinical/patients/{patientId}?visitId=...
 
 ## 抽取与修正/重建 API
 
-抽取（`multipart/form-data`，字段名 `file`；可选查询参数 `mode=fast|accurate`、`bpLlm=true|false`）：
+抽取（`multipart/form-data`，字段名 `file`；可选查询参数 `mode=accurate|fast`、`bpLlm=true|false`）。
+`mode` 省略或为空时固定使用 `accurate`（医疗数据默认）；`fast` 仅保留内部兼容，管理前端不提供该选项：
 
 ```text
 POST /api/v1/extractions                     # REVIEWER/ADMIN
+GET  /api/v1/extractions?status=&patientId=&visitId=&q=&limit=&offset=
+GET  /api/v1/extractions/{jobId}
 ```
 
 Java 会把 `terminology_learned` 和该文件名下的 `ACTIVE` 修正一起传给 Python `/internal/v1/extract`，成功后在单事务内落库、标记 applied/orphan 修正并写审计。
+每次上传都会写 `extraction_job`（RUNNING → SUCCEEDED/FAILED），保存文件信息、患者/住院、
+结果摘要、失败原因、请求人和起止时间；历史接口默认按创建时间倒序返回。
 
 ```text
 GET  /api/v1/manual-changes?status=&entityType=&patientId=&visitId=&limit=&offset=
@@ -198,19 +252,15 @@ GET  /api/v1/terminology/reviews?status=&limit=&offset=
 GET  /api/v1/terminology/reviews/stats
 GET  /api/v1/terminology/reviews/{reviewId}
 POST /api/v1/terminology/reviews/{reviewId}/resolve   # REVIEWER/ADMIN
-POST /api/v1/terminology/reviews/enqueue-auto-approved # ADMIN
 GET  /api/v1/terminology/concepts?keyword=&limit=     # 只读概念搜索
 POST /api/v1/terminology/catalog/import               # ADMIN，从 Python 导入完整目录
 ```
 
-审核队列包含两类：
-
-- `pending`：抽取时置信度不足或概念库缺词，需要人工判断；
-- `pending_confirmation`：系统 `auto_approved` 但未经医护确认，仍需人工复核。
-
-默认查询（不传 `status`）同时返回这两类。`mapping_decision` 字段会标明来源是 `auto_approved` 还是 `needs_review`/`unmapped`。
-
-`POST /terminology/reviews/enqueue-auto-approved` 把已有 `auto_approved` 术语按“术语类型 + 归一化文本 + 版本”去重回填为 `pending_confirmation`，可重复执行；已有未关闭审核或已沉淀 learned 的术语会跳过。
+审核队列只包含 `pending`：抽取时置信度不足或概念库缺词，需要人工判断。
+`auto_approved` 是最终结论，不再生成待确认任务；`mapping_decision` 字段会标明来源是
+`needs_review` / `unmapped`。历史库中的 `pending_confirmation` 行由 Alembic
+`0003_auto_confirm_terms` 转为 `approved`，`reviewer` 记为
+`system:auto_approved`。
 
 `resolve` 请求：
 
@@ -224,7 +274,7 @@ POST /api/v1/terminology/catalog/import               # ADMIN，从 Python 导�
 - Java 在单事务内更新 `terminology_review`、`terminology_mapping`，upsert `terminology_learned`，写 `audit_log`；
 - 审核结论沉淀后，同一术语（含 OCR 变体）在后续抽取中直接复用，不再进入 pending。
 
-> 当前样例库：3 条 `pending` + 62 条 `pending_confirmation`（62 个不同 auto_approved 术语）。审核前端尚未实现，目前通过 API/CLI 操作。
+> 当前样例库：只剩 3 条 `pending`（概念库缺词或置信度不足）；61 条 `auto_approved` 已由迁移直接确认。审核前端已实现（`frontend/` 术语审核/概念库/目录导入），也可继续通过 API/CLI 操作。
 
 `POST /terminology/catalog/import` 调用 Python `/internal/v1/terminology/catalog`，把完整概念库导入 Java 管理的 MySQL 表：
 
@@ -372,6 +422,7 @@ clinical_indicator 19 / diagnosis_info 47 / lab_info 406
 
 ## 规划
 
-- 审核前端（医护审核队列）。
+- 抽取管理前端（需 BE-10 抽取历史接口）。
 - 术语概念主数据维护（增删改；当前只有导入和只读搜索）。
+- 系统状态聚合与生产硬化。
 - 详见 [`../docs/管理后端实施方案.md`](../docs/管理后端实施方案.md)。

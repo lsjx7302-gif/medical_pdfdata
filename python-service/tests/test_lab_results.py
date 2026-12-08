@@ -33,8 +33,22 @@ class LabExtractionTests(unittest.TestCase):
         self.assertEqual(items["尿蛋白"]["value"], "+-")
         self.assertEqual(items["尿蛋白"]["abnormal_flag"], "弱阳性")
         self.assertEqual(items["尿白细胞"]["value"], "122")
+        # Qualitative results have no unit; label the type so the review queue
+        # does not ask for a missing unit.
+        self.assertEqual(items["尿蛋白"]["unit"], "定性")
+        self.assertEqual(items["尿蛋白"]["unit_source"], "定性值")
+        self.assertEqual(items["白细胞酯酶"]["unit"], "定性")
         self.assertEqual(items["尿白细胞"]["unit"], "/HP")
         self.assertEqual(items["白细胞酯酶"]["abnormal_flag"], "阳性")
+
+    def test_anion_gap_uses_dictionary_unit(self):
+        items = self.by_name("阴离子间隙 22.8")
+        self.assertEqual(items["阴离子间隙"]["unit"], "mmol/L")
+        self.assertEqual(items["阴离子间隙"]["unit_source"], "默认词表")
+
+    def test_generic_protein_alias_does_not_match_microglobulin(self):
+        items = self.by_name("尿 a1 微球蛋白 12.7mg/L")
+        self.assertNotIn("尿蛋白", items)
 
     def test_qualifier_between_name_and_value(self):
         items = self.by_name("血红蛋白最低 89g/L, 血清铁 5. 72umol/L")
@@ -124,6 +138,23 @@ class LabExtractionTests(unittest.TestCase):
     def test_date_belongs_to_current_admission_header(self):
         text = "2024-01-01 第 2 次入院。复查肌酐 100μmol/L"
         self.assertEqual(self.by_name(text)["肌酐"]["date_time"], "2024-01-01")
+
+    def test_missing_unit_falls_back_to_item_dictionary(self):
+        items = self.by_name("复查肾功三项 : 肌酐 379 , 尿酸 523")
+        self.assertEqual(items["肌酐"]["unit"], "μmol/L")
+        self.assertEqual(items["肌酐"]["unit_source"], "默认词表")
+        self.assertLessEqual(items["肌酐"]["confidence"], 0.75)
+
+    def test_page_bounded_date_can_exceed_global_lookback(self):
+        page_text = (
+            "2026-04-27 清河县中医院\n" + "无" * 900 + "\n肌酐 169μmol/L"
+        )
+        items = extract_lab_results(
+            page_text, pages=[{"page": 1, "text": page_text}]
+        )
+        by_name = {item["name"]: item for item in items}
+        self.assertEqual(by_name["肌酐"]["date_time"], "2026-04-27")
+        self.assertEqual(by_name["肌酐"]["page_number"], 1)
 
 
 class LabReportRowsTests(unittest.TestCase):

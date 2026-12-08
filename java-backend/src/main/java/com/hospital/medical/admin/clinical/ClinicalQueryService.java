@@ -29,9 +29,20 @@ public class ClinicalQueryService {
         this.archiveRetentionDays = archiveRetentionDays;
     }
 
-    public PageResponse<Map<String, Object>> listPatients(int limit, int offset) {
-        long total = mapper.countPatients();
-        List<Map<String, Object>> items = mapper.selectPatients(limit, offset);
+    /**
+     * Patient list search by masked name, masked hospital number or internal
+     * patient id. Blank keywords fall back to the unfiltered list.
+     */
+    public PageResponse<Map<String, Object>> listPatients(
+            int limit, int offset, String q
+    ) {
+        String keyword = q == null || q.isBlank() ? null : q.trim();
+        long total = keyword == null
+                ? mapper.countPatients()
+                : mapper.countPatientsFiltered(keyword);
+        List<Map<String, Object>> items = keyword == null
+                ? mapper.selectPatients(limit, offset)
+                : mapper.selectPatientsFiltered(keyword, limit, offset);
         return new PageResponse<>(total, limit, offset, items);
     }
 

@@ -6,15 +6,73 @@ import re
 from core.extraction.blood_pressure import extract_blood_pressure_records, parse_bp, valid_bp
 from core.extraction.diagnosis import extract_admission_conditions_by_rules, extract_diagnoses_by_rules
 from core.extraction.identity import deidentify_medical_text, extract_hospital_number, extract_patient_name, make_patient_internal_id, mask_hospital_number, mask_patient_name
-from core.extraction.sections import section_text
+from core.extraction.sections import nearest_department, section_text
 from core.extraction.text import clean_json, clean_name, clean_value, first_match, normalize_medical_text
+from core.extraction.time_binding import extract_datetime
 from core.extraction.llm import ask_siliconflow, extract_llm_text
 
 
 MISSING = "未提及"
 
 
-def extract_by_rules(text):
+def _dedupe_diagnoses(items):
+    seen = set()
+    unique = []
+    for item in items:
+        key = (
+            item.get("content"),
+            item.get("type"),
+            item.get("department"),
+            item.get("date_time"),
+            item.get("diagnosis_role"),
+        )
+        if key in seen:
+            continue
+        seen.add(key)
+        unique.append(item)
+    return unique
+
+
+def _extract_diagnoses(text, pages=None):
+    """Extract diagnoses without letting a match cross a page boundary.
+
+    The full text is a newline-joined page list. Diagnosis heading patterns use
+    DOTALL, so a "诊断" heading near the bottom of one page used to swallow the
+    next page's progress notes. Extracting per page keeps each match inside its
+    own page; the page number is retained for evidence and review.
+    """
+    if not pages:
+        return _dedupe_diagnoses(extract_diagnoses_by_rules(text))
+    diagnoses = []
+    offset = 0
+    for page in pages:
+        page_text = page.get("text", "")
+        if not page_text.strip():
+            offset += len(page_text) + 1
+            continue
+        for item in extract_diagnoses_by_rules(
+                page_text, page_number=page.get("page")
+        ):
+            local_start = item.get("source_start")
+            if isinstance(local_start, int):
+                global_start = offset + local_start
+                item["source_start"] = global_start
+                # Page-local heading context may be missing on continuation
+                # pages. Fall back to the full text's nearest department/date,
+                # otherwise the report layer drops the row as "未识别".
+                if not item.get("department"):
+                    item["department"] = nearest_department(text, global_start) or ""
+                if not item.get("date_time"):
+                    nearby = text[max(0, global_start - 500):global_start + 500]
+                    item["date_time"] = extract_datetime(nearby) or ""
+                    if item["date_time"]:
+                        item["date"] = item["date_time"][:10]
+            diagnoses.append(item)
+        offset += len(page_text) + 1
+    return _dedupe_diagnoses(diagnoses)
+
+
+def extract_by_rules(text, pages=None):
     name = extract_patient_name(text)
     masked_name = mask_patient_name(name)
     hospital_number = extract_hospital_number(text)
@@ -35,7 +93,7 @@ def extract_by_rules(text):
     )
     admissions = extract_admission_conditions_by_rules(text)
     blood_pressure_records = extract_blood_pressure_records(text)
-    diagnoses = extract_diagnoses_by_rules(text)
+    diagnoses = _extract_diagnoses(text, pages)
     blood_pressure = next(
         (item["blood_pressure"] for item in blood_pressure_records
          if item.get("stage") in ["入院时", "入院后"] and valid_bp(item.get("blood_pressure"))),

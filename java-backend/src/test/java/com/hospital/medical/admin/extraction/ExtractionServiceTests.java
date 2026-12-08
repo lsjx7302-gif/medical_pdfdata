@@ -1,8 +1,11 @@
 package com.hospital.medical.admin.extraction;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
@@ -30,6 +33,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.hospital.medical.admin.audit.AuditService;
 import com.hospital.medical.admin.clinical.ClinicalPersistenceService;
 import com.hospital.medical.admin.integration.python.PythonServiceClient;
+import com.hospital.medical.admin.integration.python.PythonServiceException;
 import com.hospital.medical.admin.integration.python.dto.ExtractionPayload;
 import com.hospital.medical.admin.manualchange.ManualChangeService;
 
@@ -44,6 +48,8 @@ class ExtractionServiceTests {
     private ManualChangeService manualChangeService;
     @Mock
     private AuditService auditService;
+    @Mock
+    private ExtractionJobMapper jobMapper;
     @Mock
     private PlatformTransactionManager transactionManager;
 
@@ -63,6 +69,7 @@ class ExtractionServiceTests {
 
         assertEquals(HttpStatus.BAD_REQUEST, exception.getStatusCode());
         verifyNoInteractions(pythonClient);
+        verifyNoInteractions(jobMapper);
     }
 
     @Test
@@ -78,6 +85,7 @@ class ExtractionServiceTests {
         );
 
         assertEquals(HttpStatus.UNPROCESSABLE_ENTITY, exception.getStatusCode());
+        verifyNoInteractions(jobMapper);
     }
 
     @Test
@@ -107,6 +115,14 @@ class ExtractionServiceTests {
         assertEquals("P-1", summary.get("patient_id"));
         assertEquals("", summary.get("pdf_path"));
         assertEquals(1, ((Number) summary.get("overlay_revision")).intValue());
+        assertNotNull(summary.get("job_id"));
+        verify(jobMapper).insertJob(
+                anyString(), eq("case.pdf"), anyLong(), eq("application/pdf"),
+                eq("fast"), eq(true), eq(1L), eq("reviewer")
+        );
+        verify(jobMapper).markSucceeded(
+                anyString(), eq("P-1"), eq("V-1"), anyString()
+        );
         ArgumentCaptor<ExtractionPayload> persisted =
                 ArgumentCaptor.forClass(ExtractionPayload.class);
         verify(clinicalPersistence).persist(persisted.capture());
@@ -124,6 +140,56 @@ class ExtractionServiceTests {
         );
     }
 
+    @Test
+    void blankModeDefaultsToAccurate() {
+        ExtractionService service = service();
+        when(transactionManager.getTransaction(any()))
+                .thenReturn(mock(TransactionStatus.class));
+        when(manualChangeService.learnedTerms()).thenReturn(List.of());
+        when(manualChangeService.activeChangesForFile("case.pdf"))
+                .thenReturn(List.of());
+        when(pythonClient.extract(
+                any(), eq("case.pdf"), eq("application/pdf"), eq("accurate"), isNull(),
+                any(), any()
+        )).thenReturn(payload());
+
+        MockMultipartFile file = new MockMultipartFile(
+                "file", "case.pdf", "application/pdf",
+                "%PDF-1.4".getBytes(StandardCharsets.UTF_8)
+        );
+        service.extract(file, " ", null, 1L, "reviewer");
+
+        verify(jobMapper).insertJob(
+                anyString(), eq("case.pdf"), anyLong(), eq("application/pdf"),
+                eq("accurate"), isNull(), eq(1L), eq("reviewer")
+        );
+    }
+
+    @Test
+    void marksFailedWhenPythonRejectsTheUpload() {
+        ExtractionService service = service();
+        when(manualChangeService.learnedTerms()).thenReturn(List.of());
+        when(manualChangeService.activeChangesForFile("case.pdf"))
+                .thenReturn(List.of());
+        when(pythonClient.extract(
+                any(), eq("case.pdf"), eq("application/pdf"), eq("accurate"), isNull(),
+                any(), any()
+        )).thenThrow(new PythonServiceException(422, "bad pdf"));
+
+        MockMultipartFile file = new MockMultipartFile(
+                "file", "case.pdf", "application/pdf",
+                "%PDF-1.4".getBytes(StandardCharsets.UTF_8)
+        );
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> service.extract(file, null, null, 1L, "reviewer")
+        );
+
+        assertEquals(HttpStatus.UNPROCESSABLE_ENTITY, exception.getStatusCode());
+        verify(jobMapper).markFailed(anyString(), eq("bad pdf"));
+        verifyNoInteractions(clinicalPersistence);
+    }
+
     private ExtractionService service() {
         return new ExtractionService(
                 objectMapper,
@@ -131,6 +197,7 @@ class ExtractionServiceTests {
                 clinicalPersistence,
                 manualChangeService,
                 auditService,
+                jobMapper,
                 transactionManager
         );
     }

@@ -24,6 +24,16 @@ class PrivacyTests(unittest.TestCase):
         self.assertEqual(mask_hospital_number("8#seet6"), "8****6")
         self.assertEqual(mask_hospital_number("8+###5"), "8****5")
         self.assertEqual(mask_patient_name("张三"), "张*")
+        self.assertEqual(mask_patient_name("董#瑜"), "董*瑜")
+        self.assertEqual(mask_patient_name("尚4帆"), "尚*帆")
+        self.assertEqual(mask_patient_name("尚*帆"), "尚*帆")
+
+    def test_already_masked_source_name_keeps_first_and_last_character(self):
+        data = extract_by_rules(
+            "姓名：尚#帆 性别：男 年龄：16岁 住院号：8#seet6"
+        )
+        self.assertEqual(data["masked_name"], "尚*帆")
+        self.assertEqual(data["name"], "尚*帆")
 
     def test_missing_hospital_number_never_uses_masked_name(self):
         data = extract_by_rules("姓名：曹轩 性别：男 年龄：8月3天")

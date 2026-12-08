@@ -78,7 +78,7 @@ X-API-Key: your-key
 | `save_db` | `false` | 是否写入 MySQL（`medical` 库）。默认 stateless 模式（`MEDICAL_STATELESS=1`）下传 `true` 会返回 400 |
 | `include_raw` | `false` | 是否返回 `raw`（默认只返回 `report_rows` 和计数） |
 | `bp_llm` | 服务默认 | `true`/`false` 强制开关动态血压 LLM 兜底 |
-| `mode` | 服务默认 | `fast` / `accurate` |
+| `mode` | `accurate` | `accurate`（默认，逐段规则校验并补全）/ `fast`（仅内部兼容） |
 
 示例（curl）：
 

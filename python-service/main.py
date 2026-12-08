@@ -161,7 +161,7 @@ def parse_args():
         "--mode",
         choices=["fast", "accurate"],
         default=None,
-        help="fast=规则优先少调用LLM；accurate=筛选诊断相关chunk后补充LLM"
+        help="accurate=默认，逐段规则校验并补全；fast=规则优先少调用LLM（仅内部兼容）"
     )
     bp_group = parser.add_mutually_exclusive_group()
     bp_group.add_argument(

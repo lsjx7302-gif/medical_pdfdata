@@ -99,27 +99,6 @@ class TerminologyReviewServiceTests {
     }
 
     @Test
-    void enqueueAutoApprovedCreatesOneConfirmationRow() {
-        when(mapper.selectAutoApprovedToEnqueue()).thenReturn(List.of(Map.of(
-                "mapping_id", 34L,
-                "term_type", "disease",
-                "term_text", "心力衰竭",
-                "terminology_version", "2026.07.1"
-        )));
-
-        Map<String, Object> result = service.enqueueAutoApproved(1L, "admin");
-
-        assertEquals(1, result.get("enqueued"));
-        assertEquals(1, result.get("scanned"));
-        verify(mapper).insertReview(34L, "pending_confirmation");
-        verify(auditService).record(
-                eq(1L), eq("admin"), eq("TERMINOLOGY_ENQUEUE_AUTO_APPROVED"),
-                eq("TERMINOLOGY_REVIEW"), eq("auto_approved"),
-                isNull(), isNull(), isNull(), any()
-        );
-    }
-
-    @Test
     void searchConceptsNormalizesKeyword() {
         when(mapper.searchConcepts("%心%", 20))
                 .thenReturn(List.of(Map.of("concept_id", "LC-DIS-000007")));

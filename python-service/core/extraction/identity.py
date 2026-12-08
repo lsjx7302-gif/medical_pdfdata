@@ -7,9 +7,29 @@ from core.extraction.text import clean_name, clean_value, first_match, normalize
 
 
 def mask_patient_name(value):
-    """Keep only the first readable surname character for display."""
+    """Mask a patient name for display.
+
+    Source PDFs are often already de-identified as ``\u59d3#\u540d`` (for example
+    ``\u5c1a#\u5e06``).  Preserve that visible pattern instead of collapsing it to the
+    first character, otherwise the display no longer matches the source PDF.
+    Unmasked full names still keep only the first character.
+    """
     value = clean_name(value)
-    first = re.search(r"[\u4e00-\u9fffA-Za-z]", value)
+    value = value.replace("\uff03", "*").replace("\u00d7", "*").replace("\u2715", "*")
+    if not value:
+        return ""
+
+    visible = r"[\u4e00-\u9fffA-Za-z]"
+    # ``clean_name`` already turns ``#`` into ``*``; OCR sometimes reads the
+    # mask as ``4`` (``\u5c1a4\u5e06``), so treat a middle ``4`` as a mask too.
+    if re.search(f"{visible}[*4]{visible}", value):
+        return re.sub(
+            f"(?<={visible})[*4](?={visible})",
+            "*",
+            value,
+        )
+
+    first = re.search(visible, value)
     return f"{first.group(0)}*" if first else ""
 
 

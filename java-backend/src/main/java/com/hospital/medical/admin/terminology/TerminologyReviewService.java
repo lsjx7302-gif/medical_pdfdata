@@ -9,7 +9,6 @@ import java.util.Set;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -84,45 +83,6 @@ public class TerminologyReviewService {
         result.put("pending_distinct_terms", mapper.countPendingDistinctTerms());
         result.put("auto_approved_distinct_terms", mapper.countAutoApprovedDistinctTerms());
         result.put("learned", mapper.countLearned());
-        return result;
-    }
-
-    /**
-     * Enqueue one confirmation review per distinct auto-approved term. Existing
-     * open reviews and terms already confirmed in terminology_learned are
-     * skipped, so the endpoint is idempotent.
-     */
-    @Transactional
-    public Map<String, Object> enqueueAutoApproved(long actorId, String actorName) {
-        List<Map<String, Object>> rows = mapper.selectAutoApprovedToEnqueue();
-
-        int enqueued = 0;
-        for (Map<String, Object> row : rows) {
-            Object mappingId = row.get("mapping_id");
-            if (mappingId == null) {
-                continue;
-            }
-            mapper.insertReview(
-                    ((Number) mappingId).longValue(), "pending_confirmation"
-            );
-            enqueued++;
-        }
-
-        Map<String, Object> result = new LinkedHashMap<>();
-        result.put("enqueued", enqueued);
-        result.put("status", "pending_confirmation");
-        result.put("scanned", rows.size());
-        auditService.record(
-                actorId,
-                actorName,
-                "TERMINOLOGY_ENQUEUE_AUTO_APPROVED",
-                "TERMINOLOGY_REVIEW",
-                "auto_approved",
-                null,
-                null,
-                null,
-                result
-        );
         return result;
     }
 

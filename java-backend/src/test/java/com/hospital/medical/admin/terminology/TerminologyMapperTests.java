@@ -280,7 +280,7 @@ class TerminologyMapperTests {
     }
 
     @Test
-    void reviewMapperScopesStatsEnqueueAndDecisionApplication() {
+    void reviewMapperScopesStatsAndDecisionApplication() {
         persistenceMapper.upsertConcept(new ConceptRow(
                 "LC-1", "disease", "高血压", "", "v1"
         ));
@@ -332,13 +332,6 @@ class TerminologyMapperTests {
         assertEquals(2, reviewMapper.countPendingDistinctTerms());
         assertEquals(3, reviewMapper.countAutoApprovedDistinctTerms());
         assertEquals(1, reviewMapper.countLearned());
-
-        List<Map<String, Object>> enqueue = reviewMapper.selectAutoApprovedToEnqueue();
-        assertEquals(1, enqueue.size());
-        assertEquals(
-                third.getMappingId(),
-                ((Number) enqueue.get(0).get("mapping_id")).longValue()
-        );
 
         assertEquals(1, reviewMapper.searchConcepts("%高%", 10).size());
         assertEquals(1, reviewMapper.countActiveConcept("LC-1", "v1"));

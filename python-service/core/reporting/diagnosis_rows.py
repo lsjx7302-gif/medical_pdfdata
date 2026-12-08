@@ -1,7 +1,12 @@
 """Diagnosis report rows, including OCR-noise and consultation filtering."""
 
 import re
-from core.extraction.diagnosis import apply_ocr_corrections, clean_disease_name, is_valid_disease_name
+from core.extraction.diagnosis import (
+    apply_ocr_corrections,
+    clean_disease_name,
+    is_clinical_finding,
+    is_valid_disease_name,
+)
 from core.extraction.time_binding import extract_datetime
 from core.knowledge.terminology import (
     ICD11_MATCH_MIN_SCORE,
@@ -317,6 +322,15 @@ def result_to_diagnosis_rows(result, icd_client=None):
             continue
         department = _normalize_department(item.get("department", ""))
         diagnosis_content = _complete_diagnosis_content(item.get("content", ""))
+        # Findings such as \u809d\u529f\u80fd\u5f02\u5e38/\u5fc3\u808c\u635f\u5bb3/\u80a0\u9053\u83cc\u7fa4\u5931\u8c03 are kept in the
+        # fact archive but must not become diagnosis rows or ICD-11 tasks.
+        parts = [
+            part.strip() for part in diagnosis_content.split("\u3001")
+            if part.strip()
+        ]
+        diagnosis_content = "\u3001".join(
+            part for part in parts if not is_clinical_finding(part)
+        )
         if not department or department == "\u672a\u8bc6\u522b" or not diagnosis_content:
             continue
         role = _diagnosis_role(item, diagnosis_content)

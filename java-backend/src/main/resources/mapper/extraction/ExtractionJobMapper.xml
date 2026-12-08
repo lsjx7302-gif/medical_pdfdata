@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.hospital.medical.admin.extraction.ExtractionJobMapper">
+
+    <sql id="jobFilters">
+        <where>
+            <if test="status != null and status != ''">
+                AND j.status = #{status}
+            </if>
+            <if test="patientId != null and patientId != ''">
+                AND j.patient_id = #{patientId}
+            </if>
+            <if test="visitId != null and visitId != ''">
+                AND j.visit_id = #{visitId}
+            </if>
+            <if test="q != null and q != ''">
+                AND j.file_name LIKE CONCAT('%', #{q}, '%')
+            </if>
+        </where>
+    </sql>
+
+    <insert id="insertJob">
+        INSERT INTO extraction_job (
+            id, status, file_name, file_size, content_type, mode, bp_llm,
+            requested_by, requested_by_name, started_at
+        ) VALUES (
+            #{jobId}, 'RUNNING', #{fileName}, #{fileSize}, #{contentType},
+            #{mode}, #{bpLlm}, #{requestedBy}, #{requestedByName}, NOW()
+        )
+    </insert>
+
+    <update id="markSucceeded">
+        UPDATE extraction_job SET
+            status = 'SUCCEEDED',
+            patient_id = #{patientId},
+            visit_id = #{visitId},
+            summary_json = #{summaryJson},
+            error_message = NULL,
+            finished_at = NOW()
+        WHERE id = #{jobId}
+    </update>
+
+    <update id="markFailed">
+        UPDATE extraction_job SET
+            status = 'FAILED',
+            error_message = #{errorMessage},
+            finished_at = NOW()
+        WHERE id = #{jobId}
+    </update>
+
+    <select id="selectJob" resultType="java.util.LinkedHashMap">
+        SELECT j.*, p.masked_name, p.masked_identifier
+        FROM extraction_job j
+        LEFT JOIN patient_info p ON p.patient_id = j.patient_id
+        WHERE j.id = #{jobId}
+    </select>
+
+    <select id="countJobs" resultType="long">
+        SELECT COUNT(*) FROM extraction_job j
+        <include refid="jobFilters"/>
+    </select>
+
+    <select id="selectJobs" resultType="java.util.LinkedHashMap">
+        SELECT j.*, p.masked_name, p.masked_identifier
+        FROM extraction_job j
+        LEFT JOIN patient_info p ON p.patient_id = j.patient_id
+        <include refid="jobFilters"/>
+        ORDER BY j.created_at DESC, j.id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countByStatus" resultType="long">
+        SELECT COUNT(*) FROM extraction_job WHERE status = #{status}
+    </select>
+
+    <select id="selectRecent" resultType="java.util.LinkedHashMap">
+        SELECT id, file_name, status, patient_id, visit_id, started_at,
+               finished_at, error_message
+        FROM extraction_job
+        ORDER BY created_at DESC, id DESC
+        LIMIT #{limit}
+    </select>
+
+</mapper>

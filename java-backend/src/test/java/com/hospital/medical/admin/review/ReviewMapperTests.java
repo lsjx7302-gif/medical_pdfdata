@@ -41,6 +41,23 @@ class ReviewMapperTests {
 
     @Test
     void taskQueriesStatsAndActions() {
+        jdbcTemplate.update(
+                "INSERT INTO patient_info "
+                        + "(patient_id, masked_name, masked_identifier) "
+                        + "VALUES (?, ?, ?)",
+                "P-1", "张*", "8****2"
+        );
+        jdbcTemplate.update(
+                "INSERT INTO patient_info "
+                        + "(patient_id, masked_name, masked_identifier) "
+                        + "VALUES (?, ?, ?)",
+                "P-2", "李*", "1****9"
+        );
+        jdbcTemplate.update(
+                "INSERT INTO visit (visit_id, created_at) VALUES (?, ?)",
+                "V-1", Timestamp.valueOf("2026-01-01 08:00:00")
+        );
+
         syncMapper.upsertTask(task(
                 "BP_REVIEW", "BP", "BP-1", "P-1", "V-1", "HIGH", 10
         ));
@@ -52,20 +69,36 @@ class ReviewMapperTests {
         ));
 
         assertEquals(3, taskMapper.countAll());
+        assertEquals(3, taskMapper.countOpen());
         assertEquals(3, taskMapper.count(null, null, null, null));
         assertEquals(3, taskMapper.count("OPEN", null, null, null));
+        assertEquals(3, taskMapper.count("ACTIVE", null, null, null));
         assertEquals(1, taskMapper.count(null, "LAB_REVIEW", null, null));
         assertEquals(2, taskMapper.count(null, null, "P-1", null));
         assertEquals(2, taskMapper.count(null, null, null, "V-1"));
         assertEquals(2, taskMapper.selectPage(
                 null, null, null, null, 2, 0
         ).size());
+        Map<String, Object> firstTask = taskMapper.selectPage(
+                null, null, null, null, 1, 0
+        ).get(0);
+        assertEquals("张*", firstTask.get("masked_name"));
+        assertEquals("8****2", firstTask.get("masked_identifier"));
+        assertNotNull(firstTask.get("visit_created_at"));
 
         assertEquals(1, taskMapper.groupByStatus().size());
         assertEquals(3, taskMapper.groupByType().size());
         Map<String, Long> severities = grouped(taskMapper.groupBySeverity());
         assertEquals(2L, severities.get("HIGH"));
         assertEquals(1L, severities.get("MEDIUM"));
+        assertEquals(0, taskMapper.countClosed());
+        Map<String, Long> activeSeverities = grouped(taskMapper.groupActiveBySeverity());
+        assertEquals(2L, activeSeverities.get("HIGH"));
+        assertEquals(1L, activeSeverities.get("MEDIUM"));
+        Map<String, Long> activeTypes = grouped(taskMapper.groupActiveByType());
+        assertEquals(1L, activeTypes.get("BP_REVIEW"));
+        assertEquals(1L, activeTypes.get("LAB_REVIEW"));
+        assertEquals(1L, activeTypes.get("DIAGNOSIS_REVIEW"));
 
         long id = ((Number) taskMapper.selectPage(
                 "OPEN", "BP_REVIEW", null, null, 1, 0
@@ -75,6 +108,8 @@ class ReviewMapperTests {
         Map<String, Object> claimed = taskMapper.selectById(id);
         assertEquals("CLAIMED", claimed.get("status"));
         assertEquals(7L, ((Number) claimed.get("assigned_to")).longValue());
+        assertEquals(3, taskMapper.count("ACTIVE", null, null, null));
+        assertEquals(1, taskMapper.count("CLAIMED", null, null, null));
 
         assertEquals(1, taskMapper.resolve(id, "FIXED", "done"));
         Map<String, Object> resolved = taskMapper.selectById(id);
@@ -87,6 +122,8 @@ class ReviewMapperTests {
 
         assertEquals(1, taskMapper.dismiss(id, "skip"));
         assertEquals("DISMISSED", taskMapper.selectById(id).get("status"));
+        assertEquals(1, taskMapper.countClosed());
+        assertEquals(2, taskMapper.countOpen());
 
         assertEquals(1, taskMapper.insertAction(
                 id, "COMMENT", 7L, "note", "{}"

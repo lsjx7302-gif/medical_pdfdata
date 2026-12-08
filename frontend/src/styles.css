@@ -1,0 +1,1144 @@
+/* =========================================================
+   医疗数据管理控制台 — Element Plus 主题与全局样式
+   仅使用 Element Plus 组件与 CSS 变量，不引入其他 UI 库。
+   ========================================================= */
+
+:root {
+  /* Element Plus 主色：医疗蓝 */
+  --el-color-primary: #1677ff;
+  --el-color-primary-light-3: #5ca0ff;
+  --el-color-primary-light-5: #8bbbff;
+  --el-color-primary-light-7: #b9d6ff;
+  --el-color-primary-light-8: #d0e4ff;
+  --el-color-primary-light-9: #e8f1ff;
+  --el-color-primary-dark-2: #125fcc;
+  --el-border-radius-base: 8px;
+  --el-border-radius-small: 6px;
+
+  /* 应用级设计变量 */
+  --app-bg: #f2f5fa;
+  --app-surface: #ffffff;
+  --app-text: #1f2937;
+  --app-text-muted: #6b7280;
+  --app-border: #e5eaf2;
+  --app-header-height: 60px;
+  --app-aside-width: 224px;
+  --app-aside-collapsed-width: 64px;
+  --app-shadow: 0 8px 24px rgba(15, 35, 70, 0.06);
+
+  color: var(--app-text);
+  background: var(--app-bg);
+  font-family: Inter, "PingFang SC", "Microsoft YaHei", system-ui,
+    -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--app-bg);
+}
+
+/* ---------- Element Plus 全局微调 ---------- */
+
+.el-card {
+  border-radius: 12px;
+  border-color: var(--app-border);
+}
+
+.el-card__header {
+  border-bottom-color: var(--app-border);
+  font-weight: 600;
+}
+
+.el-table th.el-table__cell {
+  background: #f7f9fc;
+  color: #4b5563;
+  font-weight: 600;
+}
+
+.el-table .el-table__row:hover > td.el-table__cell {
+  background: #f5f9ff;
+}
+
+/* ---------- 应用骨架 ---------- */
+
+.app-shell {
+  height: 100vh;
+}
+
+.app-aside {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  color: #fff;
+  background: linear-gradient(180deg, #0b1c33 0%, #0e2a4d 100%);
+  transition: width 0.2s ease;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: var(--app-header-height);
+  padding: 0 18px;
+  color: #fff;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  flex-shrink: 0;
+}
+
+.brand-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: linear-gradient(135deg, #1677ff, #3ec6c0);
+  color: #fff;
+  font-size: 18px;
+  flex-shrink: 0;
+  box-shadow: 0 4px 12px rgba(22, 119, 255, 0.35);
+}
+
+.brand-text {
+  white-space: nowrap;
+}
+
+.app-aside.is-collapsed .brand {
+  padding: 0;
+  justify-content: center;
+}
+
+.app-aside.is-collapsed .brand-text,
+.app-aside.is-collapsed .aside-footer {
+  display: none;
+}
+
+.app-menu {
+  flex: 1;
+  padding: 8px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  border-right: none;
+  background: transparent;
+}
+
+/* Nested submenu must stay dark; Element Plus defaults it to white. */
+.app-menu .el-menu {
+  background: transparent;
+}
+
+.app-menu .el-sub-menu .el-menu-item {
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.app-menu .el-sub-menu .el-menu-item:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.app-menu .el-menu-item,
+.app-menu .el-sub-menu__title {
+  height: 44px;
+  line-height: 44px;
+  margin: 2px 0;
+  border-radius: 8px;
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.app-menu .el-menu-item:hover,
+.app-menu .el-sub-menu__title:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.app-menu .el-menu-item.is-active {
+  color: #fff;
+  background: linear-gradient(90deg, #1677ff, #2f8bff);
+  box-shadow: 0 6px 16px rgba(22, 119, 255, 0.32);
+}
+
+.app-menu .el-sub-menu.is-active > .el-sub-menu__title {
+  color: #fff;
+}
+
+.app-aside:not(.is-collapsed) .app-menu .el-sub-menu .el-menu-item {
+  min-width: 0;
+  padding-left: 48px !important;
+}
+
+.app-aside.is-collapsed .app-menu .el-menu-item,
+.app-aside.is-collapsed .app-menu .el-sub-menu__title {
+  padding: 0 !important;
+  justify-content: center;
+}
+
+.aside-footer {
+  padding: 14px 18px;
+  color: rgba(255, 255, 255, 0.4);
+  font-size: 12px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* ---------- 顶栏 ---------- */
+
+.app-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: var(--app-header-height);
+  padding: 0 20px;
+  background: rgba(255, 255, 255, 0.92);
+  border-bottom: 1px solid var(--app-border);
+  backdrop-filter: blur(8px);
+}
+
+.header-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.collapse-button {
+  color: #4b5563;
+  font-size: 18px;
+}
+
+.header-breadcrumb {
+  font-size: 13px;
+}
+
+.header-breadcrumb .el-breadcrumb__inner {
+  color: var(--app-text-muted);
+  font-weight: 500;
+}
+
+.header-breadcrumb .el-breadcrumb__item:last-child .el-breadcrumb__inner {
+  color: var(--app-text);
+  font-weight: 600;
+}
+
+.user-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 10px 5px 5px;
+  border-radius: 10px;
+  cursor: pointer;
+  color: var(--app-text);
+  transition: background 0.15s ease;
+}
+
+.user-chip:hover {
+  background: #f2f5fa;
+}
+
+.avatar {
+  background: linear-gradient(135deg, #1677ff, #3ec6c0);
+  color: #fff;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.user-meta {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+
+.user-name {
+  color: var(--app-text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.user-role {
+  color: var(--app-text-muted);
+  font-size: 11px;
+}
+
+.user-caret {
+  color: #9ca3af;
+  font-size: 12px;
+}
+
+/* ---------- 主内容区 ---------- */
+
+.app-main {
+  padding: 24px;
+  background: var(--app-bg);
+  overflow: auto;
+}
+
+.page-title {
+  color: var(--app-text);
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.pager {
+  margin-top: 16px;
+  justify-content: flex-end;
+}
+
+.clickable-row {
+  cursor: pointer;
+}
+
+.muted,
+.hint {
+  color: var(--app-text-muted);
+  font-size: 13px;
+}
+
+.muted-text {
+  color: var(--app-text-muted);
+  font-size: 13px;
+}
+
+.detail-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+
+.section-gap {
+  margin-top: 16px;
+}
+
+.filter-bar {
+  margin-bottom: 8px;
+}
+
+.tab-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.drawer-title {
+  margin: 18px 0 8px;
+  color: var(--app-text);
+  font-size: 14px;
+}
+
+.detail-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 16px;
+}
+
+.clinical-table-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.clinical-table-toolbar .table-hint {
+  margin-left: auto;
+}
+
+.clinical-table .is-empty {
+  color: #9ca3af;
+}
+
+.clinical-table .is-abnormal {
+  color: #d6455d;
+  font-weight: 600;
+}
+
+.clinical-table .is-warning {
+  color: #b45309;
+  font-weight: 600;
+}
+
+.event-inline-title {
+  margin-left: 6px;
+  color: var(--app-text);
+  font-weight: 600;
+}
+
+.clinical-table-pager {
+  margin-top: 10px;
+  justify-content: flex-end;
+}
+
+.drawer-raw-text {
+  max-height: 260px;
+  padding: 12px;
+  overflow: auto;
+  border: 1px solid var(--app-border);
+  border-radius: 8px;
+  background: #fbfcfe;
+  color: var(--app-text);
+  font-size: 13px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.action-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.rule-tag {
+  margin: 0 6px 6px 0;
+}
+
+.json-preview {
+  margin: 0;
+  padding: 12px;
+  background: #0f172a;
+  color: #e2e8f0;
+  border-radius: 8px;
+  max-height: 320px;
+  overflow: auto;
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+
+/* ---------- 工作台 ---------- */
+
+.welcome-banner {
+  position: relative;
+  overflow: hidden;
+  border: none;
+  background: linear-gradient(120deg, #0e3f8c 0%, #1677ff 58%, #2fbcb4 100%);
+  color: #fff;
+}
+
+.welcome-banner::before {
+  content: "";
+  position: absolute;
+  top: -90px;
+  right: -60px;
+  width: 260px;
+  height: 260px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.12);
+  pointer-events: none;
+}
+
+.welcome-banner::after {
+  content: "";
+  position: absolute;
+  right: 90px;
+  bottom: -110px;
+  width: 200px;
+  height: 200px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.08);
+  pointer-events: none;
+}
+
+.welcome-banner .el-card__body {
+  position: relative;
+  z-index: 1;
+  padding: 28px;
+}
+
+.welcome-title {
+  margin: 0 0 6px;
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.welcome-sub {
+  margin: 0 0 18px;
+  color: rgba(255, 255, 255, 0.82);
+  font-size: 13px;
+}
+
+.welcome-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.welcome-actions .el-button {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(255, 255, 255, 0.35);
+}
+
+.welcome-actions .el-button:hover,
+.welcome-actions .el-button:focus {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.24);
+  border-color: #fff;
+}
+
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 16px;
+}
+
+.stat-card {
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.stat-card.is-clickable {
+  cursor: pointer;
+}
+
+.stat-card.is-clickable:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--app-shadow);
+}
+
+.stat-content {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.stat-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  font-size: 22px;
+  flex-shrink: 0;
+}
+
+.stat-icon.blue {
+  color: #1677ff;
+  background: #e8f1ff;
+}
+
+.stat-icon.teal {
+  color: #0f9b8e;
+  background: #e6f7f5;
+}
+
+.stat-icon.amber {
+  color: #d97706;
+  background: #fff7e6;
+}
+
+.stat-icon.rose {
+  color: #d6455d;
+  background: #fdeef0;
+}
+
+.stat-body {
+  min-width: 0;
+}
+
+.stat-body .el-statistic__head {
+  margin-bottom: 2px;
+  color: var(--app-text-muted);
+  font-size: 13px;
+}
+
+.stat-body .el-statistic__number {
+  color: var(--app-text);
+  font-size: 26px;
+  font-weight: 700;
+}
+
+.mini-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 16px;
+}
+
+.mini-stat .el-card__body {
+  padding: 16px 18px;
+}
+
+.mini-stat-label {
+  color: var(--app-text-muted);
+  font-size: 13px;
+}
+
+.mini-stat-value {
+  margin-top: 4px;
+  color: var(--app-text);
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.mini-stat-value.is-danger {
+  color: #d6455d;
+}
+
+/* ---------- 登录页 ---------- */
+
+.login-page {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  padding: 24px;
+  background:
+    radial-gradient(circle at 15% 20%, rgba(22, 119, 255, 0.32), transparent 42%),
+    radial-gradient(circle at 85% 80%, rgba(62, 198, 192, 0.22), transparent 40%),
+    #081627;
+}
+
+.login-card {
+  width: 400px;
+  max-width: 100%;
+  border: none;
+  border-radius: 16px;
+  box-shadow: 0 24px 64px rgba(2, 12, 30, 0.45);
+}
+
+.login-card .el-card__body {
+  padding: 28px;
+}
+
+.login-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.login-brand .brand-mark {
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  font-size: 22px;
+}
+
+.login-brand .brand-text {
+  color: var(--app-text);
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.login-card h1 {
+  margin: 0 0 6px;
+  color: var(--app-text);
+  font-size: 22px;
+}
+
+.login-card .muted {
+  margin: 0 0 20px;
+}
+
+.login-button {
+  width: 100%;
+  margin-top: 8px;
+}
+
+/* ---------- 临床首页 ---------- */
+
+.patient-hero {
+  border: none;
+  background: linear-gradient(120deg, #f7fbff 0%, #eef6ff 62%, #e9f8f6 100%);
+}
+
+.patient-hero-main {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.patient-name {
+  margin: 0 0 8px;
+  color: var(--app-text);
+  font-size: 24px;
+  font-weight: 700;
+}
+
+.patient-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  color: var(--app-text-muted);
+  font-size: 13px;
+}
+
+.timeline-card {
+  padding: 10px 12px;
+  border: 1px solid var(--app-border);
+  border-radius: 10px;
+  background: #fbfcfe;
+}
+
+.timeline-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+  color: var(--app-text);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.timeline-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 4px;
+  color: var(--app-text-muted);
+  font-size: 12px;
+}
+
+.problem-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.problem-item {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--app-border);
+}
+
+.problem-item:last-child {
+  border-bottom: none;
+}
+
+.problem-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.problem-name {
+  color: var(--app-text);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.lab-item {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--app-border);
+}
+
+.lab-item:last-child {
+  border-bottom: none;
+}
+
+.lab-main {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.lab-name {
+  color: var(--app-text);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.lab-value {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+  margin: 4px 0;
+}
+
+.lab-value strong {
+  color: var(--app-text);
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+}
+
+.lab-value strong.is-danger {
+  color: #d6455d;
+}
+
+.lab-value strong.is-warning {
+  color: #b45309;
+}
+
+.review-item {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--app-border);
+}
+
+.review-item:last-child {
+  border-bottom: none;
+}
+
+.review-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.review-type {
+  color: var(--app-text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.review-title {
+  margin: 4px 0;
+  color: var(--app-text);
+  font-size: 14px;
+}
+
+@media (max-width: 640px) {
+  .patient-hero-main {
+    flex-direction: column;
+  }
+}
+
+/* ---------- 审核工作台 ---------- */
+
+.review-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.review-hero {
+  border: none;
+  background: linear-gradient(120deg, #f7fbff 0%, #eef6ff 62%, #e9f8f6 100%);
+}
+
+.evidence-text {
+  max-height: 460px;
+  padding: 14px 16px;
+  overflow: auto;
+  border: 1px solid var(--app-border);
+  border-radius: 10px;
+  background: #fbfcfe;
+  color: var(--app-text);
+  font-size: 14px;
+  line-height: 1.9;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.evidence-mark {
+  padding: 0 2px;
+  border-radius: 3px;
+  background: #fff1b8;
+  color: inherit;
+  font-weight: 600;
+}
+
+.rule-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.compare-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 13px;
+}
+
+.compare-table th,
+.compare-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--app-border);
+  text-align: left;
+  vertical-align: top;
+  word-break: break-word;
+}
+
+.compare-table th:nth-child(1),
+.compare-table td:nth-child(1) {
+  width: 84px;
+}
+
+.compare-table th:nth-child(2),
+.compare-table td:nth-child(2) {
+  width: 38%;
+}
+
+.compare-table th:nth-child(3),
+.compare-table td:nth-child(3) {
+  width: auto;
+}
+
+.compare-table th {
+  background: #f7f9fc;
+  color: var(--app-text-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.compare-table tr.is-attention {
+  background: #fffaf0;
+}
+
+.compare-label {
+  color: var(--app-text-muted);
+}
+
+.compare-current {
+  color: var(--app-text);
+  font-weight: 600;
+}
+
+.compare-suggested {
+  color: var(--app-text-muted);
+}
+
+.compare-table tr.is-attention .compare-suggested {
+  color: #b45309;
+  font-weight: 600;
+}
+
+/* ---------- 报告预览 / 原文对照 ---------- */
+
+.report-paper {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 36px 44px;
+  border: 1px solid var(--app-border);
+  border-radius: 12px;
+  background: #fff;
+}
+
+.report-header {
+  display: flex;
+  justify-content: space-between;
+  gap: 24px;
+  padding-bottom: 14px;
+  border-bottom: 2px solid #1f2937;
+}
+
+.report-header h1 {
+  margin: 0;
+  color: #111827;
+  font-size: 26px;
+}
+
+.report-subtitle {
+  margin: 6px 0 0;
+  color: var(--app-text-muted);
+  font-size: 13px;
+}
+
+.report-generated {
+  color: var(--app-text-muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.report-patient {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px 24px;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--app-border);
+}
+
+.report-patient span {
+  display: block;
+  color: var(--app-text-muted);
+  font-size: 12px;
+}
+
+.report-patient strong {
+  color: var(--app-text);
+  font-size: 14px;
+}
+
+.report-section {
+  margin-top: 20px;
+}
+
+.report-section h2 {
+  margin: 0 0 10px;
+  color: var(--app-text);
+  font-size: 16px;
+}
+
+.report-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 12px;
+}
+
+.report-table th,
+.report-table td {
+  padding: 6px 8px;
+  border: 1px solid #d9e1ec;
+  text-align: left;
+  vertical-align: top;
+  word-break: break-word;
+}
+
+.report-table th {
+  background: #f7f9fc;
+  color: #4b5563;
+  font-weight: 600;
+}
+
+.report-table .is-abnormal {
+  color: #d6455d;
+  font-weight: 600;
+}
+
+.report-table .is-warning {
+  color: #b45309;
+  font-weight: 600;
+}
+
+.report-footer {
+  margin-top: 24px;
+  padding-top: 12px;
+  border-top: 1px solid var(--app-border);
+  color: var(--app-text-muted);
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.source-pdf {
+  width: 100%;
+  height: 720px;
+  border: 1px solid var(--app-border);
+  border-radius: 8px;
+  background: #fff;
+}
+
+.pdf-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 320px;
+  color: var(--app-text-muted);
+}
+
+.source-text {
+  max-height: 720px;
+}
+
+.selected-row > td {
+  background: #eef6ff !important;
+}
+
+@media print {
+  @page {
+    margin: 16mm;
+  }
+
+  .app-aside,
+  .app-header,
+  .no-print {
+    display: none !important;
+  }
+
+  .app-shell {
+    height: auto;
+  }
+
+  .app-main {
+    padding: 0 !important;
+    overflow: visible !important;
+    background: #fff;
+  }
+
+  .report-paper {
+    max-width: none;
+    margin: 0;
+    padding: 0;
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .report-table {
+    font-size: 10px;
+  }
+
+  .report-table th,
+  .report-table td {
+    padding: 3px 5px;
+    border-color: #000;
+  }
+
+  .report-table tr {
+    page-break-inside: avoid;
+  }
+
+  .el-card {
+    box-shadow: none !important;
+    border: none !important;
+  }
+
+  body {
+    background: #fff;
+  }
+}
+
+/* ---------- 响应式 ---------- */
+
+@media (max-width: 900px) {
+  .app-aside:not(.is-collapsed) {
+    width: 180px !important;
+  }
+
+  .app-header {
+    padding: 0 12px;
+  }
+
+  .app-main {
+    padding: 16px;
+  }
+}
+
+@media (max-width: 640px) {
+  .header-breadcrumb {
+    display: none;
+  }
+
+  .user-meta {
+    display: none;
+  }
+
+  .app-main {
+    padding: 12px;
+  }
+
+  .welcome-banner .el-card__body {
+    padding: 20px;
+  }
+
+  .welcome-title {
+    font-size: 19px;
+  }
+}

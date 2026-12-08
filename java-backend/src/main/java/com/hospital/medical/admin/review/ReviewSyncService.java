@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,6 +20,15 @@ import com.hospital.medical.admin.review.dto.ReviewTaskUpsertRow;
  */
 @Service
 public class ReviewSyncService {
+
+    /**
+     * Qualitative/computed items have no unit by design. Asking a reviewer to
+     * supply one creates a permanent backlog for values such as urine protein
+     * or an anion gap that were never reported with a unit.
+     */
+    private static final Set<String> UNIT_NOT_REQUIRED = Set.of(
+            "尿蛋白", "白细胞酯酶", "阴离子间隙"
+    );
 
     private final ReviewSyncMapper mapper;
     private final ObjectMapper objectMapper;
@@ -57,7 +67,17 @@ public class ReviewSyncService {
             List<String> rules = new ArrayList<>();
             boolean high = false;
             String reviewStatus = text(row, "review_status");
-            if (!"已确认".equals(reviewStatus) && !"人工确认".equals(reviewStatus)) {
+            String timePrecision = text(row, "time_precision");
+            // Date-only inferred BP times are accepted: the value and date are
+            // both present, and the business does not require hour/minute for
+            // these records. Missing dates and other review statuses still go
+            // to review.
+            boolean dateOnlyInferred = "推定时间".equals(reviewStatus)
+                    && ("day".equals(timePrecision) || "日".equals(timePrecision))
+                    && row.get("measurement_time") != null;
+            if (!"已确认".equals(reviewStatus)
+                    && !"人工确认".equals(reviewStatus)
+                    && !dateOnlyInferred) {
                 rules.add("BP_REVIEW_STATUS");
                 high = true;
             }
@@ -70,6 +90,9 @@ public class ReviewSyncService {
             }
             if (booleanValue(row, "is_duplicate")) {
                 rules.add("BP_DUPLICATE");
+            }
+            if (rules.isEmpty()) {
+                continue;
             }
             tasks.add(new TaskCandidate(
                     "BP_REVIEW",
@@ -142,10 +165,12 @@ public class ReviewSyncService {
             if (row.get("measurement_time") == null) {
                 rules.add("LAB_MISSING_TIME");
                 high = true;
-            } else if (text(row, "time_source").contains("推定")) {
-                rules.add("LAB_ESTIMATED_TIME");
             }
-            if (text(row, "unit").isBlank()) {
+            // A date read from an explicit OCR header label (入院/出院/申请/
+            // 完成/应诊时间) is the best available time; do not ask a reviewer
+            // to re-confirm it row by row.
+            if (text(row, "unit").isBlank()
+                    && !UNIT_NOT_REQUIRED.contains(text(row, "item_name"))) {
                 rules.add("LAB_MISSING_UNIT");
             }
             if (text(row, "standard_concept_id").isBlank()) {
@@ -158,6 +183,9 @@ public class ReviewSyncService {
             }
             if (number(row, "confidence") < 0.75) {
                 rules.add("LAB_LOW_CONFIDENCE");
+            }
+            if (rules.isEmpty()) {
+                continue;
             }
             String sourceFactId = text(row, "source_fact_id");
             String entityKey = sourceFactId.isBlank()

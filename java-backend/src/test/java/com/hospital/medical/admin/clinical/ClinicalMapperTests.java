@@ -94,7 +94,15 @@ class ClinicalMapperTests {
 
         assertEquals("P-1", queryMapper.selectPatientIdForVisit("V-1"));
         assertEquals(1, queryMapper.countVisitsForPatient("P-1"));
-        assertEquals(1, queryMapper.selectVisitsForPatient("P-1").size());
+        List<Map<String, Object>> visitsForPatient =
+                queryMapper.selectVisitsForPatient("P-1");
+        assertEquals(1, visitsForPatient.size());
+        Map<String, Object> visit = visitsForPatient.get(0);
+        assertEquals("内科", visit.get("department"));
+        assertNotNull(visit.get("first_event_time"));
+        assertEquals(1, ((Number) visit.get("event_count")).intValue());
+        assertEquals(1, ((Number) visit.get("blood_pressure_count")).intValue());
+        assertEquals(1, ((Number) visit.get("diagnosis_count")).intValue());
         assertEquals(1, queryMapper.selectVisits(10, 0).size());
         assertEquals(1, queryMapper.selectEvents("V-1").size());
         assertEquals(1, queryMapper.selectBloodPressures("V-1").size());
@@ -104,6 +112,8 @@ class ClinicalMapperTests {
         assertEquals("BP-1", queryMapper.selectBloodPressureById("BP-1").get("bp_id"));
         assertEquals("D-1", queryMapper.selectDiagnosisById("D-1").get("diagnosis_id"));
         assertEquals("E-1", queryMapper.selectEventById("E-1").get("event_id"));
+        assertEquals("V-1", queryMapper.selectVisitSummary("V-1").get("visit_id"));
+        assertNull(queryMapper.selectVisitSummary("missing"));
         assertNull(queryMapper.selectBloodPressureById("missing"));
     }
 
@@ -124,7 +134,7 @@ class ClinicalMapperTests {
         persistenceMapper.insertLabInfo(new LabInfoRow(
                 "P-1", "血糖", "C-1", "血糖", "5.6", "5.6", "mmol/L", "血清",
                 null, "", "", "正常", "", "", "", "",
-                BigDecimal.valueOf(0.9), "LOINC-1", "Glucose", "V-1", null,
+                BigDecimal.valueOf(0.9), "LOINC-1", "Glucose", "V-1", "LAB-1",
                 null, "已确认", null, 0
         ));
 
@@ -136,11 +146,19 @@ class ClinicalMapperTests {
                 "SELECT lab_id FROM lab_info LIMIT 1", Long.class
         );
         assertEquals("血糖", queryMapper.selectLabById(labId).get("item_name"));
+        assertEquals(
+                "血糖",
+                queryMapper.selectLabBySourceFactId("LAB-1").get("item_name")
+        );
 
         archiveMapper.insertArchive("V-1", "raw text", "{\"raw\":{}}", 1);
         assertEquals(
                 List.of("{\"raw\":{}}"),
                 archiveMapper.selectLatestStructuredJson("V-1")
+        );
+        assertEquals(
+                "raw text",
+                archiveMapper.selectLatestArchive("V-1").get(0).get("raw_text")
         );
         assertNotNull(queryMapper.selectLatestArchiveCreatedAt("V-1"));
 
@@ -166,6 +184,26 @@ class ClinicalMapperTests {
                 List.of("{}"),
                 archiveMapper.selectLatestStructuredJson("V-NEW")
         );
+    }
+
+    @Test
+    void filtersPatientsByMaskedNameIdentifierAndPatientId() {
+        persistenceMapper.upsertPatient(new PatientUpsertRow(
+                "P-1", "男", "50", "张*", "8****2"
+        ));
+        persistenceMapper.upsertPatient(new PatientUpsertRow(
+                "P-2", "女", "40", "李*", "1****9"
+        ));
+
+        assertEquals(1, queryMapper.countPatientsFiltered("张"));
+        List<Map<String, Object>> byName =
+                queryMapper.selectPatientsFiltered("张", 10, 0);
+        assertEquals(1, byName.size());
+        assertEquals("P-1", byName.get(0).get("patient_id"));
+
+        assertEquals(1, queryMapper.countPatientsFiltered("8****2"));
+        assertEquals(1, queryMapper.countPatientsFiltered("P-2"));
+        assertEquals(0, queryMapper.countPatientsFiltered("不存在"));
     }
 
     @Test

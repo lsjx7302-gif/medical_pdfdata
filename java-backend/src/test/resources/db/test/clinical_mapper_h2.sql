@@ -45,7 +45,8 @@ CREATE TABLE medical_event (
     source_start INT,
     source_end INT,
     raw_text VARCHAR(4000),
-    confidence DECIMAL(10, 4)
+    confidence DECIMAL(10, 4),
+    is_suppressed INT NOT NULL DEFAULT 0
 );
 
 DROP TABLE IF EXISTS blood_pressure;
@@ -84,7 +85,7 @@ CREATE TABLE blood_pressure (
     correction_source VARCHAR(50),
     is_manually_corrected INT,
     manual_change_id BIGINT,
-    is_suppressed INT
+    is_suppressed INT NOT NULL DEFAULT 0
 );
 
 DROP TABLE IF EXISTS `diagnosis`;
@@ -111,7 +112,7 @@ CREATE TABLE `diagnosis` (
     is_duplicate INT,
     is_noise INT,
     manual_change_id BIGINT,
-    is_suppressed INT,
+    is_suppressed INT NOT NULL DEFAULT 0,
     review_status VARCHAR(50)
 );
 
@@ -142,7 +143,7 @@ CREATE TABLE clinical_indicator (
     source_fact_ids_json VARCHAR(4000),
     source_key VARCHAR(200),
     manual_change_id BIGINT,
-    is_suppressed INT
+    is_suppressed INT NOT NULL DEFAULT 0
 );
 
 DROP TABLE IF EXISTS diagnosis_info;
@@ -167,7 +168,7 @@ CREATE TABLE diagnosis_info (
     review_status VARCHAR(50),
     confidence DECIMAL(10, 4),
     manual_change_id BIGINT,
-    is_suppressed INT
+    is_suppressed INT NOT NULL DEFAULT 0
 );
 
 DROP TABLE IF EXISTS lab_info;
@@ -197,7 +198,7 @@ CREATE TABLE lab_info (
     source_key VARCHAR(200),
     review_status VARCHAR(50),
     manual_change_id BIGINT,
-    is_suppressed INT
+    is_suppressed INT NOT NULL DEFAULT 0
 );
 
 DROP TABLE IF EXISTS medical_record;

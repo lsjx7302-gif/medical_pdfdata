@@ -342,8 +342,8 @@ class MySQLDatetimeTests(unittest.TestCase):
         )
         rows3 = result_to_bp_rows({"file_name": "test3.pdf", "raw": test3["raw"]})
         rows4 = result_to_bp_rows({"file_name": "test4.pdf", "raw": test4["raw"]})
-        self.assertEqual(test3["raw"]["masked_name"], "王*")
-        self.assertEqual(test4["raw"]["masked_name"], "卢*")
+        self.assertEqual(test3["raw"]["masked_name"], "王*国")
+        self.assertEqual(test4["raw"]["masked_name"], "卢*齐")
         self.assertNotEqual(
             {row["血压值"] for row in rows3},
             {row["血压值"] for row in rows4},
