@@ -4,12 +4,19 @@ __pycache__/
 *.egg-info/
 .venv/
 venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
 
-# ---- IDE / 编辑器 ----
+# ---- IDE / 编辑器 / 系统文件 ----
 .idea/
 .vscode/
 *.iml
 .claude/
+.DS_Store
+Thumbs.db
 
 # ---- 运行产物 ----
 # 输出结果：可随时由 PDF 重新生成，不入库
@@ -19,24 +26,52 @@ output_bp_llm/
 output_bp_llm_smoke/
 # OCR 文本缓存：可重建
 data/interim/cache/
-# 测试/脚本的临时目录
+# 测试/脚本的临时目录与日志
 tmp/*
+*.log
+logs/
 
-# ---- 数据 ----
-# 原始病历 PDF 含隐私且体量大，不入库；请在别处单独备份。
-# 若确实需要版本管理，删掉下面这行。
-data/raw/pdf/
+# ---- 原始数据（含患者隐私，严禁入库） ----
+# 原始病历 PDF、扫描件、OCR 缓存、抽取结果、导出表、数据库转储等一律不入库；
+# 原始 PDF 请在别处单独备份。
+/data/
+python-service/data/
+*.pdf
+*.csv
+*.xlsx
+*.xls
+*.db
+*.sqlite
+*.sqlite3
+*.dump
 # LOINC 官方发布包：体积大且带许可要求，不入库；只提交映射和许可文本。
 data/raw/lonic2.80/
 data/raw/loinc/
 # 迁移备份（含数据，不入库）
 backups/
 
-# ---- 敏感配置 ----
+# ---- 敏感配置 / 密钥（严禁入库） ----
 # 模型 API Key 请优先用环境变量 SILICONFLOW_API_KEY，
-# 不要提交到版本库。
+# 真实配置只放本地 .env，提交 .env.example 模板即可。
 .env
+.env.*
+!.env.example
 *.local.json
+*.local.yml
+*.local.yaml
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.crt
+*.cer
+*.ppk
+
+# ---- 真实病历导出的测试夹具（含脱敏个人医疗信息，不入库） ----
+# 需要时用 python-service/tools/export_parity_payloads.py 在本地重新生成。
+java-backend/src/test/resources/parity/*.json
 
 # ---- python-service 运行产物 ----
 python-service/.venv/
@@ -44,10 +79,7 @@ python-service/output/
 python-service/output_*/
 python-service/backups/
 python-service/tmp/*
-python-service/data/raw/pdf/
-python-service/data/raw/lonic2.80/
-python-service/data/raw/loinc/
-python-service/data/interim/cache/
+python-service/data/
 
 # ---- Java 管理后端 ----
 java-backend/target/
